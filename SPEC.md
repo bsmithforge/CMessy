@@ -1,99 +1,140 @@
 # CMessy specification
 
-Status: draft 4, 15 December 2026. No code exists yet. CMessy is a working name. Decisions are in section 18.
+Status: draft 6, 15 December 2026. No code exists yet. CMessy is a working name. Decisions are in section 20.
 
 ## 1. What it is
 
-CMessy is a small, self-hosted content tracker for creators, with its own lightweight backend built in. You define the kinds of things you make (blog posts, people, events, anything else), write or import them, and keep track of where each one has been released and in which language.
+CMessy is one tidy home for whatever you need to keep track of. You define the kinds of things that exist and what to record about each. They could be contacts, events, blog posts, craft projects, songs or the animals in a sanctuary. It is small, runs on your own server, and has its own lightweight backend built in.
 
-The database, sign-in, permissions, file storage, API and webhooks all come in one app. Run it as a single container with nothing else to set up, or connect it to your own PostgreSQL database. Packaged setups for Vercel and AWS come after version 1. One install can hold several separate brands. It is MIT licensed and can be fully rebranded.
+Every kind of thing gets fields, running notes, running fields that remember every past value, links to other things, files, history, search and saved views. Some need more, so these are switched on per type:
+
+- **Languages**, for things written in more than one
+- **Sending**, for things that go out to a website or social channel, with a record of each time
+- **Calendar**, for things with dates
+
+The database, sign-in, permissions, file storage, API and webhooks all come in one app that runs as a single container with nothing else to set up. It is MIT licensed and can be fully rebranded. It feels like a tool made for one brand, and can hold several for those who need it.
+
+### The same few parts for everything
+
+No kind of thing is built in. These are examples of what someone might define, not features or templates. Each is made from the same parts: fields, running notes and fields, links, files, views and three switches.
+
+| | Fields | Running notes and fields | Links | Switched on |
+|---|---|---|---|---|
+| **Contact** | Name, phone, photo | "Owes me a photo" | Events they spoke at | |
+| **Craft project** | Stage, due date, photos, pattern | "Ran out of blue yarn" | Who it's for | Calendar |
+| **Song** | Key, tempo, lyrics, recording | "Second verse still weak" | Co-writers, album | Sending, once it's released |
+| **Sanctuary animal** | Species, arrival date, enclosure | Weight each month, vet visits | Its keeper, its mother | Calendar, for check-ups |
+| **Blog post** | Title, body, category | "Waiting on a quote" | Author | Languages, Sending |
+
+That is also what keeps it light. A new kind of thing adds a few rows to the database, never code.
 
 ### What makes it different
 
-General-purpose CMSes store content well, but they don't answer "has the French version of this gone out on LinkedIn yet?" CMessy treats that as the main question. Every entry has a grid of languages against channels, and the home screen is built on it.
+- **It isn't only for content.** Most CMSes assume everything is heading for a page. Here a contact can simply be a contact, beside the events they spoke at and the posts they wrote.
+- **It remembers what went out.** For things you do send, it answers "has the French version gone out on LinkedIn yet, and when?", with a record of every time.
+- **It remembers how things change.** Notes and fields can run over time, on anything.
+- **It accepts mess.** Any single entry can have its own extra fields without changing the type.
 
 ### Not in version 1
 
 - Built-in posting to LinkedIn, Facebook or anywhere else. You, or a tool using the API or webhooks, do the posting; CMessy records it.
+- Two-way calendar sync. CMessy feeds your calendar, and changes made there don't come back.
+- PostgreSQL, Vercel and managed AWS. They come next, and version 1 is built to allow them.
+- A custom domain for each brand.
 - Keeping a folder of Markdown files in sync.
 - Running user-written code or edge functions. The API and webhooks cover this from outside the app.
 - Rendering a public website.
 - Real-time collaborative editing.
-- Packaged hosting on Vercel or managed AWS services.
 - High traffic.
 
 ## 2. Principles
 
-1. **One container is enough.** By default everything lives in one data folder. An outside database or file store is an option, never a requirement.
-2. **No tie to a vendor.** Outside services are reached through common standards: PostgreSQL, S3 storage, SMTP email.
-3. **Content types are data, not code.** Adding a type or field never needs a developer, a migration or a restart.
-4. **Creators never see Markdown.** It is the file format for import and export, not something you type.
-5. **Nothing lost on the way out.** Exporting and re-importing gives you the same content back.
-6. **No hardcoded brand.** The product name appears only as a default setting.
-7. **The admin has no private powers.** It uses the same API everyone else gets, so any content task you can do by clicking, a script can do too.
+1. **Tracking comes first.** An entry is something you keep track of. Sending it somewhere is optional.
+2. **No feature for just one kind of thing.** If animals need something, it has to be a general part that songs and contacts could use too. Otherwise it stays out.
+3. **Only show what's in use.** A type without Sending or Languages shows no trace of them.
+4. **Private until shared.** Nothing leaves CMessy unless someone chose to send or share it.
+5. **One container is enough.** Everything lives in one data folder. Outside services are options, never requirements.
+6. **No tie to a vendor.** Outside services are reached through common standards: PostgreSQL, S3 storage, SMTP email, iCalendar.
+7. **Types are data, not code.** Adding a type or field never needs a developer, a migration or a restart.
+8. **People never see Markdown.** It is the file format for import and export, not something you type.
+9. **Nothing lost on the way out.** Exporting and re-importing gives you the same content back.
+10. **One brand until you add another.** Nobody with a single brand should notice that more are possible.
+11. **No hardcoded brand.** The product name appears only as a default setting.
+12. **The admin has no private powers.** It uses the same API everyone else gets, so any content task you can do by clicking, a script can do too.
+13. **No tracking of you.** The app contacts nothing outside itself unless you set it up to.
 
 ## 3. The built-in backend
 
-| Part | Built in | Can be swapped for |
+| Part | Version 1 | Later options |
 |---|---|---|
 | Database | SQLite, one file | Any PostgreSQL database, by connection URL |
-| Files | A folder on disk | S3-compatible storage or Vercel Blob, after version 1 |
-| Sign-in and permissions | Included, stored in the same database | Google and single sign-on later |
+| Files | A folder on disk | S3-compatible storage or Vercel Blob |
+| Sign-in and permissions | Included, stored in the same database | Google and single sign-on |
 | API and webhooks | Included | |
-| Scheduled jobs | A timer inside the app | Any scheduler that can call a protected address, after version 1 |
-| Email | Not needed; invitations are links you copy | Any SMTP server |
+| Scheduled jobs | A timer inside the app | Any scheduler that can call a protected address |
+| Email | Not needed; invitations are links you copy. Any SMTP server can be added | |
 
-### Two database engines
+### Built to swap databases
 
-**SQLite** is the default. It runs inside the app, needs no setup, and suits a small team on one server. Its limits are that only one change is written at a time and that it needs a real local disk.
+Version 1 offers only SQLite. PostgreSQL follows, and people must be able to move in both directions, so these rules apply from the first day:
 
-**PostgreSQL** is the outside option. It suits anyone who already runs a database or wants one managed for them, and it is available from most hosts. It is also what makes Vercel and managed AWS possible later, since they offer no permanent disk.
+- Every query is written once, through a library that speaks both engines.
+- Nothing depends on a feature only one engine has. Where they behave differently, the app does the work itself. Search, for example, uses a plain copy of the text with accents and capitals removed, so "ete" finds "Été" on either.
+- The automated tests run on both engines, even before PostgreSQL is offered.
+- Backups don't depend on the engine. Swapping means: back up, change the setting, restore.
 
-Supporting two engines means two sets of migrations and running the tests twice. That cost is accepted from the first day, because adding a second engine later is much harder. A third, such as MySQL, isn't planned: it would add the same cost again without reaching anywhere new.
+### Filtering on anything
+
+People can sort and filter by any field, and fields are defined by users, so ordinary database indexes can't be planned in advance. Values are filtered where they are stored. If that is too slow for 10,000 entries of one type, every value is also kept in a side table, sorted by kind and updated in the same save. Phase 1 settles which is needed. Either way, users have nothing to set up.
 
 ### One database per install
 
-All brands in an install share one database, because an outside connection is a single URL and a new brand shouldn't require creating a new database. Separation is enforced in three ways:
+All brands share one database. Separation is enforced in three ways:
 
-- Every brand-owned row carries its workspace, and the code can only reach content through a handle tied to one workspace.
-- Database constraints stop a row in one workspace from pointing at a row in another.
-- Automated tests try to cross workspaces on every API endpoint.
+- Every brand-owned row carries its brand, and the code can only reach content through a handle tied to one brand.
+- Database constraints stop a row in one brand from pointing at a row in another.
+- Automated tests try to cross brands on every API endpoint.
 
 ### Configuration
 
 Everything has a working default in Docker. These settings change it:
 
-| Setting | Default | Example |
+| Setting | Default | Use |
 |---|---|---|
-| `DATABASE_URL` | SQLite file in `/data` | `postgres://...` |
-| `DATA_DIR` | `/data` | `/srv/content` |
-| `APP_SECRET` | Generated and saved in `/data` | A long random value of your own |
-| `SETUP_CODE` | Generated and printed in the log | Set in the deploy form |
+| `APP_URL` | The address used at first run | The public address, used in links and sign-in |
+| `DATA_DIR` | `/data` | Where the database and uploads live |
+| `APP_SECRET` | Generated and saved in the data folder | Protects sessions and stored keys |
+| `SETUP_CODE` | Generated and printed in the log | Claims a new install |
+| `DATABASE_URL` | Not used in version 1 | Reserved for PostgreSQL |
 
 The names don't include the product name, so a rename or rebrand doesn't break existing installs.
 
 ### Backup and moving
 
-One command writes the whole install, database and files, to a single archive, and another restores it. The archive doesn't depend on the engine, so it is also how you move from SQLite to PostgreSQL or from one host to another.
+One command writes the whole install, database and files, to a single archive, and another restores it. It is also how you move between hosts.
+
+- The archive includes everyone's details, password hashes and the app secret, so it must be kept as safe as a password.
+- After a restore, webhooks are paused until someone turns them back on. Otherwise the old and new copies could both trigger the same posts.
 
 ### Stack
 
 | Part | Choice | Why |
 |---|---|---|
-| Runtime | Node.js 26 LTS, TypeScript; also tested on 24 | Current LTS, supported to April 2029 |
+| Runtime | Node.js 26 LTS, TypeScript; also tested on 24 | The editor and Markdown conversion are JavaScript, so one language covers everything |
 | SQLite driver | Built-in `node:sqlite` | Nothing to compile. Node still labels it a release candidate, so it sits behind a thin layer with `better-sqlite3` as the fallback |
-| PostgreSQL driver | `pg` | Plain JavaScript, widely used |
-| Queries and migrations | Drizzle | Typed, small, supports both engines |
-| Server | Hono | Small, and isn't tied to running in a container, which keeps Vercel open for later |
+| Queries and migrations | Kysely | One set of queries for both engines. Drizzle was rejected: in testing, a failed save on SQLite left half its changes behind |
+| Server | Hono | Small, and isn't tied to running in a container, which keeps Vercel open |
 | Admin interface | React, built by Vite to static files | Widest pool of open source contributors |
-| Interface components | shadcn/ui and Tailwind | Accessible, kept in our own code, easy to theme per brand |
-| Text editor | Tiptap | MIT licensed, with an official Markdown converter. Its docs label the converter beta, so it gets its own tests |
+| Interface components | shadcn/ui and Tailwind | Accessible, kept in our own code, easy to theme |
+| Text editor | Tiptap | MIT licensed, with an official Markdown converter that needs extra work (section 9) |
 | Sign-in | Better Auth | Runs inside the app and stores users in the same database |
 | Validation | Zod | One schema checks forms, the API and imports, and generates the API reference |
 
+Next.js was considered and left out. The app sits behind a login, so its main strengths don't apply, and webhooks need a process that is always running.
+
 ### Size budgets
 
-Targets for the default container, to be checked in CI. They are not measurements.
+Targets to be checked in CI. They are not measurements.
 
 - Idle memory under 150 MB, comfortable on a 512 MB server
 - Image under 250 MB uncompressed
@@ -101,29 +142,75 @@ Targets for the default container, to be checked in CI. They are not measurement
 
 ## 4. Concepts
 
+Everything uses these:
+
 | Concept | Meaning | Example |
 |---|---|---|
-| **Type** | A kind of content, with its fields | Blog post |
-| **Field** | One piece of information on a type | Title, date, category |
-| **Entry** | One item of a type | "Why we moved" |
-| **Language** | A language the workspace publishes in | English, French |
-| **Version** | An entry in one language | The French text of "Why we moved" |
-| **Channel** | A place content is released | Blog, LinkedIn, Facebook |
-| **Release** | One version on one channel, and whether it has been sent | French, on LinkedIn, sent 15 Dec |
-| **Workspace** | One brand: its own types, content, languages, channels, branding and member list | Your studio |
+| **Type** | A kind of thing you track, with its fields | Person, event, blog post |
+| **Field** | One piece of information | Name, start date, category |
+| **Entry** | One item of a type | "Sam Lee" |
+| **Running note** | A dated remark on an entry | "12 May: owes me a photo" |
+| **Running field** | A field that keeps every past value with its date | Weight: 12.4 kg in November, 13.1 kg in December |
+| **Log** | An entry's running notes and fields together, newest first | Everything recorded about one goat |
+| **Link** | A connection between two entries | Sam is a speaker at an event |
+| **View** | A saved way to look at a type | "Events this spring, by city" |
+| **Brand** | A separate set of all the above, with its own people and look | Your studio |
 
-## 5. Content types
+Types with Languages or Sending switched on also use these:
+
+| Concept | Meaning | Example |
+|---|---|---|
+| **Language** | A language you write in | English, French |
+| **Version** | An entry's text in one language | The French text of "Why we moved" |
+| **Channel** | A place things are sent | Blog, LinkedIn, Facebook |
+| **Release** | One entry, in one language, headed for one channel | "Why we moved", French, LinkedIn |
+| **Send** | A record of one time a release went out | 15 Dec at 9:00, with a link |
+
+### Keys and slugs
+
+Every entry has one short key, such as `why-we-moved` or `sam-lee`, used in file names, links and the API. It is made from the title, is unique within its type, and is the same in every language. A second Sam Lee becomes `sam-lee-2`.
+
+A slug is an ordinary field on blog posts that varies by language, because the French page has its own address.
+
+## 5. Types
+
+### What each type can do
+
+| Switch | What it adds | Person | Event | Blog post |
+|---|---|---|---|---|
+| **Languages** | A version per language, for the fields that vary | Off | Off | On |
+| **Sending** | Channels, the grid and the record of sends (section 8) | Off | Off | On |
+| **Calendar** | Its dates on the calendar and in calendar feeds (section 7) | Off | On | Off |
+
+These are the templates' starting points. Any type can use any mix, and switches can change at any time:
+
+- **Turning one on** applies to new entries, with an offer to apply it to existing ones. Existing text becomes the version in your default language.
+- **Turning one off** hides the feature and keeps its data. While Sending is off, nothing of that type is announced as due or given to a website.
+
+### Who can see a type
+
+A type is either **open**, following each person's usual access, or **private**, seen only by Owners and the people you pick. The Person template starts private. Section 16 has the details.
 
 ### Field kinds
 
-Short text, long text, rich text, number, toggle, date, date and time, single choice, multiple choice, tags, link, email, image or file, and reference to another entry (a blog post's author is a person).
+Short text, long text, rich text, number, toggle, date, date and time, single choice, multiple choice, tags, web address, email, phone, image or file, and link to another entry (an event's speakers are people).
+
+Every type has a name, an icon and a colour, and one title field, such as a person's name. The title is the only thing an entry must have.
+
+A single choice can have an order, so it works as a stage: idea, started, finished.
 
 Each field has a label, a key used in files and the API, optional help text, and these settings:
 
-- **Required**
-- **Varies by language.** Title and body do. Date and category usually don't, so they are entered once.
+- **Required.** An entry can always be saved unfinished. Missing fields are pointed out, and must be filled in before anything is marked sent
+- **Varies by language.** Only for types with Languages. Title and body do. Date and category usually don't, so they are entered once
+- **Shared with websites.** Whether a website may receive it. On at first for types with Sending, except email and phone. Off for all others. When something you send links to a type with nothing shared, such as a post's author, CMessy asks which fields to share
+- **Running.** New values are added with a date, and the old ones stay (section 6)
 - **Default value**
-- **Show in list**
+- **Show in list.** A starting column, which any view can change
+
+Any field can be used to filter, sort and group. There is nothing to set up for that.
+
+Date and time fields use your time zone unless another is chosen, so an event in Paris keeps Paris time. Plain dates, such as a birthday, have no time zone and never shift.
 
 ### Changing a type later
 
@@ -131,63 +218,223 @@ Fields have a permanent internal ID, so renaming one never loses data. Removing 
 
 ### Starter templates
 
+Most types start from Blank: name it, add fields, done. A few templates save time on common ones. Using one creates an ordinary type that you can change or delete like any other.
+
 | Template | Fields |
 |---|---|
-| Blog post | Title, slug, summary, body, category, tags, author (person), date, cover image |
-| Person | Name, role, bio, photo, email, links |
-| Event | Name, description, start, end, location, link, speakers (people), cover image |
 | Blank | Title |
+| Person (private) | Name, organisation, role, email, phone, photo, bio, websites, birthday |
+| Event | Name, description, start, end, location, link, speakers (people), cover image |
+| Blog post | Title, slug, summary, body, category, tags, author (person), date, cover image |
 
-Templates are ordinary type files (section 8), so the community can add more without touching the code.
+Templates are ordinary type files (section 10), so people can share their own without touching the code.
 
-## 6. Tracking releases
+## 6. What every entry has
 
-Each type says which channels it normally goes to. An entry then shows a grid:
+### Running notes
+
+Any entry can have dated notes, like a logbook: "12 May: met at the conference, owes me a photo."
+
+- Each has a date, who wrote it, and text. The date starts as now and can be changed, for something that happened last week.
+- A note can link to other entries, and then shows up on them too. One note about a meeting appears on both people who were there.
+- Notes have simple formatting and can include files.
+
+### Running fields
+
+A field can be **running**. Each new value is added with its date instead of replacing the last one:
+
+| Date | Weight | By |
+|---|---|---|
+| 1 Dec | 13.1 kg | Alex |
+| 1 Nov | 12.4 kg | Alex |
+| 3 Oct | 11.8 kg | Jo |
+
+- It can be part of the type, so every animal has a running weight, or added to a single entry, so one goat has a running medication field.
+- The entry shows the newest value, which is also what lists sort and filter by.
+- A value can have a note beside it, such as "after worming", and a mistake can be corrected.
+- Any kind of field can run, except long and formatted text. It suits weight, stage, condition, price or progress photos.
+- An ordinary field can become a running one later. Its current value is the first in the record.
+
+### The log
+
+Running notes and fields appear together on the entry, newest first, and can be narrowed to just one of them. The log is never given to a website.
+
+### Extra fields
+
+Any entry can have fields of its own, without changing the type. Choose **Add a field**, then a name, a kind, and whether it runs. One person can have "Shirt size" and nobody else needs it.
+
+- If the same extra field turns up on several entries, CMessy offers to add it to the whole type and moves the values across.
+- Extra fields can be searched and filtered like any other.
+- They are never given to a website. Adding the field to the type makes that possible.
+
+### Links
+
+Links work in both directions. An event lists its speakers, and each speaker's page lists their events under **Linked from**, with nothing to set up. Deleting an entry warns about what links to it.
+
+### History
+
+Changes are saved as you go, with one earlier copy kept per editing session. Any copy can be opened and restored.
+
+The newest 50 copies of each entry are kept, counted separately for each language. A setting changes the number. Running notes, running fields and the copies kept with sends don't count towards it and are never trimmed.
+
+## 7. Views and the calendar
+
+### Filtering, sorting and grouping
+
+Every type has a list that can be shaped as you need it, by anything:
+
+- Any field, including extra fields
+- Links, such as events where Sam Lee is a speaker
+- The log, such as people with no note in the last six months, or animals not weighed this month
+- When it was added or changed, and by whom
+- For types that use them: a missing language, or the state of a release
+
+Conditions can be combined as "all of these" or "any of these". Dates can be relative, such as "in the next 30 days". Entries can be grouped by a choice, a link or a month.
+
+Search looks through everything you can see: fields, formatted text, extra fields and the log.
+
+### Saved views
+
+A view keeps the filters, sorting, grouping, columns and layout under a name, such as "Speakers we haven't contacted". Layouts are table and calendar. A photo gallery and a board with a column per stage come later.
+
+Views are yours alone until you share them. A shared view only ever shows each person what they are allowed to see.
+
+### Calendar
+
+A type with Calendar switched on names which of its dates to show. Each can have an end and a place, and can repeat every year, for birthdays.
+
+The calendar screen shows these dates along with planned releases, coloured by type.
+
+### Getting dates into your own calendar
+
+- **Subscribe.** Any view with dates can have a private link that Google Calendar, Apple Calendar and Outlook can follow. New and changed entries appear by themselves, and removed ones disappear.
+- **Download.** Any single entry with a date can be saved as a calendar file and opened or emailed.
+
+This goes one way only. Details:
+
+- Each calendar service decides how often to check, which can take several hours.
+- Online services such as Google Calendar check from their own servers, so CMessy needs a public address for them. Calendar apps on your own network can follow it without one.
+- Anyone with the link can read it. You choose which fields it includes, and only the title, dates and place are included at first.
+- A link can be replaced at any time, and stops working if the person who made it loses access.
+
+## 8. Sending and the record
+
+This section applies only to types with Sending switched on. Other types show none of it.
+
+### The grid
+
+Each type says which channels it normally goes to, and each entry shows a grid. A type without Languages has a single row.
 
 | | Blog | LinkedIn | Facebook |
 |---|---|---|---|
-| **English** | Sent 12 Dec | Sent 13 Dec | Planned 16 Dec |
-| **French** | To do | To do | Not going |
+| **English** | Sent 12 Dec | Sent twice, last 13 Dec | Planned 16 Dec |
+| **French** | Planned 18 Dec, on hold | To do | Not going |
 
-Each cell is a toggle first: one click marks it sent and stamps the time. Opening it adds detail:
+Each cell is a release. It can hold:
 
-- Planned date and time
-- Actual sent date and time
-- Link to the live post
-- Note
+- A planned date and time
+- A hold
 - Optional text written for that channel. Without it, the channel uses the main text
+- Its sends
 
-The label is worked out from those values, so nobody maintains a separate status. If the text a channel uses is edited after being sent, its cell shows **Changed since sent**.
+The label is worked out from those, so nobody maintains a separate status.
 
-Since people post by hand in version 1, each cell has a **Copy for posting** button. It copies formatted text for a blog, or clean plain text for networks that don't accept formatting.
+### The record
 
-Times are stored in UTC and shown in the workspace's time zone.
+Sending is never just a tick. Each time something goes out, a send is added with:
 
-## 7. Interface
+- When it went out
+- Who or what recorded it
+- A link to the live post, and a note, if you add them
+- An exact copy of what was sent
+
+One click on **Mark sent** adds a send for right now, with a few seconds to undo. Opening a cell shows its full history. A release can be planned and sent again, for example as a LinkedIn repost.
+
+If the text changes after the last send, the cell shows **Changed since sent**. Mistaken sends can be corrected or removed, and the activity log keeps track of that.
+
+### Files in a send
+
+An exact copy needs its images too.
+
+- A file used in a send is kept for as long as the send is, even after it is removed from the entry.
+- Replacing an image stores a new file, so earlier sends keep the original.
+- Someone who can delete for good can still remove such a file, for privacy or copyright. The send then says "File removed".
+
+### Hold
+
+A hold stops a release from our side, whatever its dates say. While it is on:
+
+- `release.due` isn't sent, so automations don't post it
+- Websites reading from CMessy don't receive it, even if it was sent before
+
+### Channels read by a website
+
+A channel can be marked **A website reads this from CMessy**. Then:
+
+- When a planned time arrives, CMessy records the send itself, unless the release is on hold.
+- The site receives the copy saved with the latest send, so half-finished edits never appear. **Send update** gives it the newer text.
+- It receives only fields marked as shared. Entries it links to, such as the author, come along with their shared fields only. The log and extra fields are never included.
+- What the site shows, and when, is up to the site. It can also ask for upcoming releases and handle the timing itself.
+
+### Details
+
+- A channel can be limited to some languages, such as a French-only Facebook page.
+- A cell exists before its text does, so a missing French version shows as work to do.
+- Adding a channel or language later affects new entries only, with an offer to apply it to existing ones.
+- **Copy for posting** copies the channel's text, as formatted or plain text depending on the channel.
+- Times are stored in UTC and shown in your time zone.
+
+## 9. Interface
 
 The whole product is usable by someone who has never heard of Markdown, frontmatter or an API.
 
+### One brand until you add another
+
+With a single brand:
+
+- The word "brand", the switcher and any brand name in addresses don't appear.
+- There is one people list and one look, which also covers the sign-in page.
+- The Owner sees install settings, such as email, alongside everything else.
+
+**Add another brand** sits quietly at the end of the settings. Using it turns on the switcher for people who belong to more than one. The first brand keeps its existing addresses and later ones get their own prefix, so old links keep working. The sign-in page then has its own look, starting as a copy of the first brand's. Going back to one brand returns to the simple view.
+
 ### Screens
 
-1. **Home:** what is overdue, planned for this week, and partly released
-2. **List:** one type, with filters, sorting, search and the grid condensed into each row
-3. **Calendar:** planned and sent releases by date
-4. **Entry:** fields, languages side by side, and the release grid
-5. **Settings:** types, languages, channels, people, branding, API tokens, webhooks, import and export
+1. **Home:** this week's dates, what was changed recently, and what still needs to go out. A part with nothing in it, or that you can't see, doesn't appear
+2. **List:** one type, with its views, filters and search. Types with Sending show the grid condensed into each row
+3. **Calendar:** dates from your types, planned releases and past sends
+4. **Entry:** fields, the log, and what links to it. Types with Languages show them side by side, and types with Sending show the grid
+5. **Settings:** types, languages, channels, people, look, API tokens, webhooks, import and export
 
-A switcher in the corner moves between workspaces. People who belong to only one never see it.
+Types are listed in the sidebar, each with its own icon. Someone who only tracks contacts never sees the words "channel" or "language".
 
 ### Writing
 
 - Formatted text as you type, with a toolbar and a "/" menu for adding things
-- Headings, bold, italic, links, lists, quotes, images, tables, code and dividers
+- Headings, bold, italic, links, lists, checklists, quotes, images, tables, code and dividers
 - Drag to reorder blocks, drop images straight in
 - Paste from Google Docs or Word without the mess
-- Saves as you go, with earlier copies to go back to
+- Saves as you go
 
 The editor offers only formatting that survives export. Text colours, font sizes and multi-column layouts are left out for that reason.
 
-If imported content contains something the editor can't show, such as raw HTML, it appears as a locked block that can be moved or deleted but not damaged. Opening an entry never changes it; only an edit does.
+### Protecting imported content
+
+In testing, the editor's standard converter silently dropped embeds, HTML, comments and linked images, and damaged footnotes. CMessy must add its own protection:
+
+- Each block is checked on import. One the editor can't reproduce becomes a locked block, which can be moved or deleted but not damaged.
+- Blocks nobody edits are written back exactly as they were.
+- Opening an entry never changes it.
+
+### Two people at once
+
+Languages save separately, so an author and a translator don't collide. If someone else has the same text open, you see who. If both save, the second person chooses which to keep, and the other stays in the history.
+
+### Deleting
+
+Deleted entries go to a trash for 30 days, including those deleted through the API. While there, nothing about them is sent, announced as due or given to a website. Restoring one brings back its text, log and history but clears its planned times, so it can't go out by surprise.
+
+**Delete for good** skips the wait. It removes the entry with its log, history, sends and any files nothing else uses. The activity log keeps only that something was deleted. This is how you honour someone's request to be forgotten, and CMessy points out what it can't reach: earlier backups, and details that already went out with something else, such as an author's name on a post.
 
 ### Building types
 
@@ -197,16 +444,17 @@ Adding a field is picking a kind from a menu and naming it. Fields are dragged i
 
 Works on a phone, by keyboard and with a screen reader, in light and dark.
 
-## 8. Markdown files
+## 10. Markdown files
 
 The database is the source of truth. Markdown is the way in and out.
 
 ### Layout
 
 ```
-workspace.md                     languages, channels, time zone
+settings.md                      languages, channels, time zone
 types/blog-post.md               a type definition
-content/blog-post/why-we-moved/
+content/person/sam-lee.md        an entry of a type without languages
+content/blog-post/why-we-moved/  an entry with one file per language
   en.md
   fr.md
 files/cover.jpg
@@ -214,7 +462,7 @@ files/cover.jpg
 
 ### An entry
 
-Frontmatter holds the fields. The text below it fills the type's main rich text field.
+Frontmatter holds the fields. The text below it fills the type's main rich text field, if it has one.
 
 ```markdown
 ---
@@ -227,10 +475,12 @@ author: person/sam-lee
 date: 2026-12-15
 releases:
   blog:
-    sent: 2026-12-15T09:00:00-05:00
-    link: https://example.com/why-we-moved
+    sent:
+      - at: 2026-12-15T09:00:00-05:00
+        link: https://example.com/why-we-moved
   linkedin:
     planned: 2026-12-16T12:00:00-05:00
+    hold: true
     text: |
       We finally moved. Here is what we learned.
 ---
@@ -238,7 +488,29 @@ releases:
 We had outgrown the old setup...
 ```
 
-Fields that don't vary by language live in the default language's file. The other files carry only what differs.
+- Fields that don't vary by language are written in the default language's file, or the first language that exists. On import they are accepted from any file, and differing values are flagged.
+- `type`, `id`, `language`, `releases`, `log` and `extra` are reserved. If existing files use one of those names for something else, the import offers to rename it.
+- Files are read as YAML 1.2, so `language: no` means Norwegian and not "false".
+- The exact copies kept with each send are in the backup archive, not in these files.
+
+The log and extra fields are kept with the entry. This one belongs to a type someone made for a sanctuary. For types with Languages, they go in the same file as the fields that don't vary.
+
+```markdown
+---
+type: animal
+id: 01KCH9C2T7
+name: Juniper
+species: Goat
+arrived: 2026-09-28
+weight: 13.1
+extra:
+  - { name: Favourite treat, kind: text, value: Apples }
+log:
+  - { at: 2026-12-01, by: Alex, field: weight, value: 13.1 }
+  - { at: 2026-11-12, by: Jo, text: Limping on the left front leg. Vet booked. }
+  - { at: 2026-11-01, by: Alex, field: weight, value: 12.4 }
+---
+```
 
 ### A type
 
@@ -248,11 +520,12 @@ Also Markdown. The text below the fields is guidance for whoever writes the cont
 ---
 type: blog-post
 label: Blog post
+features: [languages, sending]
 channels: [blog, linkedin, facebook]
 fields:
   title: { kind: text, required: true, per_language: true }
   category: { kind: choice, options: [News, Behind the scenes] }
-  author: { kind: reference, to: person }
+  author: { kind: link, to: person }
   body: { kind: rich_text, per_language: true, main: true }
 ---
 
@@ -265,76 +538,111 @@ Drop in files, a folder or a zip.
 
 1. **Read.** Files with a known type are matched to it.
 2. **Suggest.** For anything else, CMessy looks at the frontmatter across the files and proposes a type: "42 files look like one type with title, date, tags and draft." You adjust it before accepting.
-3. **Preview.** You see what will be created, updated, left alone or rejected, with the reason for each. Nothing is written yet.
-4. **Apply.** All of it succeeds or none of it does.
+3. **Ask about the past.** For types with Sending, if the files don't say where they were sent, you choose once per channel: already sent, to do, or not going. "Already sent" uses each entry's own date where it has one.
+4. **Preview.** You see what will be created, updated, left alone or rejected, with the reason for each. Nothing is written yet.
+5. **Apply.** All of it succeeds or none of it does.
 
-Matching uses `id` first, then type, slug and language. Unknown keys are never dropped silently: you add them as fields or explicitly ignore them. If an entry changed in CMessy after the file was exported, the preview flags a conflict.
+Importing never triggers posting. Planned dates already in the past show as overdue, and no `release.due` is sent for them.
+
+Matching uses `id` first, then type, key and language. Unknown names are never dropped silently: you add them to the type, keep them as extra fields on those entries, or choose to ignore them. A new type that looks like it holds personal details, such as emails or phone numbers, is suggested as private. If an entry changed in CMessy after the file was exported, the preview flags a conflict.
 
 ### Exporting
 
-One entry, a filtered list or the whole workspace, as a file or zip. A whole-workspace export can be imported as a new workspace, which is also how you move one brand to another install. Automated tests check that export followed by import changes nothing.
+One entry, a view or everything, as a file or zip. An export holds only what the person making it can see, and lists any types that were left out. A full export can be imported as a new brand, which is also how you move one brand to another install. Automated tests check that export followed by import changes nothing.
 
 ### Working with AI agents
 
-**Settings > Import > Guide for AI agents** produces one Markdown file describing this workspace's types, fields, allowed values and file format, with an example of each. You give it to an agent along with your existing content, and the files it returns import cleanly. An agent that can make web requests can skip the files and use the API instead. No AI service is built in.
+**Settings > Import > Guide for AI agents** produces one Markdown file describing your types, fields, allowed values and file format, with an example of each. You give it to an agent along with your existing content, and the files it returns import cleanly. An agent that can make web requests can skip the files and use the API instead. No AI service is built in.
 
-## 9. API
+## 11. API
 
 A JSON API over HTTP, at `/api/v1`, covering all work on content, types and releases. Managing people, branding, tokens and webhooks needs a signed-in person, so a leaked token can't be used to create more access.
 
 ### Tokens
 
-Each token belongs to one workspace, so it can never reach another brand's content. A token has a name, an optional expiry date, a last-used date, and one of these access levels:
+Each token belongs to one brand, so it can never reach another's content, and requests never need to name the brand. A token has a name, an optional expiry date, a last-used date, the types it can reach, and one of these access levels:
 
 | Access | Can do | Meant for |
 |---|---|---|
-| **Website** | Read only what has been sent on one chosen channel | Your blog. Drafts are never exposed |
-| **Read** | Read everything in the workspace | Reports, backups |
-| **Write** | What a Writer, Editor or Admin can do, chosen when you create it | Automations, AI agents |
+| **Website** | Read what has been sent on one chosen channel, as it was when sent, with shared fields only. Never the log, drafts or anything on hold. Upcoming releases only if allowed when the token is created | Your blog |
+| **Read** | Read everything on its types, including the log | Reports |
+| **Write** | Also add and change entries. Recording sends and changing types are chosen separately | Automations, AI agents |
 
-Tokens are shown once, stored only as a hash, and can be revoked at any time. Only Owners and Admins can create them, and a token can never do more than the person who made it.
+Private types are never included unless you pick them, and types made later have to be added.
+
+Tokens are shown once, stored only as a hash, and can be revoked at any time. Creating one needs the permission for it, and a token can never do more than the person who made it can do now. Removing that person prompts you to hand over or revoke their tokens.
 
 ### Endpoints
 
 | Path | Use |
 |---|---|
-| `/types` | List, create and change content types, including a JSON Schema for each |
+| `/types` | List, create and change types, including a JSON Schema for each |
 | `/entries` | List, create, read, change and delete entries |
+| `/entries/{id}/log` | Read, add and correct running notes and fields |
 | `/entries/{id}/versions/{language}` | Read or write one language |
-| `/entries/{id}/releases/{language}/{channel}` | Plan a release, or mark it sent with a link |
+| `/entries/{id}/releases/{language}/{channel}` | Plan, hold, or set the channel's text |
+| `/entries/{id}/releases/{language}/{channel}/sends` | Record a send, or read the history |
+| `/views` | List views, and read the entries in one |
+| `/sends` | Everything sent, by date, channel, type or language |
 | `/files` | Upload and fetch files |
-| `/languages`, `/channels` | Read and change the workspace's lists |
+| `/languages`, `/channels` | Read and change the lists |
 | `/import`, `/export` | Markdown in and out, including the import preview |
+
+For types without Languages, `main` takes the place of the language.
+
+### Rules every request follows
+
+CMessy's own interface uses this API, so these apply from phase 1.
+
+- **Errors.** Each has a fixed code for software, a plain message for people, and the field it is about. All the problems in a request come back together.
+- **Lists.** 50 items at a time, or up to 100 on request, with a `next` marker instead of page numbers. Nothing is skipped or repeated if entries are added in between.
+- **Unknown names.** A filter or field that doesn't exist is an error. It is never ignored, because a misspelled filter would otherwise return everything.
+- **No silent overwrites.** Every read includes a version marker, and a change must send it back. If the entry has changed since, the save is refused. A script can choose to overwrite, but has to say so.
+
+```json
+{
+  "errors": [
+    { "code": "required", "field": "title", "message": "Title can't be empty." },
+    { "code": "invalid_date", "field": "start", "message": "Start must be a date, such as 2026-12-15." }
+  ]
+}
+```
 
 ### Built for integrations
 
-- **Useful filters.** `/entries?type=blog-post&language=fr&channel=linkedin&state=to-do` answers "what still needs posting on LinkedIn in French?"
+- **The same filters as views.** Any field can be used. `/entries?type=event&field.speakers=person/sam-lee` finds Sam's events, and `/entries?type=blog-post&language=fr&channel=linkedin&state=to-do` answers "what still needs posting on LinkedIn in French?"
 - **Markdown on request.** Any entry can be read or written as Markdown instead of JSON.
 - **Catching up.** `updated_since` returns only what changed.
 - **Safe retries.** Repeating a request with the same key doesn't create a duplicate.
-- **No silent overwrites.** Saving over a newer version is refused, for people and scripts alike.
 - **Generated reference.** Each install serves its own OpenAPI description, which tools such as n8n and Postman can read.
 
 Requests are rate limited per token. Changes made by a token appear in the activity log under its name. `/api/v1` only gains things; anything that would break an existing integration goes into a new version.
 
-## 10. Webhooks
+## 12. Webhooks
 
-A webhook tells another tool the moment something happens, so it doesn't have to keep asking. Owners and Admins add them per workspace: a web address, the events to send, and optional limits by type, language or channel.
+A webhook tells another tool the moment something happens, so it doesn't have to keep asking. Each has a web address, the events to send, the types it covers, and optional limits by language or channel. Like tokens, webhooks leave out private types unless you pick them, and can't cover more than the person who made them can see.
 
 ### Events
 
 | Event | When |
 |---|---|
-| `release.due` | A planned release has reached its time and isn't marked sent |
-| `release.planned`, `release.sent` | A release is scheduled, or marked sent |
+| `release.due` | A planned time has arrived and the release isn't on hold. Not used for channels a website reads, which record a send instead |
+| `release.planned` | A release is scheduled or rescheduled |
+| `release.sent` | A send is recorded |
+| `release.send_removed` | A send is deleted as a mistake |
+| `release.held`, `release.resumed` | A hold is turned on or off |
 | `release.outdated` | Text was edited after it was sent |
-| `entry.created`, `entry.updated`, `entry.deleted` | An entry changes |
+| `entry.created`, `entry.updated`, `entry.deleted` | An entry of any type changes, including its log |
 | `type.updated` | Fields on a type change |
-| `import.completed` | An import finishes. Sent once, instead of once per entry |
+| `import.completed` | An import finishes. Replaces all the events above for that import |
 
-`entry.updated` waits until editing pauses, so saving as you type doesn't send a stream of messages.
+- `entry.updated` waits until editing pauses, so saving as you type doesn't send a stream of messages.
+- Entry events say which entry and which fields changed, not the values. A tool that needs them asks the API.
+- `release.sent` waits for the undo period when someone clicks **Mark sent**.
+- Planned times are set to the minute and checked at the start of each one.
+- `release.due` is sent once per planned time. If the app was off and is more than an hour late, the release shows as overdue instead, so nothing is posted at a surprising time.
 
-`release.due` is what makes automatic posting possible without building it in: CMessy says "this is due on LinkedIn", an n8n or Zapier flow posts it, then calls the API to mark it sent with the link.
+`release.due` is what makes automatic posting possible without building it in: CMessy says "this is due on LinkedIn", an n8n or Zapier flow posts it, then calls the API to record the send with its link. `release.sent` can tell a website to rebuild.
 
 ### A message
 
@@ -343,10 +651,10 @@ A webhook tells another tool the moment something happens, so it doesn't have to
   "type": "release.due",
   "timestamp": "2026-12-16T17:00:00Z",
   "data": {
-    "workspace": "my-studio",
+    "brand": "my-studio",
     "actor": { "kind": "system" },
     "release": { "channel": "linkedin", "language": "en", "planned": "2026-12-16T17:00:00Z" },
-    "entry": { "id": "01KCH8Z5W3", "type": "blog-post", "title": "Why we moved" },
+    "entry": { "id": "01KCH8Z5W3", "type": "blog-post", "key": "why-we-moved", "title": "Why we moved" },
     "text": "We finally moved. Here is what we learned."
   }
 }
@@ -360,24 +668,24 @@ A webhook tells another tool the moment something happens, so it doesn't have to
 - **Never lost with a change.** The message is saved in the same database transaction as the change, then sent.
 - **Retried.** Failures are retried with growing gaps for about a day. After several days of failures the webhook is paused, with a notice on the home screen.
 - **Possibly repeated.** A message can arrive twice or out of order. Each has a fixed ID so receivers can skip repeats.
-- **Visible.** Settings shows recent deliveries with responses, a resend button and a test button.
+- **Visible.** Settings shows the last 30 days of deliveries with responses, a resend button and a test button.
 
 Addresses on private networks are blocked by default, so a webhook can't be used to probe the server's internal network. Self-hosters running n8n beside CMessy can allow specific addresses.
 
-## 11. First run
+## 13. First run
 
 Goal: two clicks to a running app, then a setup that takes a few minutes.
 
 1. **Create the owner account.** On a public address, whoever arrives first could claim the app, so this step asks for the setup code.
-2. **First workspace.** Name, logo, colour. Only the name is required.
-3. **Languages.** Pick a default, add others.
-4. **Channels.** Blog, LinkedIn and Facebook suggested, all editable.
-5. **Content types.** Pick templates, start blank, or import Markdown.
-6. **Done.** Lands on the home screen with the first entry ready to write.
+2. **Make it yours.** Name, logo, colour. Only the name is required.
+3. **What do you keep track of?** Define your first type, pick a template, or import Markdown.
+4. **Languages.** Only asked if something you picked uses them. Pick a default, add others.
+5. **Channels.** Only asked if something you picked is sent. Blog, LinkedIn and Facebook suggested, all editable.
+6. **Done.** Lands on the home screen with the first entry ready to fill in.
 
-Steps 2 to 5 run again whenever you add a workspace. You can also copy the setup of an existing one, without its content.
+Adding another brand later repeats steps 2 to 5, or copies the setup of an existing one without its content.
 
-## 12. Hosting
+## 14. Hosting
 
 ### Version 1
 
@@ -385,9 +693,11 @@ One Docker image that runs anywhere with a permanent disk: your own server, a co
 
 - **Docker:** one `docker run` command, or the included Compose file
 - **Deploy button** for a container host that supports volumes
-- **Local:** one `npx` command for trying it out
+- **Local:** one `npx` command for trying it out, with Node.js 24 or newer
 
-Uploads are kept on disk, so the disk is needed even with PostgreSQL. The app checks at startup and warns clearly if its data folder looks temporary. SQLite installs run one copy of the app at a time.
+The app checks at startup and warns clearly if its data folder looks temporary. Only one copy of the app runs at a time.
+
+**HTTPS.** Signing in over the internet needs it. Container hosts provide it. For your own server, the Compose file includes an optional Caddy service that gets and renews a certificate. The app warns if it is used over plain HTTP anywhere but your own computer.
 
 ### After version 1
 
@@ -408,118 +718,186 @@ On AWS, the managed setup adds a load balancer and a separate database, which co
 
 ### Updates
 
-Database changes run automatically when a new version starts, with a lock so that two copies can't run them at once. SQLite installs take a backup first.
+Database changes run automatically when a new version starts, after a copy of the database is saved.
 
-## 13. Sign-in and security
+## 15. Sign-in and security
 
 **Version 1**
 
 - Email and password, with sessions stored in the database so they can be revoked
-- Invitations by copyable link, so email setup isn't needed
-- Password reset by a link an admin generates, or a command if the owner is locked out
+- No public sign-up. People join only through an invitation, which is a link you copy
 - Optional SMTP settings, which turn invitations and resets into emails
 - Login rate limiting
-- An activity log of sign-ins, permission changes, imports and deletions
+- An activity log of sign-ins, permission changes, imports, deletions and corrected sends
 - Webhook signing keys encrypted in the database
 
+**Invitation and reset links.** They work once, last 7 days and can be cancelled. Opening one only shows a form, and the link is used up when the form is submitted, so a chat app's link preview can't spend it.
+
+**Password resets.** Anyone who manages people can create a reset link, but not for someone with a permission they lack or someone who also belongs to another brand. Those go to the install administrator, so running one brand never gives a way into another. A command in the container helps an Owner who is locked out.
+
 **Later:** two-factor codes, passkeys, Google sign-in, single sign-on.
+
+**Personal details**
+
+CMessy will hold other people's phone numbers and private notes, so:
+
+- Types for people start private, and their fields aren't shared with websites until you say so
+- The activity log names what changed, not the old or new values
+- Exports, calendar links and tokens that include a private type say so before they are created, and are recorded in the activity log
+- The data folder isn't encrypted by CMessy. Use a host or disk that encrypts it
 
 **Handling untrusted content**
 
 - Formatted text is sanitised before display
-- Uploads are checked by content, size-limited, and served so they can't run as scripts
+- Uploads are checked by content, served so they can't run as scripts, and limited to 25 MB by default, which can be raised. Audio and video play in the page, but long videos belong on a video host
+- Opening a file needs a sign-in and access to an entry that uses it. Only files in shared fields of something that was sent also get a public address, which is long and unguessable
 - Zip imports are limited in size and can't write outside their folder
 
-## 14. Roles and permissions
+## 16. People and permissions
 
-| | Owner | Admin | Editor | Writer | Viewer |
-|---|---|---|---|---|---|
-| View content | Yes | Yes | Yes | Yes | Yes |
-| Create entries | Yes | Yes | Yes | Yes | |
-| Edit entries | All | All | All | Own | |
-| Mark as sent | Yes | Yes | Yes | | |
-| Delete entries, import | Yes | Yes | Yes | | |
-| Change types, languages, channels | Yes | Yes | | | |
-| Manage people, branding, API tokens, webhooks | Yes | Yes | | | |
-| Transfer or delete the workspace | Yes | | | | |
+Permissions are set per person. A role is only a starting point: pick the closest one, then change anything for that person.
 
-Roles apply per workspace. One person has one account and can be an Admin for one brand and a Viewer for another.
+### Access to types
 
-The account created at first run also administers the install: it can add workspaces and change install-wide settings. It can pass that ability to others.
+Each person has a usual level for all open types, and can have a different level for any particular type:
 
-Roles are stored as lists of permissions, and the server checks the permission, never the role name. Custom roles, or limits such as "French only", can then be added without reworking the app.
+| Level | Can do |
+|---|---|
+| **None** | Nothing. The type doesn't appear at all |
+| **View** | Read entries, their log and history |
+| **Edit** | Add, change and trash entries, including the log and extra fields |
 
-Every check happens on the server, in the API, so people and tokens go through the same rules.
+New open types follow each person's usual level. Private types ignore it: only Owners, whoever made the type, and the people you pick can see them.
 
-## 15. White label
+### Other permissions
 
-Each workspace has its own branding. The install has branding too, used on the shared sign-in page and set from settings or environment variables:
+Each is on or off for each person. These are the starting points:
+
+| | Owner | Admin | Editor | Viewer |
+|---|---|---|---|---|
+| Usual access to types | Edit | Edit | Edit | View |
+| Plan, hold and record sends | Yes | Yes | Yes | |
+| Import, export and calendar links | Yes | Yes | Yes | |
+| Delete for good | Yes | Yes | | |
+| Change types, languages, channels | Yes | Yes | | |
+| Manage people | Yes | Yes | | |
+| Manage look and settings | Yes | Yes | | |
+| Manage API tokens and webhooks | Yes | Yes | | |
+| Transfer or delete the brand | Yes | | | |
+
+- **An Owner always has everything**, and there is always at least one.
+- A person's page shows all of this in one place, and marks what differs from their role.
+- Changing one person never affects another.
+- Permissions are set per brand. One person has one account and can be an Admin for one brand and a Viewer for another.
+- When someone is removed, their name stays on their work.
+
+### Rules that keep it safe
+
+- **Nobody can give what they don't have.** An Admin without access to Contacts can't give it to themselves or anyone else. Only an Owner, or someone who already has it, can.
+- **Nobody can change someone who has more than they do.**
+- **The same permissions apply everywhere:** lists, search, counts, views, calendar links, history, the activity log, exports, webhooks and the API.
+- **Links don't leak.** You can only pick links from types you can see. Where an entry already links to something hidden from you, you see its shared fields, or "Private entry" if it has none.
+
+In version 1, access is per type, not per field. To let Editors choose a post's author without seeing phone numbers, keep public profiles and private contacts as two types and link them.
+
+Every check happens on the server, in the API, so people and tokens go through the same rules. Automated tests try to reach a hidden type through each of the routes above.
+
+The first account is also the install administrator, who can add brands, set up email, make full backups and reset any password. With one brand this is simply the Owner, and the term never appears.
+
+## 17. White label
 
 - Name, logo, favicon, colours
 - Sign-in page, browser tab, emails
 - Names of types, fields and channels
 - "Powered by" line, which can be turned off
-- Custom domain per workspace, which then shows that brand's own sign-in page
 
-The interface text goes through a translation layer from the start, so the admin itself can be offered in French and other languages.
+These can be set in settings or by environment variables. Each brand has its own look. A custom domain per brand comes after version 1.
 
-## 16. Data model
+The interface text goes through a translation layer from the start. Version 1 ships in English, with French as the first translation to follow.
+
+## 18. Data model
 
 **Shared by the install**
 
 | Table | Holds |
 |---|---|
 | `users`, `sessions`, `accounts` | Sign-in |
-| `workspaces` | Name, address, domain, branding, time zone, default language |
-| `members`, `invitations` | Who belongs to which workspace, with which role |
-| `install_settings` | Install branding, email server |
-| `jobs` | Scheduled work, claimed by one running copy at a time |
+| `brands` | Name, key, look, time zone, default language |
+| `members`, `invitations` | Who belongs to which brand, their starting role, usual access and permissions |
+| `install_settings` | Sign-in page look, email server |
+| `jobs` | Scheduled work |
 
-**Belonging to a workspace**
+**Belonging to a brand**
 
 | Table | Holds |
 |---|---|
-| `types` | Name, key, field definitions (JSON), writing guidance |
-| `languages`, `channels` | The workspace's lists |
-| `entries` | Type, slug, creator, shared field values (JSON) |
-| `versions` | Entry, language, per-language values (JSON) |
-| `releases` | Version, channel, planned, sent, link, note, channel text |
-| `references` | Links between entries, so deletions can warn |
-| `revisions` | Earlier copies of entries, for undo |
+| `types` | Name, key, switches, open or private, field definitions (JSON), guidance |
+| `type_access` | A person's level for one type, where it differs from their usual one |
+| `languages`, `channels` | The lists, and whether a website reads a channel |
+| `entries` | Type, key, creator, values that don't vary by language (JSON), extra fields (JSON), deleted date |
+| `versions` | Entry, language, values that vary by language (JSON), searchable text |
+| `log` | Entry, date, who, text, and the field and value for a running field |
+| `views` | Type, owner, shared or not, filters, sorting, grouping, columns, layout |
+| `calendar_links` | View, owner, included fields, secret address |
+| `releases` | Entry, language, channel, going or not, planned, hold, channel text |
+| `sends` | Release, when, who or what, link, note, exact copy of what was sent |
+| `links` | Links between entries, from fields, notes and text, in both directions |
+| `revisions` | Earlier copies of entries |
 | `files` | Name, type, size, location |
-| `tokens` | Name, access level, hash, expiry, last used |
+| `tokens` | Name, types, access level, hash, expiry, last used |
 | `webhooks` | Address, events, limits, signing key |
 | `events`, `deliveries` | Messages to send, and the result of each attempt |
 | `activity` | Which person or token did what, when |
 
-Field values are stored as JSON keyed by the field's permanent ID. That lets users reshape types without altering database tables. Rich text is stored as Markdown inside those values. Both engines can filter and index values inside JSON; the few places where they differ, such as search, sit behind one small layer.
+An entry of a type without Languages has no language on its version or releases.
 
-## 17. Plan
+Releases point at an entry and a language, not at a version, because a release can exist before its text does.
 
-**Phase 1: usable core.** Container, setup, sign-in, workspaces, permissions, types, entries, the editor, languages, channels, release grid. Both database engines are tested from the first migration, and the admin is built on the API.
+Field values are stored as JSON keyed by the field's permanent ID. That lets users reshape types without altering database tables. Rich text is stored as Markdown inside those values.
 
-**Phase 2: in and out.** API tokens and reference, webhooks, Markdown export, import with preview, suggested types, guide for AI agents.
+## 19. Plan
 
-**Phase 3: public release.** Uploads, calendar, branding, custom domains, revisions, backup and restore, published Docker image, deploy button, documentation, final name.
+**Phase 1: keep track of anything.** Starts by proving the three riskiest parts: a failed save undoes everything on both database engines, imported content survives the editor, and filtering by any field stays fast with 10,000 entries. Then container, setup, sign-in, people and permissions, types, entries, running notes and fields, extra fields, links, the editor, uploads, history, and saved views. Ends with a check: starting from Blank, people can define several unrelated types, such as songs, craft projects and animals, in a few minutes each. Works as a single brand, with brands and languages already in the database and tests.
 
-**Later.** S3 and Vercel Blob storage, then Vercel, then managed AWS. An MCP server for AI agents, reminders, more sign-in options, custom roles.
+**Phase 2: dates and sending.** The calendar screen, languages, channels, the grid, sends and holds.
+
+**Phase 3: in and out.** Calendar links, API tokens and reference, webhooks, channels read by a website, Markdown export, import with preview, suggested types, guide for AI agents.
+
+**Phase 4: public release.** Adding more brands, full white labelling, backup and restore, HTTPS setup, published Docker image, deploy button, documentation, final name.
+
+**Next.** PostgreSQL with swapping in both directions, S3 and Vercel Blob storage, Vercel, then managed AWS.
+
+**Later.** Custom domain per brand, an MCP server for AI agents, reminders and follow-up dates on notes, French interface, more sign-in options, saved roles of your own, access limited by language or channel.
 
 **Hosted version.** Each customer gets their own install with its own database. Hosting then adds sign-up, billing and limits around the same app everyone can self-host, and the backup archive lets customers leave with everything.
 
-## 18. Decisions and open questions
+## 20. Decisions and open questions
 
 ### Decided
 
 | Question | Decision |
 |---|---|
+| Purpose | Keeping track of anything. Languages, sending and calendar are switched on per type |
+| Kinds of thing | Defined by the user. None is built in, and no code or feature is specific to one |
+| Running notes and fields | On any entry |
+| Extra fields | On any entry, without changing its type |
+| Filtering, sorting, grouping | By any field, at any time, saved as views. Nothing to set up |
+| Calendar | One way, from CMessy to your calendar |
 | Backend | Our own, built into the app. No dependency on a backend platform |
-| Database | SQLite built in, PostgreSQL as the outside option |
+| Language and framework | Node.js with React. Not Next.js |
+| Database | SQLite in version 1. PostgreSQL next, with swapping in both directions |
 | Hosting | Docker in version 1. Vercel, then managed AWS, afterwards |
+| Tracking | A record of every send, with the exact copy, instead of a single "sent" mark |
+| Scheduled posts on your site | The site decides what to show. A hold on our side blocks it |
 | Text per channel | Optional. Channels use the main text unless given their own |
-| API | Read and write, in version 1 |
-| Webhooks | In version 1 |
-| Brands per install | Several, separated inside one database |
-| Permissions | Five fixed roles, per workspace |
+| API and webhooks | Both in version 1. The API reads and writes |
+| Brands | Feels like one brand until another is added. Several share one database |
+| Custom domain per brand | After version 1 |
+| Permissions | Set per person, with access per type. Owner, Admin, Editor and Viewer are starting points |
+| API rules | Coded errors, lists of 50 with a marker, unknown names refused, version marker needed to save |
+| Files in a send | Kept as long as the send is |
+| History | Newest 50 copies per entry and language. Notes, running fields and sends are never trimmed |
+| Private types | Seen only by Owners and the people you pick. People start private |
 | Markdown | Import and export only, with no folder sync |
 | Editor | Visual only. Markdown is never shown |
 | Formatting | Only what Markdown can hold, so no colours, font sizes or columns |
