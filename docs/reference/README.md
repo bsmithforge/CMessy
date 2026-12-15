@@ -57,16 +57,9 @@ Each page explains how one part works, then ends with **For CMessy**: what we do
 
 **Now in the spec:** error and paging rules, the version marker when saving, refusing unknown filters, links that aren't used up by opening them, keeping files that a send used, the history limit, and plain dates that never shift.
 
+**Now in the [phase 1 plan](../phase-1.md):** choice values kept apart from labels, refusing a damaged or newer database, listing waiting invitations, how long activity is kept, and several smaller ones.
+
 The rest are not decided. Each page has more, with reasons.
-
-**Before phase 1**
-
-| Suggestion | Page |
-|---|---|
-| Keep choice values separate from labels | [Content types](content-types.md) |
-| Refuse to start on a damaged database, or one from a newer version | [Database](database.md) |
-| List waiting invitations, with resend | [Accounts and security](accounts-and-security.md) |
-| Set how long the activity log is kept | [Background work](background-work.md) |
 
 **Can wait**
 

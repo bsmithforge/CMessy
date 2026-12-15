@@ -1,0 +1,315 @@
+# Phase 1 plan: keep track of anything
+
+This turns [SPEC.md](../SPEC.md) into steps we can build, using what we learned in the [reference notes](reference/README.md). The spec says what CMessy does. This page says what gets built first, in what order, and how we know each part is finished.
+
+## The goal
+
+One person starts CMessy in a container, defines a few unrelated kinds of things from scratch, fills them in, and shares them safely with someone who should only see some of them.
+
+**Included**
+
+- Setup, sign-in, invitations, and permissions for each person
+- Types and fields, with running notes, running fields and extra fields
+- Links between entries, shown on both sides
+- Formatted text, files, history and trash
+- Lists with filtering, sorting, grouping and search, saved as views
+- Name, logo and colour
+
+**Not yet**
+
+| Left out | Arrives in |
+|---|---|
+| The Languages, Sending and Calendar switches, and the calendar layout for views | Phase 2 |
+| API tokens, webhooks, Markdown import and export, calendar links | Phase 3 |
+| A second brand, full white labelling, restoring backups in one command | Phase 4 |
+
+The database is ready for languages and several brands from the first day, because adding either later is expensive. The interface shows no sign of them.
+
+## Already measured
+
+These checks ran on 15 December 2026 with Node 26, SQLite and PostgreSQL, on an M2 Pro laptop. Each list held 10,000 entries of one type, among 30,000 in total. A small server will be slower.
+
+| Question | Result | What we do |
+|---|---|---|
+| Does a failed save undo everything? | Yes on both engines, also when one save runs inside another, and without harming a save happening at the same time | Use Kysely with our own small transaction helper |
+| Is filtering by any field fast enough? | About 10 ms, straight from the stored values. The side table we had in reserve was slower | Drop the side table |
+| Does formatted text slow lists down? | Yes. Sorting by title took 45 to 52 ms with it stored beside the title, and 7 to 17 ms with it apart | Keep formatted text in its own table |
+| Is search fast enough without a special index? | 0.2 to 0.4 seconds | Good enough for version 1 |
+| Can the same query run on both engines? | Yes, except that blanks and plain text sort differently | Always sort blanks last, and compare text by character order |
+| Can an invited account be created all at once? | Yes, if we add it directly. Calling the sign-in library during one of our own saves freezes the app | Never call the sign-in library inside a save |
+| Can Markdown be split into exact blocks? | Yes. The pieces rejoin into the identical file | Use this for protecting content in the editor |
+
+Still unproven: that real-world content survives opening and saving in the editor. That is step 1.
+
+## What the comparison changed
+
+Most suggestions in the notes are already in the spec. These were missing, and belong in phase 1:
+
+| Addition | Why now | Step |
+|---|---|---|
+| Check every setting at start, and report all problems together | Saves guessing when an install won't start | 2 |
+| Refuse to start if the database is missing but its helper files exist, or if it came from a newer CMessy | Otherwise it could quietly start empty, or damage data | 2 |
+| A health address, and a clean shutdown within 10 seconds | Docker needs both | 2 |
+| A simple backup command | People will put real data in phase 1, and the copy made before updates needs the same code | 2 |
+| Claim background jobs for a limited time | A crash can't leave a job stuck | 2 |
+| A "trusted proxy" setting | Without it, sign-in limits would treat everyone behind a proxy as one person | 3 |
+| List invitations that are waiting, with cancel and replace | Otherwise people send several | 3 |
+| Keep choice values separate from their labels | Rewording an option must not touch old entries | 4 |
+| Keep a failed save on screen, and warn before leaving | Never lose writing | 5 |
+| Never show "no results" when the real answer is "not allowed" | An empty list is misleading | 5 |
+| Refuse SVG files, warn before deleting a file in use, and ask for a description with each image | Safety and accessibility | 9 |
+| Describe history in plain words | Comparing stored data helps nobody | 10 |
+| Keep sign-in records for 90 days, and other activity for good | Records should have a stated limit | 11 |
+| Spacing by "start" and "end", and a test language that exposes untranslated text | Almost free now, expensive later | 2 |
+
+**Waiting on purpose:** duplicating entries, changing several entries at once, and a warning about hosts that sleep (phase 2). Token prefixes, checks on outgoing requests, and old keys in webhook messages (phase 3). Encrypted backups and an update notice (phase 4). A command palette, team comments and draft previews (later).
+
+**Gaps we found in our own spec**
+
+- **Language.** The spec left it empty for types without Languages. Both engines then allow the same version twice, so we store `main`, as the API already does.
+- **Running fields and automatic saving.** Saving while someone types "13.1" would record 1, then 13, then 13.1. Running notes and fields therefore save only when you press **Add**.
+- **Keys.** An entry saved after one letter would get a one-letter key. The key follows the title during the first editing session, then stays put unless changed by hand.
+- **Shared fields.** Nothing reaches a website yet, so the "Shared with websites" setting appears in phase 2. Until then, a link to something hidden always reads "Private entry".
+
+## How the code is arranged
+
+One package, not many. It can be split later if there is a reason.
+
+```
+src/
+  server/
+    start.ts        starts and stops the app
+    settings.ts     reads and checks the environment
+    routes/         addresses, input checks, error format
+    actions/        all the rules, one file per area
+    data/           the only code that runs queries
+      migrations/
+    access.ts       works out what a person may see and do
+    jobs.ts         background work
+  shared/           used by server and interface
+    fields/         one file per kind of field
+    filters.ts      what each kind can be filtered by
+    errors.ts       the list of error codes
+    blocks.ts       splitting Markdown into blocks
+  web/
+    screens/  parts/  editor/  text/
+test/
+  server/  browser/  content/
+Dockerfile
+```
+
+Four rules, checked automatically where possible:
+
+1. **Routes are thin.** They check the input, call one action and return the result.
+2. **Actions hold every rule.** Tokens, imports and AI tools will call the same ones later.
+3. **Only `data/` runs queries.** Each function there needs the brand and the person's access, so neither can be forgotten.
+4. **Every save happens in one transaction,** including links, history and the activity log.
+
+A kind of field is one file that says how to check a value, sort it, filter it, edit it and show it. Adding a kind touches nothing else.
+
+### Tools added to the spec's list
+
+| For | Choice |
+|---|---|
+| Screens, loading data, tables | TanStack Router, Query and Table |
+| Dragging, with keyboard support | dnd-kit |
+| Translation | i18next |
+| Tests | Vitest, and Playwright for the browser |
+| PostgreSQL in tests | PGlite, which runs inside Node. A real PostgreSQL server also runs in CI, since PGlite allows only one connection |
+| Formatting and code checks | Biome |
+
+## Database
+
+Every table except the shared ones carries its brand. Links between tables include the brand too, so the database itself refuses to connect two brands.
+
+**Shared**
+
+| Table | Holds |
+|---|---|
+| `users`, `sessions`, `accounts`, `verifications` | Sign-in, in the library's own format |
+| `rate_limits` | Recent sign-in attempts |
+| `install_settings` | Whether setup is finished, and similar |
+| `jobs` | Kind, when to run, details, claimed until, attempts |
+
+**For each brand**
+
+| Table | Holds |
+|---|---|
+| `brands` | Key, name, logo, colour, time zone, default language |
+| `members` | Person, starting role, usual access to types, permissions |
+| `type_access` | A member's level for one type |
+| `invitations` | Permissions to give, hash of the link, who made it, expires, used, cancelled |
+| `types` | Key, names, icon, colour, private, title field, fields (JSON), switches, guidance, marker |
+| `entries` | Type, key, values (JSON), sort copy (JSON), extra fields (JSON), marker, who and when, trashed |
+| `versions` | Entry, language, values (JSON), sort copy (JSON), search text, marker |
+| `texts` | Entry, language, field, the formatted text |
+| `log` | Entry, date, who, note or value, field, value, text |
+| `links` | From entry, where in it, to entry, order |
+| `files` | Name, type, size, hash, dimensions, location |
+| `file_uses` | File, entry, where in it |
+| `revisions` | Entry, language, a full copy, who, when the session began and ended |
+| `views` | Type, owner, shared, name, filters, sorting, grouping, columns |
+| `activity` | When, who, what they did, to what, details |
+
+- **IDs** are random but sort by time. Fields and choice options have IDs too, so renaming never touches an entry.
+- **The sort copy** holds short text without capitals or accents. "Élan" then sorts beside "Elan" on both engines.
+- **The marker** goes up by one with each change. Values that vary by language have their own, so two people editing different languages never conflict.
+- **Dates with times** are stored in UTC. Plain dates are stored as written.
+
+## How the important parts work
+
+### Saving
+
+Changes save two seconds after typing stops. In one transaction, the server:
+
+1. Loads the entry, if the person may edit it
+2. Refuses if the marker has changed
+3. Checks every value, and returns all the problems together
+4. Writes the values, sort copy, formatted text and search text
+5. Updates links and file uses
+6. Starts or extends the history copy
+7. Records the activity
+
+On a conflict, the person sees both texts and chooses. The other is kept in history. If saving fails, the text stays on screen and is tried again.
+
+An editing session ends after 30 minutes without a change, or when someone else edits. History keeps the copy from before each session.
+
+### Filtering
+
+A filter is a list of conditions joined by "all" or "any". Views, the list screen and the API share one format and one piece of code. It reads stored values directly.
+
+| Kind | Conditions |
+|---|---|
+| Text, email, phone, web address | Contains, is, starts with |
+| Number | Equals, above, below, between |
+| Date | On, before, after, in the next or last number of days |
+| Choice, tags | Any of, none of |
+| Toggle | On, off |
+| Link | Any of, none of |
+| Log | No note, or no value for a field, in a number of days |
+
+Every kind also has "is empty". Blanks always sort last. An unknown field or condition is an error.
+
+### Permissions
+
+Each request begins by working out the person's access: their permissions, and their level for each type. Every query for entries is limited to the types they can see.
+
+Something hidden answers "not found", not "not allowed", so nobody learns that it exists. This covers lists, counts, search, links, files, history and the activity log.
+
+### Formatted text
+
+Content is split into blocks. Each block is loaded into the editor and written back out as a check. If the result means the same, it can be edited. If not, it is locked and shown as it is. Each block remembers its original text, and that exact text is saved again unless someone edits the block.
+
+## Build order
+
+Each step ends with something that works, and with its tests passing on both engines.
+
+### 1. Prove the editor
+
+Collect about 30 real Markdown files: blog posts with embeds, footnotes, tables, linked images, HTML, comments and French text. Build only the splitting, checking and locking.
+
+**Done when** opening and saving every file without edits gives back the identical file, and editing one paragraph changes only that paragraph. If it can't be done cleanly with Tiptap's converter, we write our own for the blocks we support before going further.
+
+### 2. Foundations
+
+Project, settings, database, migrations, transaction helper, error format, jobs, health address, shutdown, backup command, container, automatic checks, and the basic look: components, light and dark, translation.
+
+**Done when** a container starts in under 2 seconds, survives being stopped halfway through a save, refuses a damaged database, and can be restored from a backup by following written steps.
+
+### 3. Setup and people
+
+Setup code, owner account, sign-in, sign-out, password reset links, invitations, the people screen and permissions.
+
+**Done when** a new install can't be claimed without the code, an invited person lands with exactly the access chosen, opening a link doesn't use it up, and nobody can give access they don't have.
+
+### 4. Types and fields
+
+The type builder, every kind of field, open and private types, hiding and removing fields, changing a field's kind with a preview, and the templates.
+
+**Done when** someone can build a type from Blank without help, and renaming a field or an option changes no entries.
+
+### 5. Entries
+
+Creating, editing, automatic saving, conflicts, extra fields, links in both directions, trash, and deleting for good.
+
+**Done when** two people editing the same entry can't lose each other's work, a person sees nothing of a type hidden from them, and deleting for good leaves nothing in the database except the activity record.
+
+### 6. Lists and views
+
+Table, filters, sorting, grouping, columns, search, saved and shared views.
+
+**Done when** every kind of field can be filtered, sorted and grouped, with the same answers on both engines, and 10,000 entries stay within the limits below.
+
+### 7. Running notes and fields
+
+The log, adding and correcting, notes that link to other entries, turning an ordinary field into a running one, and moving a repeated extra field to the whole type.
+
+**Done when** a running field shows its newest value everywhere, its past values are all there, and correcting one leaves a trace.
+
+### 8. Formatted text
+
+The full editor, built on step 1: toolbar, "/" menu, paste from Word and Google Docs, links to entries, locked blocks.
+
+**Done when** the files from step 1 still pass, and text pasted from both comes out clean.
+
+### 9. Files
+
+Upload, content checks, image descriptions, viewing, playing audio and video, and where each file is used.
+
+**Done when** a file can't be opened by someone without access to an entry that uses it, and a disguised or unsafe file is refused.
+
+### 10. History
+
+Opening, describing and restoring earlier copies, with the limit of 50.
+
+**Done when** each copy says what changed in plain words, and restoring one never loses the current text.
+
+### 11. Finish
+
+Home screen, name, logo and colour, the activity log, clean-up jobs, phone layout, keyboard and screen reader checks, and a short guide.
+
+**Done when** the final check below passes.
+
+Permissions are tested in every step from 3 onwards, not left to the end.
+
+## Tests
+
+- **Rules:** run against real databases on both engines, each with a fresh one. No pretend databases.
+- **Leaks:** one test tries every address in the API as someone without access. It fails if a new address isn't covered.
+- **Content:** the Markdown files from step 1. Any file that ever breaks is added.
+- **Speed:** 10,000 entries of one type. Filtering, sorting and grouping under 150 ms, search under 600 ms, measured on the CI machine.
+- **Browser:** five journeys. Set up an install; build a type and add an entry; lose the connection while writing and keep the text; filter, save and share a view with someone restricted; record a running field.
+- **Size:** the spec's limits on memory, image size and start time.
+
+A test must be able to fail for a real reason. A bug fix comes with the test that would have caught it.
+
+## Final check
+
+Phase 1 is finished when someone who hasn't seen CMessy can do all of this in a container, using only the interface:
+
+1. Set it up and choose a name and colour.
+2. From Blank, define three unrelated types, such as songs, craft projects and animals, in a few minutes each.
+3. Add entries with links between them, a running note, a running field, a file and one extra field.
+4. Save a view that filters by a link and a date.
+5. Invite someone who can see only one of the types, and confirm that nothing else shows.
+6. Back up, throw the container away, and restore everything.
+
+## Addresses used in phase 1
+
+The interface uses these. They may still change until API tokens arrive in phase 3, when `/api/v1` becomes a promise to others.
+
+| Path | Use |
+|---|---|
+| `/setup`, `/session` | First run, signing in and out |
+| `/invitations`, `/members` | People and permissions |
+| `/brand` | Name, logo, colour |
+| `/types` | Types and their fields |
+| `/entries`, `/entries/{id}` | List, create, read, change, trash, restore |
+| `/entries/{id}/log` | Running notes and fields |
+| `/entries/{id}/linked-from` | What links to this |
+| `/entries/{id}/history` | Earlier copies, and restoring one |
+| `/views` | Saved views |
+| `/search` | Search across types |
+| `/files` | Upload, open, where used |
+| `/activity` | What happened |
+| `/health` | Whether the app and its database are working |

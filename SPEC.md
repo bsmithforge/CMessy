@@ -85,7 +85,7 @@ Version 1 offers only SQLite. PostgreSQL follows, and people must be able to mov
 
 ### Filtering on anything
 
-People can sort and filter by any field, and fields are defined by users, so ordinary database indexes can't be planned in advance. Values are filtered where they are stored. If that is too slow for 10,000 entries of one type, every value is also kept in a side table, sorted by kind and updated in the same save. Phase 1 settles which is needed. Either way, users have nothing to set up.
+People can sort and filter by any field, and fields are defined by users, so ordinary database indexes can't be planned in advance. Values are filtered where they are stored. Measured with 10,000 entries of one type, this took about 10 ms on either engine, so no extra index is needed and users have nothing to set up.
 
 ### One database per install
 
@@ -821,7 +821,7 @@ The interface text goes through a translation layer from the start. Version 1 sh
 
 | Table | Holds |
 |---|---|
-| `users`, `sessions`, `accounts` | Sign-in |
+| `users`, `sessions`, `accounts`, `verifications`, `rate_limits` | Sign-in |
 | `brands` | Name, key, look, time zone, default language |
 | `members`, `invitations` | Who belongs to which brand, their starting role, usual access and permissions |
 | `install_settings` | Sign-in page look, email server |
@@ -836,6 +836,7 @@ The interface text goes through a translation layer from the start. Version 1 sh
 | `languages`, `channels` | The lists, and whether a website reads a channel |
 | `entries` | Type, key, creator, values that don't vary by language (JSON), extra fields (JSON), deleted date |
 | `versions` | Entry, language, values that vary by language (JSON), searchable text |
+| `texts` | Formatted text, kept apart so that lists stay fast |
 | `log` | Entry, date, who, text, and the field and value for a running field |
 | `views` | Type, owner, shared or not, filters, sorting, grouping, columns, layout |
 | `calendar_links` | View, owner, included fields, secret address |
@@ -843,27 +844,27 @@ The interface text goes through a translation layer from the start. Version 1 sh
 | `sends` | Release, when, who or what, link, note, exact copy of what was sent |
 | `links` | Links between entries, from fields, notes and text, in both directions |
 | `revisions` | Earlier copies of entries |
-| `files` | Name, type, size, location |
+| `files`, `file_uses` | Name, type, size, location, and which entries use each file |
 | `tokens` | Name, types, access level, hash, expiry, last used |
 | `webhooks` | Address, events, limits, signing key |
 | `events`, `deliveries` | Messages to send, and the result of each attempt |
 | `activity` | Which person or token did what, when |
 
-An entry of a type without Languages has no language on its version or releases.
+For a type without Languages, `main` is stored in place of the language.
 
 Releases point at an entry and a language, not at a version, because a release can exist before its text does.
 
-Field values are stored as JSON keyed by the field's permanent ID. That lets users reshape types without altering database tables. Rich text is stored as Markdown inside those values.
+Field values are stored as JSON keyed by the field's permanent ID. That lets users reshape types without altering database tables. Formatted text is stored as Markdown.
 
 ## 19. Plan
 
-**Phase 1: keep track of anything.** Starts by proving the three riskiest parts: a failed save undoes everything on both database engines, imported content survives the editor, and filtering by any field stays fast with 10,000 entries. Then container, setup, sign-in, people and permissions, types, entries, running notes and fields, extra fields, links, the editor, uploads, history, and saved views. Ends with a check: starting from Blank, people can define several unrelated types, such as songs, craft projects and animals, in a few minutes each. Works as a single brand, with brands and languages already in the database and tests.
+**Phase 1: keep track of anything.** The detailed plan is in [docs/phase-1.md](docs/phase-1.md). Two of the riskiest parts are already measured: failed saves undo everything, and filtering by any field is fast. It starts by proving the third, that imported content survives the editor. Then container, a simple backup command, setup, sign-in, people and permissions, types, entries, running notes and fields, extra fields, links, the editor, uploads, history, and saved views. Ends with a check: starting from Blank, people can define several unrelated types, such as songs, craft projects and animals, in a few minutes each. Works as a single brand, with brands and languages already in the database and tests.
 
 **Phase 2: dates and sending.** The calendar screen, languages, channels, the grid, sends and holds.
 
 **Phase 3: in and out.** Calendar links, API tokens and reference, webhooks, channels read by a website, Markdown export, import with preview, suggested types, guide for AI agents.
 
-**Phase 4: public release.** Adding more brands, full white labelling, backup and restore, HTTPS setup, published Docker image, deploy button, documentation, final name.
+**Phase 4: public release.** Adding more brands, full white labelling, the portable backup archive and restore, HTTPS setup, published Docker image, deploy button, documentation, final name.
 
 **Next.** PostgreSQL with swapping in both directions, S3 and Vercel Blob storage, Vercel, then managed AWS.
 
