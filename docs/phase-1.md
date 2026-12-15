@@ -38,8 +38,8 @@ These checks ran on 15 December 2026 with Node 26, SQLite and PostgreSQL, on an 
 | Can the same query run on both engines? | Yes, except that blanks and plain text sort differently | Always sort blanks last, and compare text by character order |
 | Can an invited account be created all at once? | Yes, if we add it directly. Calling the sign-in library during one of our own saves freezes the app | Never call the sign-in library inside a save |
 | Can Markdown be split into exact blocks? | Yes. The pieces rejoin into the identical file | Use this for protecting content in the editor |
-
-Still unproven: that real-world content survives opening and saving in the editor. That is step 1.
+| Does real content survive the editor? | Yes. 856 Markdown files, about 40,000 blocks, all came back identical, in 10 to 20 ms each | Keep each block's original text beside it, and lock what can't be edited safely |
+| Is Tiptap's own Markdown converter good enough? | No. A third of our awkward examples changed after saving, such as "1986. A year" turning into a list | Use the mdast libraries, with our own small layer between them and the editor |
 
 ## What the comparison changed
 
@@ -90,11 +90,11 @@ src/
     fields/         one file per kind of field
     filters.ts      what each kind can be filtered by
     errors.ts       the list of error codes
-    blocks.ts       splitting Markdown into blocks
+    text/           splitting, converting and protecting Markdown
   web/
     screens/  parts/  editor/  text/
 test/
-  server/  browser/  content/
+  server/  shared/  browser/  content/
 Dockerfile
 ```
 
@@ -204,11 +204,15 @@ Content is split into blocks. Each block is loaded into the editor and written b
 
 Each step ends with something that works, and with its tests passing on both engines.
 
-### 1. Prove the editor
+### 1. Prove the editor (done)
 
-Collect about 30 real Markdown files: blog posts with embeds, footnotes, tables, linked images, HTML, comments and French text. Build only the splitting, checking and locking.
+Collect about 30 Markdown files: blog posts with embeds, footnotes, tables, linked images, HTML, comments and French text. Build only the splitting, checking and locking.
 
-**Done when** opening and saving every file without edits gives back the identical file, and editing one paragraph changes only that paragraph. If it can't be done cleanly with Tiptap's converter, we write our own for the blocks we support before going further.
+**Done when** opening and saving every file without edits gives back the identical file, and editing one paragraph changes only that paragraph.
+
+**Result:** both hold. [test/content](../test/content) has one real blog post and 35 files written to be awkward. The tests also make thousands of random edits and use the real editor without a browser. Another 820 files from other projects were checked on one computer, but aren't kept here.
+
+**Still limited:** a paragraph with HTML or a footnote marker inside it is locked as a whole, so its words can't be edited. Step 8 improves this.
 
 ### 2. Foundations
 
@@ -248,7 +252,7 @@ The log, adding and correcting, notes that link to other entries, turning an ord
 
 ### 8. Formatted text
 
-The full editor, built on step 1: toolbar, "/" menu, paste from Word and Google Docs, links to entries, locked blocks.
+The full editor, built on step 1: toolbar, "/" menu, paste from Word and Google Docs, links to entries, locked blocks. HTML or a footnote marker inside a paragraph locks only that piece, not the whole paragraph.
 
 **Done when** the files from step 1 still pass, and text pasted from both comes out clean.
 

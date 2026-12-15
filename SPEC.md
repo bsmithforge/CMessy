@@ -126,7 +126,8 @@ One command writes the whole install, database and files, to a single archive, a
 | Server | Hono | Small, and isn't tied to running in a container, which keeps Vercel open |
 | Admin interface | React, built by Vite to static files | Widest pool of open source contributors |
 | Interface components | shadcn/ui and Tailwind | Accessible, kept in our own code, easy to theme |
-| Text editor | Tiptap | MIT licensed, with an official Markdown converter that needs extra work (section 9) |
+| Text editor | Tiptap | MIT licensed, and works well with React |
+| Markdown | mdast libraries | MIT licensed and exact about where each block starts and ends. Tiptap's own converter changed too much in testing (section 9) |
 | Sign-in | Better Auth | Runs inside the app and stores users in the same database |
 | Validation | Zod | One schema checks forms, the API and imports, and generates the API reference |
 
@@ -420,7 +421,7 @@ The editor offers only formatting that survives export. Text colours, font sizes
 
 ### Protecting imported content
 
-In testing, the editor's standard converter silently dropped embeds, HTML, comments and linked images, and damaged footnotes. CMessy must add its own protection:
+In testing, the editor's standard converter silently dropped embeds, HTML, comments and linked images, and damaged footnotes. CMessy uses its own instead, with these protections:
 
 - Each block is checked on import. One the editor can't reproduce becomes a locked block, which can be moved or deleted but not damaged.
 - Blocks nobody edits are written back exactly as they were.
