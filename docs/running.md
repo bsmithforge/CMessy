@@ -1,6 +1,6 @@
 # Running CMessy
 
-CMessy is still being built, so there is no published image yet and nothing to use beyond a start screen. These steps work today and will stay the same.
+CMessy is still being built, so there is no published image yet. You can set it up and invite people, but not keep track of anything. These steps work today and will stay the same.
 
 ## Start
 
@@ -12,24 +12,45 @@ docker compose up -d --build
 
 Then open http://localhost:3000. If that port is taken, choose another with `PORT=8080 docker compose up -d --build`.
 
+The first screen asks for a **setup code**, so that nobody else can claim your install before you do. It is in the log:
+
+```sh
+docker compose logs cmessy
+```
+
 Everything you add is kept in a Docker volume called `data`, separate from the app, so replacing the app never touches it.
 
 ## Settings
 
-All of them are optional.
+All of them are optional. Put them in a file called `.env` beside `compose.yaml`, one on each line, such as `APP_URL=https://things.example.com`. Then run `docker compose up -d` again.
 
 | Setting | Default | Use |
 |---|---|---|
 | `APP_URL` | None | The public address, such as `https://things.example.com` |
 | `PORT` | `3000` | The port to open in your browser |
 | `DATA_DIR` | `/data` in the container, `data` elsewhere | Where the database, uploads and backups live |
-| `APP_SECRET` | Made on first start and kept in the data folder | Protects sign-ins and stored keys. At least 32 characters |
+| `APP_SECRET` | Made on first start and kept in the data folder | Protects sign-ins and stored keys. At least 32 characters. Changing it signs everyone out |
+| `SETUP_CODE` | Made on first start and shown in the log | Claims a new install. At least 8 characters |
+| `TRUSTED_PROXIES` | `0` | How many proxies stand in front of CMessy |
 
-If a setting is wrong, CMessy doesn't start, and the log lists every problem. To see the log:
+If a setting is wrong, CMessy doesn't start, and the log lists every problem.
+
+## Put it on the internet
+
+Passwords need HTTPS anywhere but your own computer. Container hosts provide it. On your own server, put a proxy such as Caddy in front of CMessy. Then set:
+
+- `APP_URL` to the public address, starting with `https://`. Links use it, and sign-ins are then only ever sent over HTTPS.
+- `TRUSTED_PROXIES` to `1`, or to the number of proxies if there are more. CMessy limits how often each visitor can get a password wrong. Without this setting, everyone behind the proxy shares one limit. Don't set it if there is no proxy, because visitors could then avoid the limit.
+
+## When someone can't sign in
+
+Anyone who manages people can open that person's page and make a link for a new password. If nobody is left who can, run this on the server:
 
 ```sh
-docker compose logs cmessy
+docker compose exec cmessy cmessy reset-password sam@example.com
 ```
+
+It prints a link that works once, for 7 days.
 
 ## Back up
 

@@ -36,6 +36,26 @@
       }
     },
     {
+      "includes": ["src/server/routes/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["kysely", "kysely/*", "node:sqlite", "**/data/**"],
+                    "message": "Routes check what arrives and call one action. The action does the rest."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["src/web/**", "src/shared/**"],
       "linter": {
         "rules": {

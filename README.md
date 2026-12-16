@@ -2,7 +2,7 @@
 
 One tidy home for whatever you need to keep track of. You define the kinds of things that exist and what to record about each, whether that's contacts, events, blog posts, songs or craft projects. Small, self-hosted and open source.
 
-**Status: early development.** It starts, but there is nothing to use yet. The full design is in [SPEC.md](SPEC.md), and the first version is being built in the order set out in [docs/phase-1.md](docs/phase-1.md).
+**Status: early development.** You can set it up, sign in and invite people, but not keep track of anything yet. The full design is in [SPEC.md](SPEC.md), and the first version is being built in the order set out in [docs/phase-1.md](docs/phase-1.md).
 
 ## What it will do
 
@@ -26,7 +26,7 @@ You need Docker. From a copy of this repository:
 docker compose up -d --build
 ```
 
-Then open http://localhost:3000. Settings, backups and updates are covered in [docs/running.md](docs/running.md).
+Then open http://localhost:3000. It asks for a setup code, which `docker compose logs cmessy` shows. Settings, backups and updates are covered in [docs/running.md](docs/running.md).
 
 ## Work on it
 

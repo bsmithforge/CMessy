@@ -5,9 +5,24 @@ export const errorCodes = {
   invalid_json: 400,
   invalid_value: 400,
   required: 400,
+  too_short: 400,
   unknown_name: 400,
+  wrong_code: 400,
+  wrong_password: 400,
+  not_signed_in: 401,
+  wrong_sign_in: 401,
+  not_allowed: 403,
+  not_same_site: 403,
+  more_than_you_have: 403,
   not_found: 404,
+  already_set_up: 409,
+  already_exists: 409,
+  already_member: 409,
+  already_invited: 409,
+  changed: 409,
+  link_ended: 410,
   too_large: 413,
+  too_many_tries: 429,
   unexpected: 500,
   not_ready: 503,
 } as const
@@ -20,6 +35,9 @@ export interface Problem {
   message: string
   /** Where the problem is, such as "title" or "fields.2.name". */
   field?: string
+  /** Numbers the message mentions, for anyone who writes their own message from the code. */
+  least?: number
+  minutes?: number
 }
 
 /** Stops an action and tells the caller why. Carries every problem found, not only the first. */

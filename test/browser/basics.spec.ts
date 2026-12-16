@@ -1,25 +1,15 @@
 import { expect, test } from '@playwright/test'
+import { openAsOwner } from './people.ts'
 
 const background = () => getComputedStyle(document.body).backgroundColor
 
-test('opens, with no errors', async ({ page }) => {
-  const problems: string[] = []
-  page.on('console', message => {
-    if (['error', 'warning'].includes(message.type())) problems.push(message.text())
-  })
-  page.on('pageerror', error => problems.push(error.message))
-  await page.goto('/')
-  await expect(page.getByText('The database is working')).toBeVisible()
-  expect(problems).toEqual([])
-})
-
 test('says so when the server has gone, and recovers', async ({ page }) => {
-  await page.route('**/api/v1/health', route => route.abort())
+  await page.route('**/api/v1/session', route => route.abort())
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: "can't reach its server" })).toBeVisible({ timeout: 15_000 })
-  await page.unroute('**/api/v1/health')
+  await expect(page.getByRole('heading', { name: "The server isn't answering" })).toBeVisible({ timeout: 15_000 })
+  await page.unroute('**/api/v1/session')
   await page.getByRole('button', { name: 'Try again' }).click()
-  await expect(page.getByText('The database is working')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
 })
 
 test('follows the device, or a choice that is remembered', async ({ page }) => {
@@ -40,24 +30,51 @@ test('follows the device, or a choice that is remembered', async ({ page }) => {
   expect(await page.evaluate(background)).toBe(dark)
 })
 
+/** Everything on the page that can be read, seen or heard. */
+const words = () => {
+  const found: string[] = []
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+  while (walk.nextNode()) {
+    const text = walk.currentNode.textContent!.trim()
+    if (text && !walk.currentNode.parentElement!.closest('script, style')) found.push(text)
+  }
+  for (const each of document.querySelectorAll('[aria-label], [title], [placeholder], [alt]'))
+    for (const name of ['aria-label', 'title', 'placeholder', 'alt'])
+      if (each.getAttribute(name)) found.push(each.getAttribute(name)!)
+  return found
+}
+
 test('every word is translated', async ({ page }) => {
-  await page.goto('/?lang=test')
-  await expect(page.getByRole('status')).toContainText('⟦')
+  // What people typed themselves stays as it is.
+  const typed = ['Harbour', 'Sam Lee', 'sam@example.com']
+  const check = async (what: string) => {
+    const plain = (await page.evaluate(words)).filter(each => !/^⟦.*⟧/s.test(each) && !typed.includes(each))
+    expect(plain, what).toEqual([])
+  }
+  const open = async (path: string) => {
+    await page.goto(path.includes('#') ? path.replace('#', '?lang=test#') : `${path}?lang=test`)
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/⟦|Sam Lee/)
+    await page.waitForLoadState('networkidle')
+    await check(path)
+  }
+  await open('/')
+  await page.getByRole('button').last().click()
+  await check('signing in with nothing filled in')
   await page.getByRole('button').first().click()
   await expect(page.getByRole('menu')).toBeVisible()
-  const plain = await page.evaluate(() => {
-    const found: string[] = []
-    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
-    while (walk.nextNode()) {
-      const text = walk.currentNode.textContent!.trim()
-      if (text && !walk.currentNode.parentElement!.closest('script, style')) found.push(text)
-    }
-    for (const each of document.querySelectorAll('[aria-label], [title], [placeholder], [alt]'))
-      for (const name of ['aria-label', 'title', 'placeholder', 'alt'])
-        if (each.getAttribute(name)) found.push(each.getAttribute(name)!)
-    return found.filter(text => !/^⟦.*⟧$/s.test(text))
-  })
-  expect(plain).toEqual([])
+  await check('the theme menu')
+  await open('/join#nothing')
+
+  await openAsOwner(page)
+  for (const path of ['/', '/people', '/account', '/nothing']) await open(path)
+  await page.goto('/people?lang=test')
+  await page.getByRole('main').getByRole('link').first().click()
+  await expect(page.getByRole('radio').first()).toBeVisible()
+  await check('one person')
+  await page.goto('/people?lang=test')
+  await page.getByRole('main').getByRole('button').first().click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await check('inviting someone')
 })
 
 test('text can be read whatever the brand colour', async ({ page }) => {

@@ -50,6 +50,16 @@ export async function openFolder(folder: string, secret = ''): Promise<OpenFolde
   }
 }
 
+/** Opens the database for a command, also while the app is running. */
+export async function openBeside(folder: string): Promise<Database> {
+  const { database } = places(folder)
+  if (!existsSync(database)) throw new CannotRun(`There is no CMessy database in ${folder}.`)
+  const db = connect(new NodeSqliteDialect(openSqlite(database)))
+  if ((await checkVersion(db)) === 'current') return db
+  await db.destroy()
+  throw new CannotRun('The database is from an older version. Start CMessy once, so that it can be updated.')
+}
+
 /** Makes sure only one copy of CMessy uses the folder. Waits a moment for an old one to finish. */
 export function claimFolder(folder: string, waitFor = 0) {
   let letGo: (() => void) | undefined

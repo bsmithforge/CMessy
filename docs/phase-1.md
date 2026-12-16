@@ -105,7 +105,7 @@ Dockerfile
 
 Four rules, checked automatically where possible:
 
-1. **Routes are thin.** They check the input, call one action and return the result.
+1. **Routes are thin.** They check the input, call one action and return the result. They can't reach `data/` at all.
 2. **Actions hold every rule.** Tokens, imports and AI tools will call the same ones later.
 3. **Only `data/` runs queries.** Each function there needs the brand and the person's access, so neither can be forgotten.
 4. **Every save happens in one transaction,** including links, history and the activity log.
@@ -132,16 +132,17 @@ Every table except the shared ones carries its brand. Links between tables inclu
 | Table | Holds |
 |---|---|
 | `users`, `sessions`, `accounts`, `verifications` | Sign-in, in the library's own format |
-| `rate_limits` | Recent sign-in attempts |
-| `install_settings` | Whether setup is finished, and similar |
+| `password_links` | Person, hash of the link, who made it, expires |
+| `rate_limits` | Recent tries at passwords and codes, as hashes |
+| `install_settings` | The setup code until it is used, and similar |
 | `jobs` | Kind, when to run, details, claimed until, attempts |
 
 **For each brand**
 
 | Table | Holds |
 |---|---|
-| `brands` | Key, name, logo, colour, time zone, default language |
-| `members` | Person, starting role, usual access to types, permissions |
+| `brands` | Name, time zone, default language. The key, logo and colour come with the steps that use them |
+| `members` | Person, starting role, usual access to types, permissions, marker |
 | `type_access` | A member's level for one type |
 | `invitations` | Permissions to give, hash of the link, who made it, expires, used, cancelled |
 | `types` | Key, names, icon, colour, private, title field, fields (JSON), switches, guidance, marker |
@@ -239,11 +240,28 @@ The steps are in [running.md](running.md), and a test follows them with the real
 - **Only one copy can use a data folder.** A second one refuses to start.
 - **The container starts as root, then gives that up.** It needs root only to use whatever folder it was given. The app itself runs as an ordinary user.
 
-### 3. Setup and people
+### 3. Setup and people (done)
 
 Setup code, owner account, sign-in, sign-out, password reset links, invitations, the people screen and permissions.
 
 **Done when** a new install can't be claimed without the code, an invited person lands with exactly the access chosen, opening a link doesn't use it up, and nobody can give access they don't have.
+
+**Result:** all four hold, on both engines. Each rule was also broken on purpose, to confirm that a test notices. With the sign-in library included, CMessy uses 37 MB of memory and is ready in 0.4 seconds.
+
+Decisions made along the way:
+
+- **Nobody can change their own access,** and only an Owner can change an Owner. So there is always at least one Owner, without a separate rule.
+- **Links follow access.** When someone is removed or loses a permission, invitations that go beyond their new access are cancelled, and so are the password links they made. A password link made for someone also stops working when their access changes.
+- **Guessing is limited for each visitor, never for an account.** Otherwise a stranger could lock someone out by typing wrong passwords.
+- **The secret part of a link comes after a `#`.** Browsers never send that part to a server, so it stays out of logs.
+- **Someone who was removed keeps their account, without access.** Inviting them again reconnects them to their earlier work.
+- **A change also has to come from CMessy's own pages.** Requests that another website starts are refused.
+
+Left for later steps:
+
+- **Step 4:** a level for each type, and private types.
+- **Step 11:** clearing out sessions and links that have run out.
+- **Later phases:** permissions for sending, import and tokens arrive with those features. The install administrator arrives with the second brand in phase 4. Other Owners must not be able to reset that person's password.
 
 ### 4. Types and fields
 
@@ -324,6 +342,8 @@ The interface uses these. They may still change until API tokens arrive in phase
 | Path | Use |
 |---|---|
 | `/setup`, `/session` | First run, signing in and out |
+| `/links` | Opening and using an invitation or password link |
+| `/account` | Your own name, email and password |
 | `/invitations`, `/members` | People and permissions |
 | `/brand` | Name, logo, colour |
 | `/types` | Types and their fields |

@@ -82,6 +82,41 @@ test('backs up while running, and restores once stopped', async () => {
   expect([await restore.ended, restore.output()]).toEqual([0, expect.stringContaining('Restored')])
 })
 
+test('shows the setup code until it is used, and then lets a locked-out Owner back in', async () => {
+  const env = { DATA_DIR: temporaryFolder(), PORT: await freePort() }
+  const ask = (path: string, body: object) =>
+    fetch(`http://localhost:${env.PORT}/api/v1${path}`, { method: 'POST', body: JSON.stringify(body) })
+  const codeIn = async (app: ReturnType<typeof run>) => {
+    await app.until('setup code is')
+    return /setup code is (\S+)/.exec(app.output())![1]!
+  }
+  const stop = async (app: ReturnType<typeof run>) => {
+    app.child.kill('SIGTERM')
+    await app.ended
+  }
+
+  const first = run(env)
+  const code = await codeIn(first)
+  await stop(first)
+  const second = run(env)
+  expect(await codeIn(second)).toBe(code)
+  const person = { name: 'Sam', email: 'sam@example.com', password: 'a long password' }
+  expect((await ask('/setup', { ...person, code, place: 'Harbour', timeZone: 'UTC' })).status).toBe(204)
+
+  const reset = run(env, ['reset-password', 'sam@example.com'])
+  expect(await reset.ended).toBe(0)
+  const token = /new-password#(\S+)/.exec(reset.output())![1]!
+  expect((await ask('/links/new-password', { token, password: 'another password' })).status).toBe(204)
+  await stop(second)
+
+  const third = run({ ...env, APP_SECRET: 'x'.repeat(32), APP_URL: 'http://things.example' })
+  await third.until('ready at')
+  expect(third.output()).not.toContain('setup code')
+  expect(third.output()).toContain('everyone has to sign in again')
+  expect(third.output()).toContain('passwords can be read on the way')
+  await stop(third)
+})
+
 test('explains in plain words why it will not start', async () => {
   const busy = createServer().listen(0)
   await once(busy, 'listening')
@@ -94,6 +129,7 @@ test('explains in plain words why it will not start', async () => {
     [{ DATA_DIR: temporaryFolder(), PORT }, [], 'already in use'],
     [{ DATA_DIR: '/dev/null/data' }, [], "can't write to its data folder"],
     [{ DATA_DIR: temporaryFolder() }, ['backup'], 'no CMessy database'],
+    [{ DATA_DIR: temporaryFolder() }, ['reset-password', 'a@example.com'], 'no CMessy database'],
     [{ DATA_DIR: temporaryFolder() }, ['strat'], 'Usage:'],
   ] as [Record<string, string>, string[], string][]) {
     const app = run(env, args)

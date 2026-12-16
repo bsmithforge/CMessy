@@ -3,13 +3,19 @@
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { serve } from '@hono/node-server'
+import { prepareSetup } from './actions/setup.ts'
 import { looksTemporary, openFolder } from './data/folder.ts'
+import { secretChanged } from './data/install.ts'
+import { createSessions } from './data/sign-in.ts'
 import { type JobKind, startJobs } from './jobs.ts'
 import { CannotRun, say } from './problem.ts'
 import { createApp } from './routes/app.ts'
 import type { Settings } from './settings.ts'
+import type { Tools } from './tools.ts'
 
 const jobs: Record<string, JobKind> = {}
+
+const isOwnComputer = (address: string) => /^(localhost|127\..*|\[::1\]|.*\.localhost)$/.test(new URL(address).hostname)
 
 /** Starts everything. Returns the port, and a way to stop that lets open work finish. */
 export async function start(settings: Settings, webFolder: string) {
@@ -17,9 +23,16 @@ export async function start(settings: Settings, webFolder: string) {
     say(
       `WARNING: ${settings.folder} is inside the container, so everything will be lost when the container is replaced. Attach a volume there.`,
     )
+  if (settings.address.startsWith('http:') && !isOwnComputer(settings.address))
+    say('WARNING: APP_URL starts with http, so passwords can be read on the way here. Use https if you can.')
   const folder = await openFolder(settings.folder, settings.secret)
+  const { db, secret } = folder
+  if (await secretChanged(db, secret))
+    say("WARNING: The app secret isn't the one used before, so everyone has to sign in again.")
 
-  const app = createApp(folder.db, webFolder)
+  const tools: Tools = { db, sessions: createSessions(db, secret, settings.address), address: settings.address }
+  const code = await prepareSetup(tools, settings.setupCode)
+  const app = createApp(tools, webFolder, settings.proxies)
   const server = await new Promise<Server>((ready, failed) => {
     const server = serve({ fetch: app.fetch, port: settings.port }, () => ready(server)) as Server
     server.once('error', failed)
@@ -29,9 +42,11 @@ export async function start(settings: Settings, webFolder: string) {
       ? new CannotRun(`Port ${settings.port} is already in use. Stop the other program, or set PORT to another number.`)
       : error
   })
-  const stopJobs = await startJobs(folder.db, jobs)
+  const stopJobs = await startJobs(db, jobs)
 
   return {
+    /** Claims a new install. Empty once it is set up. */
+    code,
     port: (server.address() as AddressInfo).port,
     async stop() {
       const closed = new Promise(done => server.close(done))

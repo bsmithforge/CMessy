@@ -15,6 +15,9 @@ export async function readBody<T extends z.ZodType>(c: Context, shape: T): Promi
   return check(shape, body)
 }
 
+/** Reads what follows the question mark in an address. */
+export const readQuery = <T extends z.ZodType>(c: Context, shape: T): z.output<T> => check(shape, c.req.query())
+
 /** Use strict shapes, so that a misspelled name is refused instead of ignored. */
 export function check<T extends z.ZodType>(shape: T, value: unknown): z.output<T> {
   const result = shape.safeParse(value, { reportInput: true })
@@ -31,7 +34,12 @@ function problemsIn(issue: z.core.$ZodIssue): Problem[] {
       return { code: 'unknown_name', field: name, message: `There is no "${name}" here.` }
     })
   const where = field ? { field } : {}
-  if (issue.code === 'invalid_type' && issue.input === undefined)
+  const missing = issue.code === 'invalid_type' && issue.input === undefined
+  if (missing || (issue.code === 'too_small' && issue.input === ''))
     return [{ code: 'required', ...where, message: `${field || 'A value'} is required.` }]
+  if (issue.code === 'too_small' && issue.origin === 'string') {
+    const least = Number(issue.minimum)
+    return [{ code: 'too_short', ...where, least, message: `${field} must have at least ${least} characters.` }]
+  }
   return [{ code: 'invalid_value', ...where, message: field ? `${field}: ${issue.message}` : issue.message }]
 }

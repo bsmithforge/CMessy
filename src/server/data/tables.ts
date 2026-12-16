@@ -1,9 +1,14 @@
 // The shape of every table, as the code sees it.
 
 import type { ColumnType, Generated } from 'kysely'
+import type { Access, Role } from '../../shared/access.ts'
 
 /** Stored as text in SQLite and jsonb in PostgreSQL. Read it with readJson. */
 export type Json<T> = ColumnType<string | T, string, string>
+
+/** The sign-in library's own columns. PostgreSQL has real types for these, and SQLite doesn't. */
+type LibraryTime = ColumnType<string | Date, string, string>
+type LibraryFlag = ColumnType<number | boolean, number | boolean, number | boolean>
 
 export interface Tables {
   install_settings: { name: string; value: Json<unknown> }
@@ -18,6 +23,67 @@ export interface Tables {
     claimed_until: string | null
     attempts: Generated<number>
     error: string | null
+  }
+
+  users: {
+    id: string
+    name: string
+    email: string
+    email_verified: LibraryFlag
+    image: string | null
+    created_at: LibraryTime
+    updated_at: LibraryTime
+  }
+  sessions: { id: string; user_id: string; token: string; expires_at: LibraryTime }
+  accounts: {
+    id: string
+    user_id: string
+    account_id: string
+    provider_id: string
+    password: string | null
+    created_at: LibraryTime
+    updated_at: LibraryTime
+  }
+  password_links: {
+    user_id: string
+    hash: string
+    /** Empty when it was made from the command line. */
+    made_by: string | null
+    expires_at: string
+  }
+  rate_limits: { key: string; count: number; until: string }
+
+  brands: { id: string; name: string; time_zone: string; default_language: string; created_at: string }
+  members: {
+    brand_id: string
+    user_id: string
+    /** A copy of the role in the access, so that Owners can be counted. */
+    role: Role
+    access: Json<Access>
+    /** Goes up with each change. */
+    marker: number
+    created_at: string
+  }
+  invitations: {
+    id: string
+    brand_id: string
+    email: string
+    access: Json<Access>
+    hash: string
+    made_by: string
+    created_at: string
+    expires_at: string
+    ended: 'used' | 'cancelled' | null
+    ended_at: string | null
+  }
+  activity: {
+    id: string
+    brand_id: string | null
+    user_id: string | null
+    action: string
+    subject: string | null
+    details: Json<Record<string, unknown>>
+    at: string
   }
 }
 

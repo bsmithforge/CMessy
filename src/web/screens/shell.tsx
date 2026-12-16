@@ -1,0 +1,156 @@
+// What surrounds every screen for someone who is signed in.
+
+import { Dialog as Drawer } from '@base-ui/react/dialog'
+import { Link, Outlet, useRouterState } from '@tanstack/react-router'
+import { HouseIcon, LogOutIcon, MenuIcon, UserIcon, UsersIcon } from 'lucide-react'
+import { createContext, type ReactNode, useContext, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { can } from '../../shared/access.ts'
+import type { Session } from '../../shared/people.ts'
+import { refreshSession, send, useSession } from '../api.ts'
+import { Button } from '../parts/button.tsx'
+import { Unreachable, useTitle } from '../parts/entrance.tsx'
+import { Mark } from '../parts/mark.tsx'
+import { ThemeMenu } from '../parts/theme-menu.tsx'
+import { Setup } from './setup.tsx'
+import { SignIn } from './sign-in.tsx'
+
+type SignedIn = Extract<Session, { state: 'signed_in' }>
+const Me = createContext<SignedIn | undefined>(undefined)
+/** Who is signed in, for any screen inside the shell. */
+export const useMe = () => useContext(Me)!
+
+/** Opens with whichever screen fits: setting up, signing in, or the one asked for. */
+export function Shell() {
+  const { t } = useTranslation()
+  const { data, error, refetch, isFetching } = useSession()
+  if (data?.state === 'signed_in')
+    return (
+      <Me value={data}>
+        <Inside />
+      </Me>
+    )
+  if (data?.state === 'signed_out') return <SignIn place={data.place} />
+  if (data?.state === 'setup') return <Setup />
+  if (error)
+    return (
+      <Unreachable>
+        <Button className="self-start" onClick={() => refetch()} disabled={isFetching}>
+          {t('tryAgain')}
+        </Button>
+      </Unreachable>
+    )
+  return null
+}
+
+function Inside() {
+  const { t } = useTranslation()
+  const { place } = useMe()
+  const [open, setOpen] = useState(false)
+  const path = useRouterState({ select: state => state.location.pathname })
+  // biome-ignore lint/correctness/useExhaustiveDependencies: going anywhere closes the menu
+  useEffect(() => setOpen(false), [path])
+
+  return (
+    <div className="min-h-svh md:grid md:grid-cols-[15rem_1fr]">
+      <aside className="sticky top-0 hidden h-svh border-e bg-card md:block">
+        <Menu />
+      </aside>
+      <header className="sticky top-0 z-10 flex items-center gap-2 border-b bg-card px-3 py-2 md:hidden">
+        <Drawer.Root open={open} onOpenChange={setOpen}>
+          <Drawer.Trigger render={<Button variant="ghost" size="icon" aria-label={t('menu.open')} />}>
+            <MenuIcon />
+          </Drawer.Trigger>
+          <Drawer.Portal>
+            <Drawer.Backdrop className="fixed inset-0 z-50 bg-black/30 duration-150 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
+            <Drawer.Popup className="fixed inset-y-0 start-0 z-50 w-64 max-w-[85vw] bg-card shadow-lg outline-none duration-150 data-open:animate-in data-open:slide-in-from-start data-closed:animate-out data-closed:slide-out-to-start">
+              <Drawer.Title className="sr-only">{t('menu.label')}</Drawer.Title>
+              <Menu />
+            </Drawer.Popup>
+          </Drawer.Portal>
+        </Drawer.Root>
+        <span className="truncate font-heading font-medium">{place}</span>
+      </header>
+      <main className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-8 sm:py-10">
+        <Outlet />
+      </main>
+    </div>
+  )
+}
+
+function Menu() {
+  const { t } = useTranslation()
+  const { place, person, access } = useMe()
+  const item =
+    'flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-accent aria-[current=page]:font-medium [&_svg]:size-4 [&_svg]:text-muted-foreground'
+  return (
+    <nav aria-label={t('menu.label')} className="flex h-full flex-col gap-1 overflow-y-auto p-3">
+      <div className="mb-3 flex items-center gap-2.5 px-2 py-1.5">
+        <Mark className="size-6 shrink-0" />
+        <span className="truncate font-heading font-medium" title={place}>
+          {place}
+        </span>
+      </div>
+      <Link to="/" className={item} activeOptions={{ exact: true }}>
+        <HouseIcon />
+        {t('menu.home')}
+      </Link>
+      {can(access, 'people') && (
+        <Link to="/people" className={item}>
+          <UsersIcon />
+          {t('menu.people')}
+        </Link>
+      )}
+      <div className="mt-auto flex flex-col gap-1 border-t pt-3">
+        <Link to="/account" className={item} aria-label={`${t('menu.account')}: ${person.name}`}>
+          <UserIcon />
+          <span className="truncate">{person.name}</span>
+        </Link>
+        <div className="flex items-center justify-between">
+          <button type="button" className={item} onClick={() => send('DELETE', '/session').then(refreshSession)}>
+            <LogOutIcon />
+            {t('menu.signOut')}
+          </button>
+          <ThemeMenu />
+        </div>
+      </div>
+    </nav>
+  )
+}
+
+/** The top of a screen, which also names the browser tab. */
+export function Page({
+  title,
+  before,
+  actions,
+  children,
+}: {
+  title: string
+  before?: ReactNode
+  actions?: ReactNode
+  children: ReactNode
+}) {
+  const { place } = useMe()
+  useTitle(title, place)
+  return (
+    <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-3">
+        {before}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="min-w-0 text-2xl font-semibold tracking-tight break-words">{title}</h1>
+          {actions}
+        </div>
+      </div>
+      {children}
+    </div>
+  )
+}
+
+export function NotFound() {
+  const { t } = useTranslation()
+  return (
+    <Page title={t('notFound.title')}>
+      <p className="text-muted-foreground">{t('notFound.hint')}</p>
+    </Page>
+  )
+}

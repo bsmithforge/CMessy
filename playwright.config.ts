@@ -4,12 +4,19 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { defineConfig } from '@playwright/test'
+import { setupCode } from './test/browser/people.ts'
 
 const port = 3918
 
 export default defineConfig({
   testDir: 'test/browser',
   reporter: 'list',
+  // One install is shared by every test, so they take turns, and setting it up comes first.
+  workers: 1,
+  projects: [
+    { name: 'setup', testMatch: 'setup.spec.ts' },
+    { name: 'everything else', testIgnore: 'setup.spec.ts', dependencies: ['setup'] },
+  ],
   use: {
     baseURL: `http://localhost:${port}`,
     // BROWSER=chrome uses the Chrome already on your computer instead of Playwright's own.
@@ -18,6 +25,10 @@ export default defineConfig({
   webServer: {
     command: 'node dist/server/main.js',
     url: `http://localhost:${port}/api/v1/health`,
-    env: { PORT: String(port), DATA_DIR: mkdtempSync(join(tmpdir(), 'cmessy-browser-')) },
+    env: {
+      PORT: String(port),
+      DATA_DIR: mkdtempSync(join(tmpdir(), 'cmessy-browser-')),
+      SETUP_CODE: setupCode,
+    },
   },
 })

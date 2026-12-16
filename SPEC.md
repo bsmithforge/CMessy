@@ -1,6 +1,6 @@
 # CMessy specification
 
-Status: draft 6, 15 December 2026. No code exists yet. CMessy is a working name. Decisions are in section 20.
+Status: draft 6, 15 December 2026. The first version is being built, in the order set out in [docs/phase-1.md](docs/phase-1.md). CMessy is a working name. Decisions are in section 20.
 
 ## 1. What it is
 
@@ -101,11 +101,12 @@ Everything has a working default in Docker. These settings change it:
 
 | Setting | Default | Use |
 |---|---|---|
-| `APP_URL` | The address used at first run | The public address, used in links and sign-in |
+| `APP_URL` | Not set. Links then use the address you have open | The public address, used in links and sign-in |
 | `DATA_DIR` | `/data` | Where the database, uploads and backups live |
 | `PORT` | `3000` | The port the app listens on |
 | `APP_SECRET` | Generated and saved in the data folder | Protects sessions and stored keys |
 | `SETUP_CODE` | Generated and printed in the log | Claims a new install |
+| `TRUSTED_PROXIES` | `0` | How many proxies stand in front, so that limits see each visitor's real address |
 | `DATABASE_URL` | Not used in version 1 | Reserved for PostgreSQL |
 
 The names don't include the product name, so a rename or rebrand doesn't break existing installs.
@@ -823,7 +824,7 @@ The interface text goes through a translation layer from the start. Version 1 sh
 
 | Table | Holds |
 |---|---|
-| `users`, `sessions`, `accounts`, `verifications`, `rate_limits` | Sign-in |
+| `users`, `sessions`, `accounts`, `verifications`, `password_links`, `rate_limits` | Sign-in |
 | `brands` | Name, key, look, time zone, default language |
 | `members`, `invitations` | Who belongs to which brand, their starting role, usual access and permissions |
 | `install_settings` | Sign-in page look, email server |

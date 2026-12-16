@@ -8,8 +8,11 @@ services:
     volumes:
       - data:/data
     environment:
-      # The public address, such as https://things.example.com
+      # All optional. Set them in a file called .env beside this one. See docs/running.md.
       APP_URL: ${APP_URL:-}
+      APP_SECRET: ${APP_SECRET:-}
+      SETUP_CODE: ${SETUP_CODE:-}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
 
 volumes:
   data:

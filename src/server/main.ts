@@ -2,7 +2,9 @@
 // The command line: starts the app, backs it up or restores it.
 
 import { join } from 'node:path'
+import { rescue } from './actions/links.ts'
 import { makeBackup, restoreBackup } from './backup.ts'
+import { openBeside } from './data/folder.ts'
 import { giveUpRoot, takeOver } from './owner.ts'
 import { CannotRun, say } from './problem.ts'
 import { readSettings } from './settings.ts'
@@ -11,7 +13,9 @@ import { start } from './start.ts'
 const usage = `Usage:
   cmessy                  Start
   cmessy backup           Back up everything, also while CMessy is running
-  cmessy restore <name>   Put a backup back, while CMessy is stopped`
+  cmessy restore <name>   Put a backup back, while CMessy is stopped
+  cmessy reset-password <email>
+                          Make a link for a new password, also while CMessy is running`
 
 async function main([command = 'start', ...rest]: string[]) {
   const settings = readSettings(process.env)
@@ -21,6 +25,12 @@ async function main([command = 'start', ...rest]: string[]) {
     giveUpRoot(folder)
     const app = await start(settings, join(import.meta.dirname, '../../dist/web'))
     say(`CMessy is ready at ${settings.address || `http://localhost:${app.port}`}`)
+    if (app.code)
+      say(
+        settings.setupCode
+          ? 'Open it to create your account. It asks for the SETUP_CODE you chose.'
+          : `Open it to create your account. The setup code is ${app.code}`,
+      )
     stopWhenAsked(app.stop)
   } else if (command === 'backup' && !rest.length) {
     giveUpRoot(folder)
@@ -33,6 +43,17 @@ async function main([command = 'start', ...rest]: string[]) {
     takeOver(folder)
     console.log(`Restored ${rest[0]}. Start CMessy again to use it.`)
     if (replaced) console.log(`What was there before is in ${replaced}. Delete it when you no longer need it.`)
+  } else if (command === 'reset-password' && rest.length === 1) {
+    giveUpRoot(folder)
+    const db = await openBeside(folder)
+    try {
+      const path = await rescue(db, rest[0]!)
+      console.log(`Open this link to choose a new password. It works once, for 7 days:`)
+      console.log(settings.address ? settings.address + path : `http://localhost:${settings.port}${path}`)
+      if (!settings.address) console.log('If you open CMessy at another address, use that one with the same ending.')
+    } finally {
+      await db.destroy()
+    }
   } else {
     throw new CannotRun(usage)
   }

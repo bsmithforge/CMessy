@@ -1,7 +1,7 @@
 // The queue of background work.
 
-import { randomUUID } from 'node:crypto'
 import { type Database, save } from './database.ts'
+import { newId } from './ids.ts'
 import { readJson } from './tables.ts'
 
 export interface Job {
@@ -22,7 +22,7 @@ export interface NewJob {
 export async function addJob(db: Database, { kind, details = {}, at = new Date(), key }: NewJob) {
   await db
     .insertInto('jobs')
-    .values({ id: randomUUID(), kind, key: key ?? null, details: JSON.stringify(details), run_at: at.toISOString() })
+    .values({ id: newId(), kind, key: key ?? null, details: JSON.stringify(details), run_at: at.toISOString() })
     .onConflict(conflict => conflict.column('key').doNothing())
     .execute()
 }

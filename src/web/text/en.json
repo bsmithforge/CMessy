@@ -1,19 +1,206 @@
 {
   "close": "Close",
   "cancel": "Cancel",
+  "save": "Save",
+  "saved": "Saved",
   "tryAgain": "Try again",
+  "showMore": "Show more",
   "theme": {
     "label": "Light or dark",
     "system": "Same as this device",
     "light": "Light",
     "dark": "Dark"
   },
-  "start": {
-    "title": "CMessy is running",
-    "next": "Setting up your account comes in the next version. There is nothing else to do here yet.",
-    "checking": "Checking the database",
-    "working": "The database is working",
-    "problemTitle": "CMessy can't reach its server",
-    "problem": "It may be restarting. If this doesn't go away, look at the server's log."
+  "unreachable": {
+    "title": "The server isn't answering",
+    "hint": "It may be restarting. If this doesn't go away, look at the server's log."
+  },
+  "form": {
+    "newPassword": "At least {{least}} characters. A few random words work well.",
+    "showPassword": "Show password",
+    "notPrivate": "This page doesn't use HTTPS, so others on the network could read your password."
+  },
+  "setup": {
+    "title": "Set this up",
+    "intro": "Create the first account. It can do everything here, and can invite others.",
+    "code": "Setup code",
+    "codeHint": "It's in the server's log, near the end.",
+    "place": "Name this place",
+    "placeHint": "Such as your own name, your studio or a project. Others see it when they sign in.",
+    "name": "Your name",
+    "email": "Email",
+    "password": "Password",
+    "submit": "Create account",
+    "already": "This has already been set up"
+  },
+  "signIn": {
+    "title": "Sign in",
+    "email": "Email",
+    "password": "Password",
+    "submit": "Sign in",
+    "forgot": "Forgot your password? Ask someone who manages people here for a link to choose a new one.",
+    "notKept": "Your browser didn't keep you signed in. Check that the address at the top is the one you normally use."
+  },
+  "link": {
+    "checking": "Checking your link",
+    "ended": "This link no longer works",
+    "endedHint": "Links work once, for 7 days. Ask whoever sent it for a new one.",
+    "goToStart": "Go to the start",
+    "signedIn": "You're signed in as {{name}}",
+    "signedInHint": "This link is for {{email}}. Sign out first if that's who should use it.",
+    "signOut": "Sign out and continue"
+  },
+  "join": {
+    "title": "Join {{place}}",
+    "intro": "{{name}} invited you. You'll sign in with {{email}}.",
+    "introAgain": "{{name}} invited you. Enter the password you already use here for {{email}}.",
+    "name": "Your name",
+    "password": "Choose a password",
+    "passwordAgain": "Password",
+    "submit": "Join"
+  },
+  "newPassword": {
+    "title": "Choose a new password",
+    "intro": "For {{name}}, {{email}}. This also signs you out everywhere else.",
+    "password": "New password",
+    "submit": "Save and sign in"
+  },
+  "menu": {
+    "label": "Menu",
+    "open": "Open menu",
+    "home": "Home",
+    "people": "People",
+    "account": "Your account",
+    "signOut": "Sign out"
+  },
+  "home": {
+    "title": "Home",
+    "empty": "Nothing to keep track of yet",
+    "emptyHint": "Defining your own kinds of things comes in the next version. Until then, you can invite the people who will use this with you.",
+    "emptyHintOthers": "Defining your own kinds of things comes in the next version.",
+    "invite": "Invite people"
+  },
+  "notFound": {
+    "title": "Nothing here",
+    "hint": "The address may be wrong, or this was removed."
+  },
+  "people": {
+    "title": "People",
+    "here": "Who can sign in",
+    "you": "(you)",
+    "invite": "Invite someone",
+    "notAllowed": "You don't have permission to manage people."
+  },
+  "invitations": {
+    "title": "Waiting invitations",
+    "from": "Invited by {{name}}",
+    "replace": "New link",
+    "cancel": "Cancel invitation",
+    "email": "Their email",
+    "emailHint": "They'll sign in with it. Nothing is sent to it, so you'll need to pass on the link yourself.",
+    "submit": "Make a link",
+    "made": "Send this link to {{email}}",
+    "link": "Invitation link",
+    "done": "Done"
+  },
+  "person": {
+    "back": "All people",
+    "yourself": "This is you. Someone else has to change your access for you.",
+    "more": "{{name}} can do things you can't, so you can't make changes here.",
+    "access": "Access",
+    "help": "Forgotten password",
+    "helpHint": "Make a link with which {{name}} can choose a new password. The current one keeps working until then.",
+    "helpWaiting": "A link is waiting. {{when}}. Making another replaces it.",
+    "makeLink": "Make a link",
+    "cancelLink": "Cancel the link",
+    "link": "Link for a new password",
+    "remove": "Remove {{name}}",
+    "removeHint": "They're signed out at once and can't come back without a new invitation. Their name stays on their work.",
+    "removeSure": "Remove {{name}}?",
+    "keep": "Keep"
+  },
+  "links": {
+    "copy": "Copy",
+    "copied": "Copied",
+    "once": "It works once, for 7 days. This is the only time it's shown.",
+    "ended": "Ran out",
+    "endsToday": "Runs out today",
+    "endsIn_one": "Runs out in {{count}} day",
+    "endsIn_other": "Runs out in {{count}} days"
+  },
+  "account": {
+    "title": "Your account",
+    "name": "Name",
+    "saveName": "Save name",
+    "email": "Email",
+    "newEmail": "New email",
+    "saveEmail": "Change email",
+    "password": "Password",
+    "newPassword": "New password",
+    "currentPassword": "Current password",
+    "savePassword": "Change password",
+    "passwordSaved": "Changed. Everywhere else you were signed in is now signed out."
+  },
+  "roles": {
+    "owner": "Owner",
+    "ownerHint": "Everything, always",
+    "admin": "Admin",
+    "adminHint": "Everything, unless you change it",
+    "editor": "Editor",
+    "editorHint": "Adds and changes entries",
+    "viewer": "Viewer",
+    "viewerHint": "Only looks"
+  },
+  "levels": {
+    "none": "None",
+    "noneHint": "Doesn't see them",
+    "view": "View",
+    "viewHint": "Reads them",
+    "edit": "Edit",
+    "editHint": "Adds and changes"
+  },
+  "permissions": {
+    "types": "Change types",
+    "typesHint": "Decide what can be kept track of, and its fields",
+    "purge": "Delete for good",
+    "purgeHint": "Empty the trash, so nothing can be brought back",
+    "people": "Manage people",
+    "peopleHint": "Invite and remove others, with no more access than their own",
+    "settings": "Change settings",
+    "settingsHint": "The name, look and other settings of this place"
+  },
+  "access": {
+    "role": "Start from",
+    "roleChanged": "{{role}}, changed",
+    "usual": "Entries",
+    "also": "Can also",
+    "changed": "Changed",
+    "ownerHasAll": "An Owner can always do everything, so there is nothing to choose.",
+    "startAgain": "Reset to {{role}}"
+  },
+  "problems": {
+    "unexpected": "Something went wrong. The details are in the server's log.",
+    "not_ready": "The server can't be reached. Nothing was saved. Try again in a moment.",
+    "required": "This is needed.",
+    "required_email": "Enter an email address.",
+    "required_password": "Enter a password.",
+    "invalid_value_email": "Enter an email address, such as sam@example.com.",
+    "too_short": "Use at least {{least}} characters.",
+    "wrong_code": "That isn't the code in the server's log.",
+    "wrong_password": "That isn't the right password.",
+    "wrong_sign_in": "That email and password don't match.",
+    "not_signed_in": "You've been signed out.",
+    "not_allowed": "You don't have permission to do this.",
+    "not_same_site": "Another website asked for this, so it was refused.",
+    "more_than_you_have": "This is more access than you have yourself.",
+    "not_found": "This is no longer here.",
+    "already_set_up": "Someone has already set this up. Reload the page to sign in.",
+    "already_exists_email": "Someone else uses this address.",
+    "already_member": "This person is already here.",
+    "already_invited": "An invitation for this address is already waiting. Use New link beside it instead.",
+    "changed": "Someone else changed this at the same time. Reload the page to see it.",
+    "link_ended": "This link no longer works.",
+    "too_many_tries_one": "Too many tries. Wait a minute and try again.",
+    "too_many_tries_other": "Too many tries. Wait {{count}} minutes and try again."
   }
 }

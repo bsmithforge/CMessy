@@ -11,6 +11,10 @@ export interface Settings {
   address: string
   /** Protects sessions and stored keys. Empty means it is kept in the data folder. */
   secret: string
+  /** Claims a new install. Empty means one is made up and shown in the log. */
+  setupCode: string
+  /** How many proxies stand in front of the app. */
+  proxies: number
 }
 
 export function readSettings(env: NodeJS.ProcessEnv): Settings {
@@ -39,6 +43,15 @@ export function readSettings(env: NodeJS.ProcessEnv): Settings {
       'must be a web address without a path, such as https://things.example.com.',
     ).replace(/\/$/, ''),
     secret: read('APP_SECRET', '', value => value.length >= 32, 'must have at least 32 characters.'),
+    setupCode: read('SETUP_CODE', '', value => value.length >= 8, 'must have at least 8 characters.'),
+    proxies: Number(
+      read(
+        'TRUSTED_PROXIES',
+        '0',
+        value => /^\d$/.test(value),
+        'must be the number of proxies in front of CMessy, usually 1.',
+      ),
+    ),
   }
   read(
     'DATABASE_URL',

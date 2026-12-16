@@ -1,0 +1,42 @@
+// The record of who did what. Written in the same save as the change itself.
+
+import type { Database } from './database.ts'
+import { newId } from './ids.ts'
+
+export type Action =
+  | 'setup'
+  | 'signed_in'
+  | 'account_changed'
+  | 'password_changed'
+  | 'invited'
+  | 'invitation_cancelled'
+  | 'joined'
+  | 'access_changed'
+  | 'person_removed'
+  | 'password_link_made'
+  | 'password_link_cancelled'
+
+export interface Activity {
+  action: Action
+  brand?: string
+  user?: string
+  /** Who or what it happened to. */
+  subject?: string
+  /** What changed, but never someone's personal details. */
+  details?: Record<string, unknown>
+}
+
+export async function record(db: Database, { action, brand, user, subject, details = {} }: Activity) {
+  await db
+    .insertInto('activity')
+    .values({
+      id: newId(),
+      brand_id: brand ?? null,
+      user_id: user ?? null,
+      action,
+      subject: subject ?? null,
+      details: JSON.stringify(details),
+      at: new Date().toISOString(),
+    })
+    .execute()
+}

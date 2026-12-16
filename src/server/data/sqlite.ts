@@ -77,7 +77,9 @@ export class NodeSqliteDialect extends SqliteDialect {
     const shape: SqliteDatabase = {
       close: () => database.close(),
       prepare(sql) {
-        const statement = database.prepare(sql)
+        // Taking the right to write at once avoids failing halfway if a command, such as
+        // reset-password, writes at the same time.
+        const statement = database.prepare(sql === 'begin' ? 'begin immediate' : sql)
         const list = (values: readonly unknown[]) => values as SQLInputValue[]
         return {
           reader: statement.columns().length > 0,
