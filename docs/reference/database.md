@@ -60,7 +60,7 @@ Several of their migrations rebuild tables to fix early choices, mostly to add l
 | Plugins | Their state, storage and indexes |
 | Everything else | Settings, activity log |
 
-## For CMessy
+## For PocketOrganizer
 
 **Same idea**
 
@@ -76,7 +76,7 @@ Several of their migrations rebuild tables to fix early choices, mostly to add l
 
 **Worth adding**
 
-- **Refuse to start** if SQLite's helper files exist without the database, or if the database was made by a newer version of CMessy.
+- **Refuse to start** if SQLite's helper files exist without the database, or if the database was made by a newer version of PocketOrganizer.
 - **Use the online backup** for both the backup command and the copy made before updates.
 - **Sort and compare text by plain character order** wherever order matters, so both engines agree.
 - **Make a nested transaction join the outer one.** This belongs in the phase 1 proof that failed saves undo everything.

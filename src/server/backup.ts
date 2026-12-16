@@ -14,7 +14,7 @@ const copy = (from: string, to: string) => cpSync(from, to, { recursive: true, m
 /** Backs up everything, also while the app is running. Returns the new folder. */
 export async function makeBackup(folder: string): Promise<string> {
   const place = places(folder)
-  if (!existsSync(place.database)) throw new CannotRun(`There is no CMessy database in ${folder}.`)
+  if (!existsSync(place.database)) throw new CannotRun(`There is no PocketOrganizer database in ${folder}.`)
   mkdirSync(place.backups, { recursive: true })
   const done = newName(place.backups)
   const partial = `${done}.partial`
@@ -42,7 +42,7 @@ export async function restoreBackup(folder: string, name: string): Promise<strin
   if (!from) throw new CannotRun(`There is no backup at ${name}.`)
   const databaseOnly = statSync(from).isFile()
   const source = databaseOnly ? from : places(from).database
-  if (!existsSync(source)) throw new CannotRun(`${from} isn't a CMessy backup. It has no database.db.`)
+  if (!existsSync(source)) throw new CannotRun(`${from} isn't a PocketOrganizer backup. It has no database.db.`)
 
   const letGo = claimFolder(folder)
   const ready = join(folder, 'restoring')
@@ -55,7 +55,7 @@ export async function restoreBackup(folder: string, name: string): Promise<strin
     const db = connect(new NodeSqliteDialect(openSqlite(copied.database)))
     try {
       if ((await checkVersion(db)) === 'new')
-        throw new CannotRun(`${from} isn't a CMessy backup. Its database is empty.`)
+        throw new CannotRun(`${from} isn't a PocketOrganizer backup. Its database is empty.`)
     } finally {
       await db.destroy()
     }

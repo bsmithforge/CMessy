@@ -11,11 +11,11 @@ import { readSettings } from './settings.ts'
 import { start } from './start.ts'
 
 const usage = `Usage:
-  cmessy                  Start
-  cmessy backup           Back up everything, also while CMessy is running
-  cmessy restore <name>   Put a backup back, while CMessy is stopped
-  cmessy reset-password <email>
-                          Make a link for a new password, also while CMessy is running`
+  pocketorganizer                 Start
+  pocketorganizer backup          Back up everything, also while PocketOrganizer is running
+  pocketorganizer restore <name>  Put a backup back, while PocketOrganizer is stopped
+  pocketorganizer reset-password <email>
+                                  Make a link for a new password, also while PocketOrganizer is running`
 
 async function main([command = 'start', ...rest]: string[]) {
   const settings = readSettings(process.env)
@@ -24,7 +24,7 @@ async function main([command = 'start', ...rest]: string[]) {
   if (command === 'start' && !rest.length) {
     giveUpRoot(folder)
     const app = await start(settings, join(import.meta.dirname, '../../dist/web'))
-    say(`CMessy is ready at ${settings.address || `http://localhost:${app.port}`}`)
+    say(`PocketOrganizer is ready at ${settings.address || `http://localhost:${app.port}`}`)
     if (app.code)
       say(
         settings.setupCode
@@ -35,13 +35,14 @@ async function main([command = 'start', ...rest]: string[]) {
   } else if (command === 'backup' && !rest.length) {
     giveUpRoot(folder)
     console.log(`Backup saved in ${await makeBackup(folder)}`)
-    if (settings.secret) console.log('APP_SECRET is set outside CMessy, so keep a copy of it with this backup.')
+    if (settings.secret)
+      console.log('APP_SECRET is set outside PocketOrganizer, so keep a copy of it with this backup.')
     else console.log('It holds everything, including the app secret. Keep it as safe as a password.')
   } else if (command === 'restore' && rest.length === 1) {
     // Stays root until the end, because a backup copied into a container can belong to anyone.
     const replaced = await restoreBackup(folder, rest[0]!)
     takeOver(folder)
-    console.log(`Restored ${rest[0]}. Start CMessy again to use it.`)
+    console.log(`Restored ${rest[0]}. Start PocketOrganizer again to use it.`)
     if (replaced) console.log(`What was there before is in ${replaced}. Delete it when you no longer need it.`)
   } else if (command === 'reset-password' && rest.length === 1) {
     giveUpRoot(folder)
@@ -50,7 +51,8 @@ async function main([command = 'start', ...rest]: string[]) {
       const path = await rescue(db, rest[0]!)
       console.log(`Open this link to choose a new password. It works once, for 7 days:`)
       console.log(settings.address ? settings.address + path : `http://localhost:${settings.port}${path}`)
-      if (!settings.address) console.log('If you open CMessy at another address, use that one with the same ending.')
+      if (!settings.address)
+        console.log('If you open PocketOrganizer at another address, use that one with the same ending.')
     } finally {
       await db.destroy()
     }

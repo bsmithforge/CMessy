@@ -27,7 +27,7 @@ export default defineConfig({
     url: `http://localhost:${port}/api/v1/health`,
     env: {
       PORT: String(port),
-      DATA_DIR: mkdtempSync(join(tmpdir(), 'cmessy-browser-')),
+      DATA_DIR: mkdtempSync(join(tmpdir(), 'pocketorganizer-browser-')),
       SETUP_CODE: setupCode,
     },
   },

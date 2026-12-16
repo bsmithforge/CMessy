@@ -1,8 +1,8 @@
 # Website features we don't need
 
-The reference app builds and serves a website. CMessy doesn't, so most of this is out of scope. It is listed so nobody has to look again.
+The reference app builds and serves a website. PocketOrganizer doesn't, so most of this is out of scope. It is listed so nobody has to look again.
 
-| Feature | What it does | CMessy |
+| Feature | What it does | PocketOrganizer |
 |---|---|---|
 | Categories and tags | Shared lists, flat or nested, with a page for each term, translated names and adding to many entries at once | Choice and tags fields. A type can act as a category, through references |
 | Author credits | A public name, bio and photo, separate from the account. Several per entry | A "person" type and a reference |

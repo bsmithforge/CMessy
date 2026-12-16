@@ -1,10 +1,10 @@
 # Phase 1 plan: keep track of anything
 
-This turns [SPEC.md](../SPEC.md) into steps we can build, using what we learned in the [reference notes](reference/README.md). The spec says what CMessy does. This page says what gets built first, in what order, and how we know each part is finished.
+This turns [SPEC.md](../SPEC.md) into steps we can build, using what we learned in the [reference notes](reference/README.md). The spec says what PocketOrganizer does. This page says what gets built first, in what order, and how we know each part is finished.
 
 ## The goal
 
-One person starts CMessy in a container, defines a few unrelated kinds of things from scratch, fills them in, and shares them safely with someone who should only see some of them.
+One person starts PocketOrganizer in a container, defines a few unrelated kinds of things from scratch, fills them in, and shares them safely with someone who should only see some of them.
 
 **Included**
 
@@ -48,7 +48,7 @@ Most suggestions in the notes are already in the spec. These were missing, and b
 | Addition | Why now | Step |
 |---|---|---|
 | Check every setting at start, and report all problems together | Saves guessing when an install won't start | 2 |
-| Refuse to start if the database is missing but its helper files exist, or if it came from a newer CMessy | Otherwise it could quietly start empty, or damage data | 2 |
+| Refuse to start if the database is missing but its helper files exist, or if it came from a newer PocketOrganizer | Otherwise it could quietly start empty, or damage data | 2 |
 | A health address, and a clean shutdown within 10 seconds | Docker needs both | 2 |
 | A simple backup command | People will put real data in phase 1, and the copy made before updates needs the same code | 2 |
 | Claim background jobs for a limited time | A crash can't leave a job stuck | 2 |
@@ -245,7 +245,7 @@ Setup code, owner account, sign-in, sign-out, password reset links, invitations,
 
 **Done when** a new install can't be claimed without the code, an invited person lands with exactly the access chosen, opening a link doesn't use it up, and nobody can give access they don't have.
 
-**Result:** all four hold, on both engines. Each rule was also broken on purpose, to confirm that a test notices. With the sign-in library included, CMessy uses 37 MB of memory and is ready in 0.4 seconds.
+**Result:** all four hold, on both engines. Each rule was also broken on purpose, to confirm that a test notices. With the sign-in library included, PocketOrganizer uses 37 MB of memory and is ready in 0.4 seconds.
 
 Decisions made along the way:
 
@@ -254,7 +254,7 @@ Decisions made along the way:
 - **Guessing is limited for each visitor, never for an account.** Otherwise a stranger could lock someone out by typing wrong passwords.
 - **The secret part of a link comes after a `#`.** Browsers never send that part to a server, so it stays out of logs.
 - **Someone who was removed keeps their account, without access.** Inviting them again reconnects them to their earlier work.
-- **A change also has to come from CMessy's own pages.** Requests that another website starts are refused.
+- **A change also has to come from PocketOrganizer's own pages.** Requests that another website starts are refused.
 
 Left for later steps:
 
@@ -365,7 +365,7 @@ A test must be able to fail for a real reason. A bug fix comes with the test tha
 
 ## Final check
 
-Phase 1 is finished when someone who hasn't seen CMessy can do all of this in a container, using only the interface:
+Phase 1 is finished when someone who hasn't seen PocketOrganizer can do all of this in a container, using only the interface:
 
 1. Set it up and choose a name and colour.
 2. From Blank, define three unrelated types, such as songs, craft projects and animals, in a few minutes each.

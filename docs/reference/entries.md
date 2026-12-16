@@ -52,7 +52,7 @@ One flaw they found in themselves is worth remembering. The list ignores filters
 
 A month grid and an agenda list show what is scheduled and what went out, with colours for type and state. Overdue items are marked. Filters are kept in the page address so a view can be shared. The server limits the range to about two months per request.
 
-## For CMessy
+## For PocketOrganizer
 
 Most of this page applies only to types with Sending or Languages switched on. A contact or an animal has no states at all.
 

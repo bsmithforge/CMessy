@@ -31,7 +31,7 @@ Each file lists the entries that use it, and deleting one that is in use warns f
 
 This turned into a large subsystem, with a work queue, repair jobs and checks for drift. Most of that comes from supporting every plugin's own block format, installs that existed before the index, and hosts that stop work after a few seconds.
 
-## For CMessy
+## For PocketOrganizer
 
 **Same idea**
 

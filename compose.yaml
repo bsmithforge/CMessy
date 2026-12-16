@@ -1,5 +1,5 @@
 services:
-  cmessy:
+  pocketorganizer:
     build: .
     restart: unless-stopped
     ports:

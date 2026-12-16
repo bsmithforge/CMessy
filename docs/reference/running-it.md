@@ -35,7 +35,7 @@ Changing domain has its own guided process. It checks that the new address reach
 - A test must be able to fail for a real reason. Tests that repeat the code back to itself are removed.
 - Translations, formatting and the query counts are checked automatically on every change.
 
-## For CMessy
+## For PocketOrganizer
 
 **Same idea**
 

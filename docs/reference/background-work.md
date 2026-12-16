@@ -29,7 +29,7 @@ Search uses SQLite's full-text index, kept current by the database itself. Each 
 
 It doesn't work on PostgreSQL. Other languages need a different word-splitting setting per type.
 
-## For CMessy
+## For PocketOrganizer
 
 **Same idea**
 

@@ -23,7 +23,7 @@ let app: Hono
 beforeEach(async () => {
   const web = temporaryFolder()
   mkdirSync(`${web}/assets`)
-  writeFileSync(`${web}/index.html`, '<title>CMessy</title>')
+  writeFileSync(`${web}/index.html`, '<title>PocketOrganizer</title>')
   writeFileSync(`${web}/icon.svg`, '<svg/>')
   writeFileSync(`${web}/assets/main-abc.js`, 'let a')
   db = connect(new NodeSqliteDialect(new DatabaseSync(':memory:')))
@@ -67,7 +67,7 @@ describe('the interface', () => {
   test('every other address opens the interface, and is checked for updates each time', async () => {
     for (const path of ['/', '/songs/why-we-moved']) {
       const answer = await app.request(path)
-      expect(await answer.text()).toContain('CMessy')
+      expect(await answer.text()).toContain('PocketOrganizer')
       expect(answer.headers.get('cache-control')).toBe('no-cache')
       expect(answer.headers.get('content-security-policy')).toContain("frame-ancestors 'none'")
     }

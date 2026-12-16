@@ -14,7 +14,7 @@ export function visitorOf(c: Context, proxies: number): string {
   if (header && !proxies && !warned) {
     warned = true
     say(
-      'A request came through a proxy. If one stands in front of CMessy, set TRUSTED_PROXIES to 1. Otherwise everyone shares one limit for wrong passwords.',
+      'A request came through a proxy. If one stands in front of PocketOrganizer, set TRUSTED_PROXIES to 1. Otherwise everyone shares one limit for wrong passwords.',
     )
   }
   const seen = [...(header?.split(',').map(each => each.trim()) ?? []), incoming?.socket?.remoteAddress ?? 'unknown']

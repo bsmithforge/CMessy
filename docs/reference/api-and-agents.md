@@ -29,7 +29,7 @@ A server for MCP, the common way to give AI tools access to an app, is built in.
 - Heavy actions, such as exporting the whole site, need a person to approve them in the browser. Each approval works once and only for that exact request.
 - The project also ships written instructions for coding agents, and a text version of its documentation made for them.
 
-## For CMessy
+## For PocketOrganizer
 
 **Same idea**
 

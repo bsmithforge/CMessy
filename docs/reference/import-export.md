@@ -38,7 +38,7 @@ Entries with an unknown status become drafts. Running it again skips whatever al
 
 There is no bulk import of Markdown files.
 
-## For CMessy
+## For PocketOrganizer
 
 **Same idea**
 
@@ -56,7 +56,7 @@ There is no bulk import of Markdown files.
 **Worth adding**
 
 - **Tie approval to the exact preview.** If content changes between preview and apply, show the preview again.
-- **Check a backup before restoring.** Verify the checksums, show what it contains, the version and the date, and refuse one from a newer CMessy.
+- **Check a backup before restoring.** Verify the checksums, show what it contains, the version and the date, and refuse one from a newer PocketOrganizer.
 - **Only restore into an empty install**, unless the person explicitly chooses to replace everything.
 - **Take the export from a single moment**, using one read transaction.
 - **WordPress import**, as a later idea. Their stages are a good outline, and most people with an existing blog have one.

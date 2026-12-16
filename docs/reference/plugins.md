@@ -1,6 +1,6 @@
 # Plugins
 
-How others extend the reference app. CMessy has no plugins in version 1, so this page is here for later.
+How others extend the reference app. PocketOrganizer has no plugins in version 1, so this page is here for later.
 
 ## Two kinds
 
@@ -33,7 +33,7 @@ Official plugins cover forms, embeds, an activity log, webhooks, a colour field,
 
 This is a product in its own right. It includes a registry, signing, review, moderation, a sandbox runtime, a command-line tool, a testing kit and compatibility promises for every hook.
 
-## For CMessy
+## For PocketOrganizer
 
 **Different on purpose**
 

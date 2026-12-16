@@ -14,11 +14,11 @@ RUN node --version
 WORKDIR /app
 COPY package.json LICENSE ./
 COPY --from=build /app/dist dist
-RUN chmod +x dist/server/main.js && ln -s /app/dist/server/main.js /usr/local/bin/cmessy
+RUN chmod +x dist/server/main.js && ln -s /app/dist/server/main.js /usr/local/bin/pocketorganizer
 
 # RUN_AS is the ordinary user the app becomes once it can use the data folder.
 ENV NODE_ENV=production DATA_DIR=/data PORT=3000 RUN_AS=1000
 EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=15s \
   CMD wget -q -O /dev/null "http://127.0.0.1:$PORT/api/v1/health" || exit 1
-ENTRYPOINT ["cmessy"]
+ENTRYPOINT ["pocketorganizer"]

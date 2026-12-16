@@ -128,8 +128,8 @@ test('explains in plain words why it will not start', async () => {
     [{ PORT: 'x', APP_URL: 'y' }, [], 'These settings need fixing'],
     [{ DATA_DIR: temporaryFolder(), PORT }, [], 'already in use'],
     [{ DATA_DIR: '/dev/null/data' }, [], "can't write to its data folder"],
-    [{ DATA_DIR: temporaryFolder() }, ['backup'], 'no CMessy database'],
-    [{ DATA_DIR: temporaryFolder() }, ['reset-password', 'a@example.com'], 'no CMessy database'],
+    [{ DATA_DIR: temporaryFolder() }, ['backup'], 'no PocketOrganizer database'],
+    [{ DATA_DIR: temporaryFolder() }, ['reset-password', 'a@example.com'], 'no PocketOrganizer database'],
     [{ DATA_DIR: temporaryFolder() }, ['strat'], 'Usage:'],
   ] as [Record<string, string>, string[], string][]) {
     const app = run(env, args)

@@ -10,8 +10,8 @@ import { afterAll, beforeAll, expect, test } from 'vitest'
 
 const run = promisify(execFile)
 const root = new URL('../../', import.meta.url).pathname
-const project = `cmessy-test-${randomUUID().slice(0, 8)}`
-const copies = mkdtempSync(join(tmpdir(), 'cmessy-container-'))
+const project = `pocketorganizer-test-${randomUUID().slice(0, 8)}`
+const copies = mkdtempSync(join(tmpdir(), 'pocketorganizer-container-'))
 const port = 3919
 
 async function docker(...args: string[]) {
@@ -31,7 +31,7 @@ async function ready() {
 }
 
 /** The secret is made once for each install, so it shows which data is in use. */
-const secret = () => compose('exec', '-T', 'cmessy', 'cat', '/data/secret')
+const secret = () => compose('exec', '-T', 'pocketorganizer', 'cat', '/data/secret')
 
 beforeAll(async () => {
   await compose('build')
@@ -43,7 +43,7 @@ afterAll(async () => {
 }, 60_000)
 
 test('the image is small', async () => {
-  const size = Number(await docker('image', 'inspect', '--format', '{{.Size}}', `${project}-cmessy`))
+  const size = Number(await docker('image', 'inspect', '--format', '{{.Size}}', `${project}-pocketorganizer`))
   expect(size / 1e6).toBeLessThan(250)
 })
 
@@ -65,7 +65,7 @@ test('runs as an ordinary user, who owns the data', async () => {
   const uid = await compose(
     'exec',
     '-T',
-    'cmessy',
+    'pocketorganizer',
     'sh',
     '-c',
     'awk "/^Uid/ {print \\$2, \\$3, \\$4}" /proc/1/status; stat -c %u /data /data/database.db /data/secret',
@@ -92,8 +92,8 @@ test('stops cleanly, and survives being killed', async () => {
 
 test('a backup brings everything back after the container and its volume are gone', async () => {
   const before = await secret()
-  const name = /backups\/(\S+)/.exec(await compose('exec', '-T', 'cmessy', 'cmessy', 'backup'))![1]!
-  await compose('cp', `cmessy:/data/backups/${name}`, copies)
+  const name = /backups\/(\S+)/.exec(await compose('exec', '-T', 'pocketorganizer', 'pocketorganizer', 'backup'))![1]!
+  await compose('cp', `pocketorganizer:/data/backups/${name}`, copies)
   expect(readdirSync(join(copies, name)).sort()).toEqual(['database.db', 'files', 'secret'])
   await compose('down', '--volumes')
 
@@ -104,7 +104,7 @@ test('a backup brings everything back after the container and its volume are gon
 
   await compose('stop')
   const copy = `${join(copies, name)}:/backup:ro`
-  expect(await compose('run', '--rm', '-T', '-v', copy, 'cmessy', 'restore', '/backup')).toContain('Restored')
+  expect(await compose('run', '--rm', '-T', '-v', copy, 'pocketorganizer', 'restore', '/backup')).toContain('Restored')
   await compose('up', '-d')
   await ready()
   expect(await secret()).toBe(before)
@@ -112,10 +112,10 @@ test('a backup brings everything back after the container and its volume are gon
 
 test('restores into an empty volume', async () => {
   const before = await secret()
-  const name = /backups\/(\S+)/.exec(await compose('exec', '-T', 'cmessy', 'cmessy', 'backup'))![1]!
-  await compose('cp', `cmessy:/data/backups/${name}`, copies)
+  const name = /backups\/(\S+)/.exec(await compose('exec', '-T', 'pocketorganizer', 'pocketorganizer', 'backup'))![1]!
+  await compose('cp', `pocketorganizer:/data/backups/${name}`, copies)
   await compose('down', '--volumes')
-  await compose('run', '--rm', '-T', '-v', `${join(copies, name)}:/backup:ro`, 'cmessy', 'restore', '/backup')
+  await compose('run', '--rm', '-T', '-v', `${join(copies, name)}:/backup:ro`, 'pocketorganizer', 'restore', '/backup')
   await compose('up', '-d')
   await ready()
   expect(await secret()).toBe(before)
@@ -124,13 +124,13 @@ test('restores into an empty volume', async () => {
 test('refuses a damaged database, and says why', async () => {
   await compose('stop')
   const damage = 'dd if=/dev/urandom of=/data/database.db bs=4096 seek=1 count=3 conv=notrunc'
-  await compose('run', '--rm', '-T', '--entrypoint', 'sh', 'cmessy', '-c', damage)
-  await expect(compose('run', '--rm', '-T', 'cmessy')).rejects.toThrow('The database is damaged')
+  await compose('run', '--rm', '-T', '--entrypoint', 'sh', 'pocketorganizer', '-c', damage)
+  await expect(compose('run', '--rm', '-T', 'pocketorganizer')).rejects.toThrow('The database is damaged')
 })
 
 test('warns when no volume is attached', async () => {
   const name = `${project}-loose`
-  await docker('run', '-d', '--rm', '--name', name, `${project}-cmessy`)
+  await docker('run', '-d', '--rm', '--name', name, `${project}-pocketorganizer`)
   try {
     await expect.poll(() => docker('logs', name), { timeout: 10_000 }).toContain('ready at')
     expect(await docker('logs', name)).toContain('everything will be lost')

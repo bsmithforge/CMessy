@@ -41,7 +41,7 @@ A welcome message appears once, then stays away. Empty lists explain what the th
 
 The admin can have its own name, logo and favicon. Colours can't be changed there, and this is set in the site's code.
 
-## For CMessy
+## For PocketOrganizer
 
 **Same idea**
 

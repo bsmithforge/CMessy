@@ -49,7 +49,7 @@ export function readSettings(env: NodeJS.ProcessEnv): Settings {
         'TRUSTED_PROXIES',
         '0',
         value => /^\d$/.test(value),
-        'must be the number of proxies in front of CMessy, usually 1.',
+        'must be the number of proxies in front of PocketOrganizer, usually 1.',
       ),
     ),
   }
@@ -57,7 +57,7 @@ export function readSettings(env: NodeJS.ProcessEnv): Settings {
     'DATABASE_URL',
     '',
     () => false,
-    "isn't supported yet. CMessy uses its built-in database, so remove this setting.",
+    "isn't supported yet. PocketOrganizer uses its built-in database, so remove this setting.",
   )
 
   if (problems.length)

@@ -1,10 +1,10 @@
-# CMessy specification
+# PocketOrganizer specification
 
-Status: draft 6, 15 December 2026. The first version is being built, in the order set out in [docs/phase-1.md](docs/phase-1.md). CMessy is a working name. Decisions are in section 20.
+Status: draft 6, 15 December 2026. The first version is being built, in the order set out in [docs/phase-1.md](docs/phase-1.md). Decisions are in section 20.
 
 ## 1. What it is
 
-CMessy is one tidy home for whatever you need to keep track of. You define the kinds of things that exist and what to record about each. They could be contacts, events, blog posts, craft projects, songs or the animals in a sanctuary. It is small, runs on your own server, and has its own lightweight backend built in.
+PocketOrganizer is one tidy home for whatever you need to keep track of. You define the kinds of things that exist and what to record about each. They could be contacts, events, blog posts, craft projects, songs or the animals in a sanctuary. It is small, runs on your own server, and has its own lightweight backend built in.
 
 Every kind of thing gets fields, running notes, running fields that remember every past value, links to other things, files, history, search and saved views. Some need more, so these are switched on per type:
 
@@ -37,8 +37,8 @@ That is also what keeps it light. A new kind of thing adds a few rows to the dat
 
 ### Not in version 1
 
-- Built-in posting to LinkedIn, Facebook or anywhere else. You, or a tool using the API or webhooks, do the posting; CMessy records it.
-- Two-way calendar sync. CMessy feeds your calendar, and changes made there don't come back.
+- Built-in posting to LinkedIn, Facebook or anywhere else. You, or a tool using the API or webhooks, do the posting; PocketOrganizer records it.
+- Two-way calendar sync. PocketOrganizer feeds your calendar, and changes made there don't come back.
 - PostgreSQL, Vercel and managed AWS. They come next, and version 1 is built to allow them.
 - A custom domain for each brand.
 - Keeping a folder of Markdown files in sync.
@@ -52,7 +52,7 @@ That is also what keeps it light. A new kind of thing adds a few rows to the dat
 1. **Tracking comes first.** An entry is something you keep track of. Sending it somewhere is optional.
 2. **No feature for just one kind of thing.** If animals need something, it has to be a general part that songs and contacts could use too. Otherwise it stays out.
 3. **Only show what's in use.** A type without Sending or Languages shows no trace of them.
-4. **Private until shared.** Nothing leaves CMessy unless someone chose to send or share it.
+4. **Private until shared.** Nothing leaves PocketOrganizer unless someone chose to send or share it.
 5. **One container is enough.** Everything lives in one data folder. Outside services are options, never requirements.
 6. **No tie to a vendor.** Outside services are reached through common standards: PostgreSQL, S3 storage, SMTP email, iCalendar.
 7. **Types are data, not code.** Adding a type or field never needs a developer, a migration or a restart.
@@ -206,7 +206,7 @@ Each field has a label, a key used in files and the API, optional help text, and
 
 - **Required.** An entry can always be saved unfinished. Missing fields are pointed out, and must be filled in before anything is marked sent
 - **Varies by language.** Only for types with Languages. Title and body do. Date and category usually don't, so they are entered once
-- **Shared with websites.** Whether a website may receive it. On at first for types with Sending, except email and phone. Off for all others. When something you send links to a type with nothing shared, such as a post's author, CMessy asks which fields to share
+- **Shared with websites.** Whether a website may receive it. On at first for types with Sending, except email and phone. Off for all others. When something you send links to a type with nothing shared, such as a post's author, PocketOrganizer asks which fields to share
 - **Running.** New values are added with a date, and the old ones stay (section 6)
 - **Default value**
 - **Show in list.** A starting column, which any view can change
@@ -266,7 +266,7 @@ Running notes and fields appear together on the entry, newest first, and can be 
 
 Any entry can have fields of its own, without changing the type. Choose **Add a field**, then a name, a kind, and whether it runs. One person can have "Shirt size" and nobody else needs it.
 
-- If the same extra field turns up on several entries, CMessy offers to add it to the whole type and moves the values across.
+- If the same extra field turns up on several entries, PocketOrganizer offers to add it to the whole type and moves the values across.
 - Extra fields can be searched and filtered like any other.
 - They are never given to a website. Adding the field to the type makes that possible.
 
@@ -316,7 +316,7 @@ The calendar screen shows these dates along with planned releases, coloured by t
 This goes one way only. Details:
 
 - Each calendar service decides how often to check, which can take several hours.
-- Online services such as Google Calendar check from their own servers, so CMessy needs a public address for them. Calendar apps on your own network can follow it without one.
+- Online services such as Google Calendar check from their own servers, so PocketOrganizer needs a public address for them. Calendar apps on your own network can follow it without one.
 - Anyone with the link can read it. You choose which fields it includes, and only the title, dates and place are included at first.
 - A link can be replaced at any time, and stops working if the person who made it loses access.
 
@@ -368,13 +368,13 @@ An exact copy needs its images too.
 A hold stops a release from our side, whatever its dates say. While it is on:
 
 - `release.due` isn't sent, so automations don't post it
-- Websites reading from CMessy don't receive it, even if it was sent before
+- Websites reading from PocketOrganizer don't receive it, even if it was sent before
 
 ### Channels read by a website
 
-A channel can be marked **A website reads this from CMessy**. Then:
+A channel can be marked **A website reads this from PocketOrganizer**. Then:
 
-- When a planned time arrives, CMessy records the send itself, unless the release is on hold.
+- When a planned time arrives, PocketOrganizer records the send itself, unless the release is on hold.
 - The site receives the copy saved with the latest send, so half-finished edits never appear. **Send update** gives it the newer text.
 - It receives only fields marked as shared. Entries it links to, such as the author, come along with their shared fields only. The log and extra fields are never included.
 - What the site shows, and when, is up to the site. It can also ask for upcoming releases and handle the timing itself.
@@ -423,7 +423,7 @@ The editor offers only formatting that survives export. Text colours, font sizes
 
 ### Protecting imported content
 
-In testing, the editor's standard converter silently dropped embeds, HTML, comments and linked images, and damaged footnotes. CMessy uses its own instead, with these protections:
+In testing, the editor's standard converter silently dropped embeds, HTML, comments and linked images, and damaged footnotes. PocketOrganizer uses its own instead, with these protections:
 
 - Each block is checked on import. One the editor can't reproduce becomes a locked block, which can be moved or deleted but not damaged.
 - Blocks nobody edits are written back exactly as they were.
@@ -437,7 +437,7 @@ Languages save separately, so an author and a translator don't collide. If someo
 
 Deleted entries go to a trash for 30 days, including those deleted through the API. While there, nothing about them is sent, announced as due or given to a website. Restoring one brings back its text, log and history but clears its planned times, so it can't go out by surprise.
 
-**Delete for good**, in the trash, skips the wait. It removes the entry with its log, history, sends and any files nothing else uses. The activity log keeps only that something was deleted. This is how you honour someone's request to be forgotten, and CMessy points out what it can't reach: earlier backups, and details that already went out with something else, such as an author's name on a post.
+**Delete for good**, in the trash, skips the wait. It removes the entry with its log, history, sends and any files nothing else uses. The activity log keeps only that something was deleted. This is how you honour someone's request to be forgotten, and PocketOrganizer points out what it can't reach: earlier backups, and details that already went out with something else, such as an author's name on a post.
 
 ### Building types
 
@@ -540,14 +540,14 @@ Write in first person. Keep titles under 60 characters.
 Drop in files, a folder or a zip.
 
 1. **Read.** Files with a known type are matched to it.
-2. **Suggest.** For anything else, CMessy looks at the frontmatter across the files and proposes a type: "42 files look like one type with title, date, tags and draft." You adjust it before accepting.
+2. **Suggest.** For anything else, PocketOrganizer looks at the frontmatter across the files and proposes a type: "42 files look like one type with title, date, tags and draft." You adjust it before accepting.
 3. **Ask about the past.** For types with Sending, if the files don't say where they were sent, you choose once per channel: already sent, to do, or not going. "Already sent" uses each entry's own date where it has one.
 4. **Preview.** You see what will be created, updated, left alone or rejected, with the reason for each. Nothing is written yet.
 5. **Apply.** All of it succeeds or none of it does.
 
 Importing never triggers posting. Planned dates already in the past show as overdue, and no `release.due` is sent for them.
 
-Matching uses `id` first, then type, key and language. Unknown names are never dropped silently: you add them to the type, keep them as extra fields on those entries, or choose to ignore them. A new type that looks like it holds personal details, such as emails or phone numbers, is suggested as private. If an entry changed in CMessy after the file was exported, the preview flags a conflict.
+Matching uses `id` first, then type, key and language. Unknown names are never dropped silently: you add them to the type, keep them as extra fields on those entries, or choose to ignore them. A new type that looks like it holds personal details, such as emails or phone numbers, is suggested as private. If an entry changed in PocketOrganizer after the file was exported, the preview flags a conflict.
 
 ### Exporting
 
@@ -598,7 +598,7 @@ For types without Languages, `main` takes the place of the language.
 
 ### Rules every request follows
 
-CMessy's own interface uses this API, so these apply from phase 1.
+PocketOrganizer's own interface uses this API, so these apply from phase 1.
 
 - **Errors.** Each has a fixed code for software, a plain message for people, and the field it is about. All the problems in a request come back together.
 - **Lists.** 50 items at a time, or up to 100 on request, with a `next` marker instead of page numbers. Nothing is skipped or repeated if entries are added in between.
@@ -648,7 +648,7 @@ A webhook tells another tool the moment something happens, so it doesn't have to
 - Planned times are set to the minute and checked at the start of each one.
 - `release.due` is sent once per planned time. If the app was off and is more than an hour late, the release shows as overdue instead, so nothing is posted at a surprising time.
 
-`release.due` is what makes automatic posting possible without building it in: CMessy says "this is due on LinkedIn", an n8n or Zapier flow posts it, then calls the API to record the send with its link. `release.sent` can tell a website to rebuild.
+`release.due` is what makes automatic posting possible without building it in: PocketOrganizer says "this is due on LinkedIn", an n8n or Zapier flow posts it, then calls the API to record the send with its link. `release.sent` can tell a website to rebuild.
 
 ### A message
 
@@ -676,7 +676,7 @@ A webhook tells another tool the moment something happens, so it doesn't have to
 - **Possibly repeated.** A message can arrive twice or out of order. Each has a fixed ID so receivers can skip repeats.
 - **Visible.** Settings shows the last 30 days of deliveries with responses, a resend button and a test button.
 
-Addresses on private networks are blocked by default, so a webhook can't be used to probe the server's internal network. Self-hosters running n8n beside CMessy can allow specific addresses.
+Addresses on private networks are blocked by default, so a webhook can't be used to probe the server's internal network. Self-hosters running n8n beside PocketOrganizer can allow specific addresses.
 
 ## 13. First run
 
@@ -745,12 +745,12 @@ Database changes run automatically when a new version starts, after a copy of th
 
 **Personal details**
 
-CMessy will hold other people's phone numbers and private notes, so:
+PocketOrganizer will hold other people's phone numbers and private notes, so:
 
 - Types for people start private, and their fields aren't shared with websites until you say so
 - The activity log names what changed, not the old or new values
 - Exports, calendar links and tokens that include a private type say so before they are created, and are recorded in the activity log
-- The data folder isn't encrypted by CMessy. Use a host or disk that encrypts it
+- The data folder isn't encrypted by PocketOrganizer. Use a host or disk that encrypts it
 
 **Handling untrusted content**
 
@@ -869,7 +869,7 @@ Field values are stored as JSON keyed by the field's permanent ID. That lets use
 
 **Phase 3: in and out.** Calendar links, API tokens and reference, webhooks, channels read by a website, Markdown export, import with preview, suggested types, guide for AI agents.
 
-**Phase 4: public release.** Adding more brands, full white labelling, the portable backup archive and restore, HTTPS setup, published Docker image, deploy button, documentation, final name.
+**Phase 4: public release.** Adding more brands, full white labelling, the portable backup archive and restore, HTTPS setup, published Docker image, deploy button, documentation.
 
 **Next.** PostgreSQL with swapping in both directions, S3 and Vercel Blob storage, Vercel, then managed AWS.
 
@@ -883,12 +883,13 @@ Field values are stored as JSON keyed by the field's permanent ID. That lets use
 
 | Question | Decision |
 |---|---|
+| Name | PocketOrganizer. It was called CMessy until 16 December 2026 |
 | Purpose | Keeping track of anything. Languages, sending and calendar are switched on per type |
 | Kinds of thing | Defined by the user. None is built in, and no code or feature is specific to one |
 | Running notes and fields | On any entry |
 | Extra fields | On any entry, without changing its type |
 | Filtering, sorting, grouping | By any field, at any time, saved as views. Nothing to set up |
-| Calendar | One way, from CMessy to your calendar |
+| Calendar | One way, from PocketOrganizer to your calendar |
 | Backend | Our own, built into the app. No dependency on a backend platform |
 | Language and framework | Node.js with React. Not Next.js |
 | Database | SQLite in version 1. PostgreSQL next, with swapping in both directions |
@@ -911,4 +912,4 @@ Field values are stored as JSON keyed by the field's permanent ID. That lets use
 
 ### Open
 
-Only the final name. CMessy is a working name, to be checked for conflicts before the first public release.
+Nothing at the moment.

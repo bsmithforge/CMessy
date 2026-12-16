@@ -41,7 +41,7 @@ export const connect = (dialect: Dialect): Database => new Kysely<Tables>({ dial
 
 const migrator = (db: Database) => new Migrator({ db, provider: { getMigrations: async () => migrations } })
 
-/** Finds out whether the database needs updating. Refuses one that a newer CMessy has changed. */
+/** Finds out whether the database needs updating. Refuses one that a newer PocketOrganizer has changed. */
 export async function checkVersion(db: Database): Promise<'new' | 'old' | 'current'> {
   const tables = await db.introspection.getTables({ withInternalKyselyTables: true })
   if (!tables.some(table => table.name === 'kysely_migration')) return 'new'
@@ -52,7 +52,7 @@ export async function checkVersion(db: Database): Promise<'new' | 'old' | 'curre
     .execute()
   if (done.some(({ name }) => !(name in migrations)))
     throw new CannotRun(
-      'This database was made by a newer version of CMessy.\nNothing was changed. Start the newer version again, or restore a backup made before it.',
+      'This database was made by a newer version of PocketOrganizer.\nNothing was changed. Start the newer version again, or restore a backup made before it.',
     )
   return done.length < Object.keys(migrations).length ? 'old' : 'current'
 }

@@ -69,7 +69,7 @@ Secrets that must be readable again, such as an email password, are encrypted wi
 
 The core records only a few sensitive actions, such as site exports and plugin tools used by AI agents. Changes to content are recorded by an optional plugin.
 
-## For CMessy
+## For PocketOrganizer
 
 **Same idea**
 

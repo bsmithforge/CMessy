@@ -1,18 +1,18 @@
 # Reference: how an existing CMS works
 
-Notes on a large, open source CMS that we studied in December 2026, before building CMessy. They describe **what it does and why**, so we can learn from it without going back to its code.
+Notes on a large, open source CMS that we studied in December 2026, before building PocketOrganizer. They describe **what it does and why**, so we can learn from it without going back to its code.
 
-[SPEC.md](../../SPEC.md) says what CMessy will do. If these pages disagree with it, the spec wins.
+[SPEC.md](../../SPEC.md) says what PocketOrganizer will do. If these pages disagree with it, the spec wins.
 
 ## Rules
 
-- **No code from it goes into CMessy**, and none is quoted here. Everything is in our own words.
+- **No code from it goes into PocketOrganizer**, and none is quoted here. Everything is in our own words.
 - Build from the spec and these pages. If something is missing, work it out from the behaviour you want.
 - These notes come from its documentation and source. We didn't run it, so treat fine details as a guide.
 
 ## Pages
 
-Each page explains how one part works, then ends with **For CMessy**: what we do the same, what we do differently on purpose, and what is worth adding.
+Each page explains how one part works, then ends with **For PocketOrganizer**: what we do the same, what we do differently on purpose, and what is worth adding.
 
 | Page | Covers | Most useful in |
 |---|---|---|
@@ -33,7 +33,7 @@ Each page explains how one part works, then ends with **For CMessy**: what we do
 
 ## How it compares
 
-| | Reference | CMessy |
+| | Reference | PocketOrganizer |
 |---|---|---|
 | Purpose | Builds and serves one website | Keeps track of anything, and records what was sent |
 | Installed by | A developer, as part of a website project | Anyone, as one Docker container |

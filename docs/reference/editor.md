@@ -50,7 +50,7 @@ There are two systems.
 
 Co-editing was expensive. It needs a permanent connection that proxies must be set up to pass through, one server process per room, and rules for merging changes that arrive through the API. It also needs a fallback to locks, a clean shutdown that saves open rooms, and a recovery copy for edits that can't be merged. It is one of the largest parts of their core.
 
-## For CMessy
+## For PocketOrganizer
 
 **Same idea**
 

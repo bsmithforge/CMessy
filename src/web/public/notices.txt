@@ -1,4 +1,4 @@
-CMessy includes work by other people. Notices for its packages are in /.vite/license.md.
+PocketOrganizer includes work by other people. Notices for its packages are in /.vite/license.md.
 
 
 Bricolage Grotesque, the font used for headings

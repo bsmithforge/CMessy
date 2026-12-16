@@ -70,7 +70,7 @@ A starter is one JSON file with types, settings and sample entries. It is applie
 
 A command can also write TypeScript definitions from the live types, so a website's code knows the shape of the content.
 
-## For CMessy
+## For PocketOrganizer
 
 **Same idea**
 

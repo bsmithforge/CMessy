@@ -1,6 +1,6 @@
-# Running CMessy
+# Running PocketOrganizer
 
-CMessy is still being built, so there is no published image yet. You can set it up and invite people, but not keep track of anything. These steps work today and will stay the same.
+PocketOrganizer is still being built, so there is no published image yet. You can set it up and invite people, but not keep track of anything. These steps work today and will stay the same.
 
 ## Start
 
@@ -15,7 +15,7 @@ Then open http://localhost:3000. If that port is taken, choose another with `POR
 The first screen asks for a **setup code**, so that nobody else can claim your install before you do. It is in the log:
 
 ```sh
-docker compose logs cmessy
+docker compose logs pocketorganizer
 ```
 
 Everything you add is kept in a Docker volume called `data`, separate from the app, so replacing the app never touches it.
@@ -31,50 +31,50 @@ All of them are optional. Put them in a file called `.env` beside `compose.yaml`
 | `DATA_DIR` | `/data` in the container, `data` elsewhere | Where the database, uploads and backups live |
 | `APP_SECRET` | Made on first start and kept in the data folder | Protects sign-ins and stored keys. At least 32 characters. Changing it signs everyone out |
 | `SETUP_CODE` | Made on first start and shown in the log | Claims a new install. At least 8 characters |
-| `TRUSTED_PROXIES` | `0` | How many proxies stand in front of CMessy |
+| `TRUSTED_PROXIES` | `0` | How many proxies stand in front of PocketOrganizer |
 
-If a setting is wrong, CMessy doesn't start, and the log lists every problem.
+If a setting is wrong, PocketOrganizer doesn't start, and the log lists every problem.
 
 ## Put it on the internet
 
-Passwords need HTTPS anywhere but your own computer. Container hosts provide it. On your own server, put a proxy such as Caddy in front of CMessy. Then set:
+Passwords need HTTPS anywhere but your own computer. Container hosts provide it. On your own server, put a proxy such as Caddy in front of PocketOrganizer. Then set:
 
 - `APP_URL` to the public address, starting with `https://`. Links use it, and sign-ins are then only ever sent over HTTPS.
-- `TRUSTED_PROXIES` to `1`, or to the number of proxies if there are more. CMessy limits how often each visitor can get a password wrong. Without this setting, everyone behind the proxy shares one limit. Don't set it if there is no proxy, because visitors could then avoid the limit.
+- `TRUSTED_PROXIES` to `1`, or to the number of proxies if there are more. PocketOrganizer limits how often each visitor can get a password wrong. Without this setting, everyone behind the proxy shares one limit. Don't set it if there is no proxy, because visitors could then avoid the limit.
 
 ## When someone can't sign in
 
 Anyone who manages people can open that person's page and make a link for a new password. If nobody is left who can, run this on the server:
 
 ```sh
-docker compose exec cmessy cmessy reset-password sam@example.com
+docker compose exec pocketorganizer pocketorganizer reset-password sam@example.com
 ```
 
 It prints a link that works once, for 7 days.
 
 ## Back up
 
-This works while CMessy is running:
+This works while PocketOrganizer is running:
 
 ```sh
-docker compose exec cmessy cmessy backup
+docker compose exec pocketorganizer pocketorganizer backup
 ```
 
 It prints the name of the backup, such as `2026-12-15-193012`. The backup is a folder with the database, the uploads and the app secret. It is still on the same disk as everything else, so copy it somewhere safe, starting with your own home folder:
 
 ```sh
-docker compose cp cmessy:/data/backups/2026-12-15-193012 ~/
+docker compose cp pocketorganizer:/data/backups/2026-12-15-193012 ~/
 ```
 
 Keep it as safe as a password, because it holds everyone's details and the secret. If you set `APP_SECRET` yourself, keep a copy of that too.
 
 ## Restore
 
-Stop CMessy, restore by name, and start it again:
+Stop PocketOrganizer, restore by name, and start it again:
 
 ```sh
 docker compose stop
-docker compose run --rm cmessy restore 2026-12-15-193012
+docker compose run --rm pocketorganizer restore 2026-12-15-193012
 docker compose up -d
 ```
 
@@ -83,7 +83,7 @@ What was there before is set aside, not deleted. The command prints where.
 **On another computer, or after losing the volume,** use this as the second step instead. It hands your copy to the container:
 
 ```sh
-docker compose run --rm -v ~/2026-12-15-193012:/backup:ro cmessy restore /backup
+docker compose run --rm -v ~/2026-12-15-193012:/backup:ro pocketorganizer restore /backup
 ```
 
 ## Update
@@ -93,22 +93,22 @@ git pull
 docker compose up -d --build
 ```
 
-If the new version changes the database, CMessy first saves a copy of it in `/data/backups`, and keeps the newest three. If the update fails, nothing is changed.
+If the new version changes the database, PocketOrganizer first saves a copy of it in `/data/backups`, and keeps the newest three. If the update fails, nothing is changed.
 
-To go back to an older version, use the copy made before the update. An older CMessy refuses a database that a newer one has changed:
+To go back to an older version, use the copy made before the update. An older PocketOrganizer refuses a database that a newer one has changed:
 
 ```sh
 docker compose stop
-docker compose run --rm cmessy restore before-update-2026-12-15-193012.db
+docker compose run --rm pocketorganizer restore before-update-2026-12-15-193012.db
 ```
 
 ## When it won't start
 
-CMessy stops with an explanation instead of risking your data. The log says what to do when:
+PocketOrganizer stops with an explanation instead of risking your data. The log says what to do when:
 
 - the database is damaged
 - the database is missing, but other parts of an install are still there
 - the database was made by a newer version
-- another copy of CMessy is using the same data folder
+- another copy of PocketOrganizer is using the same data folder
 
 It also warns you if no volume is attached, because everything would then be lost with the container.

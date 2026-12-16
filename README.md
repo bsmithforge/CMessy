@@ -1,4 +1,4 @@
-# CMessy
+# PocketOrganizer
 
 One tidy home for whatever you need to keep track of. You define the kinds of things that exist and what to record about each, whether that's contacts, events, blog posts, songs or craft projects. Small, self-hosted and open source.
 
@@ -26,7 +26,7 @@ You need Docker. From a copy of this repository:
 docker compose up -d --build
 ```
 
-Then open http://localhost:3000. It asks for a setup code, which `docker compose logs cmessy` shows. Settings, backups and updates are covered in [docs/running.md](docs/running.md).
+Then open http://localhost:3000. It asks for a setup code, which `docker compose logs pocketorganizer` shows. Settings, backups and updates are covered in [docs/running.md](docs/running.md).
 
 ## Work on it
 

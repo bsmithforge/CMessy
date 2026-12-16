@@ -171,7 +171,7 @@ describe('backups', () => {
     await expect(restoreBackup(folder, bad)).rejects.toThrow('damaged')
     writeFileSync(`${bad}/database.db`, '')
     await expect(restoreBackup(folder, bad)).rejects.toThrow('empty')
-    await expect(restoreBackup(folder, temporaryFolder())).rejects.toThrow("isn't a CMessy backup")
+    await expect(restoreBackup(folder, temporaryFolder())).rejects.toThrow("isn't a PocketOrganizer backup")
     await expect(restoreBackup(folder, 'nowhere')).rejects.toThrow('There is no backup')
     expect((await contents(folder)).names).toEqual(['kept'])
     expect(existsSync(`${folder}/restoring`)).toBe(false)

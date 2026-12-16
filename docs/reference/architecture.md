@@ -44,7 +44,7 @@ The admin is a single-page React app served as static files. When it loads, it a
 - Raw error messages never reach the person using it. The server logs the detail and returns a stable error code.
 - Housekeeping work runs after the response is sent, so nobody waits for it.
 
-## For CMessy
+## For PocketOrganizer
 
 **Same idea**
 
@@ -54,7 +54,7 @@ The admin is a single-page React app served as static files. When it loads, it a
 
 **Different on purpose**
 
-- CMessy is a standalone app, and websites read from it over the API. It can feed any website, not just one framework.
+- PocketOrganizer is a standalone app, and websites read from it over the API. It can feed any website, not just one framework.
 - Everything a user would want to change lives in settings, not in a config file. There is no build step after install.
 - One running copy in version 1, so we skip shared caches and split-up work for now. We still keep nothing important in memory, as the spec already says.
 
