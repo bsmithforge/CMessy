@@ -73,7 +73,8 @@ test('an entry is saved while it is written, with every kind of field', async ({
   await page.getByLabel('Website').fill('example.com')
   await page.getByLabel('Choir').check()
   await page.getByLabel('Band').check()
-  await page.getByLabel('Lyrics').fill('One\n\n- two')
+  await page.getByLabel('Lyrics').click()
+  await page.keyboard.type('One\n- two')
 
   await button(page, 'Add a field to this one only').click()
   await page.getByRole('menuitem', { name: 'Short text' }).click()
@@ -90,9 +91,10 @@ test('an entry is saved while it is written, with every kind of field', async ({
   await expect(page.getByLabel('Premiere', { exact: true })).toHaveValue('2026-12-15T20:30')
   await expect(page.getByLabel('Time zone of Premiere')).toHaveValue('America/New_York')
   await expect(page.getByLabel('Website')).toHaveValue('https://example.com')
-  await expect(page.getByLabel('Lyrics')).toHaveValue('One\n\n- two')
+  await expect(page.getByLabel('Lyrics').getByRole('listitem')).toHaveText('two')
   await expect(page.getByLabel('Dedicated to', { exact: true })).toHaveValue('Aunt Rosa')
   const { values } = await read(page, page.url().split('/').at(-1)!)
+  expect(values.lyrics).toBe('One\n\n- two')
   expect(values).toMatchObject({ moods: ['slow', 'warm'], written: '2026-02-28', recorded: true })
   expect(values.premiere).toEqual({ at: '2026-12-16T01:30:00.000Z', zone: 'America/New_York' })
   expect(values.for).toHaveLength(2)
@@ -145,16 +147,16 @@ test('two people can write in the same entry, and decide where they disagree', a
   await jo.getByLabel('Lyrics').fill('From Jo again')
   await expect(jo.getByText('Sam Lee changed this too, to:')).toBeVisible()
   await button(jo, 'Use theirs').click()
-  await expect(jo.getByLabel('Lyrics')).toHaveValue('From Sam')
+  await expect(jo.getByLabel('Lyrics')).toHaveText('From Sam')
   await expect(jo.getByLabel('Name')).toHaveValue('High tide')
 
   // Someone deletes it while it is being written in.
-  await page.getByRole('button', { name: 'Delete' }).click()
+  await button(page, 'Delete').click()
   await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
   await expect(page.getByRole('heading', { name: 'Songs' })).toBeVisible()
   await jo.getByLabel('Lyrics').fill('Too late')
   await expect(jo.getByText('Someone put this in the trash')).toBeVisible()
-  await expect(jo.getByLabel('Lyrics')).toHaveValue('Too late')
+  await expect(jo.getByLabel('Lyrics')).toHaveText('Too late')
 })
 
 test('nothing is lost without a connection, or by being signed out', async ({ page, context }) => {
@@ -172,7 +174,7 @@ test('nothing is lost without a connection, or by being signed out', async ({ pa
   })
   await page.getByRole('link', { name: 'Home' }).click()
   await expect.poll(() => asked).toContain("isn't saved")
-  await expect(page.getByLabel('Lyrics')).toHaveValue('Written offline')
+  await expect(page.getByLabel('Lyrics')).toHaveText('Written offline')
   await context.setOffline(false)
   await saved(page)
   expect((await read(page, id)).values.lyrics).toBe('Written offline')
@@ -184,7 +186,7 @@ test('nothing is lost without a connection, or by being signed out', async ({ pa
   await page.getByLabel('Email').fill(owner.email)
   await page.getByLabel('Password', { exact: true }).fill(owner.password)
   await button(page, 'Sign in').click()
-  await expect(page.getByLabel('Lyrics')).toHaveValue('Written while signed out')
+  await expect(page.getByLabel('Lyrics')).toHaveText('Written while signed out')
   await saved(page)
   expect((await read(page, id)).values.lyrics).toBe('Written while signed out')
 
@@ -262,7 +264,7 @@ test('others only see what they may, and cannot change it', async ({ page, brows
   await expect(jo.getByText('This is no longer here.')).toBeVisible()
   await jo.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
   await expect(jo.getByRole('link', { name: 'Songs' })).toHaveCount(1)
-  await expect(jo.getByLabel('Lyrics')).toHaveValue('Three')
+  await expect(jo.getByLabel('Lyrics')).toHaveText('Three')
 })
 
 test('the trash gives entries back, or lets go of them for good', async ({ page }) => {

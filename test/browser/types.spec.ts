@@ -66,7 +66,7 @@ test('builds a type from nothing, puts its fields in order, and changes it later
   await button(page, 'Add this type').click()
   await expect(page.getByRole('heading', { name: 'Stories' })).toBeVisible()
   await page.getByRole('link', { name: 'Change this type' }).click()
-  expect(await names(page)).toEqual(['Name', 'Pages', 'Plot', 'Stage'])
+  await expect.poll(() => names(page)).toEqual(['Name', 'Pages', 'Plot', 'Stage'])
 
   // Leaving with changes asks first. A removed field can come back.
   await button(page, 'Remove Pages').click()

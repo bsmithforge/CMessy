@@ -212,6 +212,79 @@ onBothEngines('the log', db => {
     expect(now.extra[0]).not.toHaveProperty('value')
   })
 
+  test('links in the text of a note count like those given with it', async () => {
+    const { owner, add: invite } = await setUpInstall(db())
+    const people = await makeType(owner, [], { name: 'Person', plural: 'People' })
+    const secrets = await makeType(owner, [], { name: 'Secret', plural: 'Secrets', private: true })
+    const [sam, kim, meeting] = await Promise.all(
+      ['Sam', 'Kim', 'Meeting'].map(title => add(owner, people, { name: title })),
+    )
+    const secret = await add(owner, secrets, { name: 'Plan' })
+    const jo = await invite('Jo', editor)
+    const to = (...targets: { id: string }[]) => targets.map(each => `[x](entry:${each.id})`).join(' ')
+    const stored = async () => (await logOf(owner, meeting!)).items[0]!
+
+    // Without any given, the text decides. The other entries show the note in their log.
+    const note = await write(owner, meeting!, { text: to(sam!, kim!) })
+    expect(note.links).toEqual([sam!.id, kim!.id])
+    expect(await said(owner, kim!)).toEqual([note.text])
+
+    // An address in the text and a link given with it are one link, and the one that is only given stays.
+    const both = await write(owner, meeting!, { text: to(sam!), links: [secret!.id, sam!.id] })
+    expect(both.links).toEqual([secret!.id, sam!.id])
+    const fixed = (await correct(owner, meeting!, both, { text: to(kim!) })).json as LogItem
+    // What was only in the text goes, what was given stays, and what is new in the text comes.
+    expect(fixed.links).toEqual([secret!.id, kim!.id])
+    expect(await said(owner, sam!)).toEqual([note.text])
+
+    // A correction that changes nothing leaves nothing behind, whichever way the links are written.
+    const before = await stored()
+    for (const change of [
+      { text: before.text },
+      { text: before.text, links: [kim!.id, secret!.id] },
+      { links: [kim!.id, secret!.id, kim!.id] },
+    ]) {
+      const { json } = await correct(owner, meeting!, before, change)
+      expect(json).toEqual(before)
+    }
+    const same = await write(owner, meeting!, { text: to(sam!, kim!, sam!), links: [kim!.id, sam!.id] })
+    const again = await correct(owner, meeting!, same, { text: same.text, links: [sam!.id, kim!.id] })
+    expect(again.json).toEqual(same)
+
+    // Unknown, hidden and its own entry are only text. Nothing is refused.
+    const unknown = `[x](entry:${newId()})`
+    const odd = await write(jo, meeting!, { text: `${unknown} ${to(secret!, meeting!, sam!)}` })
+    expect(odd.links).toEqual([sam!.id])
+    expect(await said(owner, secret!)).not.toContain(odd.text)
+
+    // Someone who cannot see it keeps what another person linked to, while the text still has it.
+    const hidden = await write(owner, meeting!, { text: to(secret!, sam!) })
+    const kept = await correct(jo, meeting!, hidden, { text: `${hidden.text} and more` })
+    expect(kept.status).toBe(200)
+    expect((await stored()).links).toEqual([secret!.id, sam!.id])
+    const lost = await correct(jo, meeting!, kept.json as LogItem, { text: to(sam!) })
+    expect(lost.status).toBe(200)
+    expect((await stored()).links).toEqual([sam!.id])
+    expect((await stored()).earlier[0]!.links).toEqual([secret!.id, sam!.id])
+
+    // More in the text than a note may be given is not refused.
+    const many = await Promise.all(
+      Array.from({ length: mostInLog.links + 2 }, (_, i) => add(owner, people, { name: `N${i}` })),
+    )
+    expect((await correct(owner, meeting!, await stored(), { text: to(...many) })).status).toBe(200)
+  })
+
+  test('a remark beside a value never links', async () => {
+    const { owner } = await setUpInstall(db())
+    const type = await makeType(owner, [weight])
+    const [one, two] = await Promise.all(['One', 'Two'].map(title => add(owner, type, { name: title })))
+    const remark = `[x](entry:${two!.id})`
+    const item = await write(owner, one!, { field: 'weight', value: 5, text: remark })
+    expect(item.links).toEqual([])
+    expect((await correct(owner, one!, item, { text: `${remark} again` })).json.links).toEqual([])
+    expect((await logOf(owner, two!)).items).toEqual([])
+  })
+
   test('a note links to so many and no more', async () => {
     const { owner } = await setUpInstall(db())
     const type = await makeType(owner, [])
@@ -821,7 +894,7 @@ onBothEngines('lists and the log', db => {
     const type = await makeType(owner, [weight, stage, { name: 'Keeper', kind: 'text', running: true }])
     const juniper = await add(owner, type, { name: 'Juniper', stage: 'Quarantine', keeper: 'Élodie' })
     await write(owner, juniper, { field: 'stage', value: 'Home' })
-    await write(owner, juniper, { field: 'keeper', value: 'Max', text: 'while *Élodie* is away in Brest' })
+    await write(owner, juniper, { field: 'keeper', value: 'Max', text: 'while Élodie is away in Brest' })
     const note = await write(owner, juniper, { text: 'Limping on the **left** front leg. Vet booked.' })
     const find = async (who: Browser, text: string) =>
       (await who.ask('GET', `/search?text=${encodeURIComponent(text)}`)).json.items.map(
@@ -854,6 +927,39 @@ onBothEngines('lists and the log', db => {
     expect(await find(owner, 'lantern')).toEqual([{ text: 'A lantern in the barn' }])
   })
 
+  test('notes are formatted text, and a remark beside a value is plain text', async () => {
+    const { owner } = await setUpInstall(db())
+    const type = await makeType(owner, [weight])
+    const [juniper, basil] = [await add(owner, type, { name: 'Juniper' }), await add(owner, type, { name: 'Basil' })]
+    const find = async (text: string) =>
+      (
+        await must<{ items: { title: string; found: object }[] }>(
+          owner.ask('GET', `/search?text=${encodeURIComponent(text)}`),
+        )
+      ).items.map(each => [each.title, each.found])
+    const note = await write(owner, juniper, { text: '\n\nSam *said*\u0000 this\n\n- two\n' })
+    const remark = await write(owner, basil, { field: 'weight', value: 5, text: ' \n *said* and\u0000\n1. one \n' })
+    expect([note.text, remark.text]).toEqual(['Sam *said* this\n\n- two', '*said* and\n1. one'])
+
+    // Only the note is read as Markdown, by whoever looks for words.
+    expect(await find('sam')).toEqual([['Juniper', { text: 'Sam said this two' }]])
+    expect(await find('said')).toEqual([
+      ['Basil', { field: 'Weight', text: '5 kg *said* and 1. one' }],
+      ['Juniper', { text: 'Sam said this two' }],
+    ])
+    expect(await find('*said*')).toEqual([['Basil', { field: 'Weight', text: '5 kg *said* and 1. one' }]])
+    expect(await find('1. one')).toEqual([['Basil', { field: 'Weight', text: '5 kg *said* and 1. one' }]])
+
+    // Correcting them goes the same way.
+    const wrote = (await correct(owner, juniper, note, { text: ' \n  indented **b**' })).json
+    const trimmed = (await correct(owner, basil, remark, { text: '  _plain_ \n' })).json
+    expect([wrote.text, trimmed.text]).toEqual(['  indented **b**', '_plain_'])
+    expect([wrote.earlier[0].text, trimmed.earlier[0].text]).toEqual([note.text, remark.text])
+    expect(await find('indented b')).toEqual([['Juniper', { text: 'indented b' }]])
+    expect(await find('_plain_')).toEqual([['Basil', { field: 'Weight', text: '5 kg _plain_' }]])
+    expect(await find('said')).toEqual([])
+  })
+
   test('copies of its words can be made again', async () => {
     const { owner } = await setUpInstall(db())
     const type = await makeType(owner, [{ name: 'Phone', kind: 'phone', running: true }])
@@ -865,6 +971,20 @@ onBothEngines('lists and the log', db => {
     expect(before.map(each => each.words).sort()).toEqual(['+33 1 23\n+33123', 'elan', 'tres bien'])
     await db().updateTable('log').set({ words: '' }).execute()
     await writeInstall(db(), 'copies', 0)
+    await refreshCopies(db())
+    expect(await read()).toEqual(before)
+  })
+
+  test('copies made before notes were formatted text are made again', async () => {
+    const { owner } = await setUpInstall(db())
+    const type = await makeType(owner, [{ name: 'Weight', kind: 'number', running: true }])
+    const entry = await add(owner, type, { name: 'One' })
+    await write(owner, entry, { field: 'weight', value: 5, text: '*plain* remark' })
+    const read = () => db().selectFrom('log').select(['id', 'words']).orderBy('id').execute()
+    const before = await read()
+    // The copies of the last version took the stars of a remark for formatting. Starting again at version 1 fixes them.
+    await db().updateTable('log').set({ words: 'old' }).execute()
+    await writeInstall(db(), 'copies', 1)
     await refreshCopies(db())
     expect(await read()).toEqual(before)
   })

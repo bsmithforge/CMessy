@@ -58,6 +58,19 @@ describe('in the real editor', () => {
     )
   })
 
+  test('formatting that covers HTML or a footnote in a sentence can still be saved', () => {
+    const text = 'Press <kbd>C</kbd> now.[^1]\n\n[^1]: Note.\n'
+    for (const command of ['toggleBold', 'toggleItalic', 'toggleStrike', 'toggleCode'] as const) {
+      const editor = open(text)
+      editor.commands.selectAll()
+      editor.commands[command]()
+      const saved = saveText(text, editor.getJSON())
+      expect(saved, command).toContain('<kbd>C</kbd>')
+      expect(saved, command).toContain('[^1]: Note.')
+      expect(openText(saved).blocks.map(each => each.locked)).toEqual(['', 'footnote'])
+    }
+  })
+
   test('adding a list item keeps the style of the list', () => {
     const editor = open(before)
     cursorAfter(editor, 'Two')

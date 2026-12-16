@@ -7,7 +7,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Linked } from '../../shared/entries.ts'
 import type { List } from '../../shared/people.ts'
-import type { Field } from '../../shared/types.ts'
+import type { EntryType, Field } from '../../shared/types.ts'
 import { ask, useTypes } from '../api.ts'
 import { Button } from '../parts/button.tsx'
 import { ProblemText } from '../parts/form.tsx'
@@ -25,12 +25,14 @@ interface Props {
   onPicked: (picked: Linked) => void
   /** This entry, which can't link to itself. */
   self: string | undefined
+  /** Others that aren't offered, because they are linked to in another way. */
+  without?: string[]
   attributes: InputAttributes
   /** For choosing without linking, such as in a filter. */
   words?: { button: string; search: string } | undefined
 }
 
-export function Links({ field, value, onChange, linked, onPicked, self, attributes, words }: Props) {
+export function Links({ field, value, onChange, linked, onPicked, self, without = [], attributes, words }: Props) {
   const { t } = useTranslation()
   return (
     <div className="flex flex-col gap-2">
@@ -59,7 +61,7 @@ export function Links({ field, value, onChange, linked, onPicked, self, attribut
       {(field.many || !value.length) && (
         <Picker
           to={field.to ?? []}
-          without={self ? [...value, self] : value}
+          without={[...value, ...without, ...(self ? [self] : [])]}
           attributes={attributes}
           words={words ?? { button: t('entry.link'), search: t('entry.linkSearch') }}
           onPick={picked => {
@@ -69,6 +71,52 @@ export function Links({ field, value, onChange, linked, onPicked, self, attribut
         />
       )}
     </div>
+  )
+}
+
+/** Looks for entries by their name while someone types. */
+export function useFound({
+  text,
+  to,
+  without,
+  enabled,
+}: {
+  text: string
+  /** The types to look in, or none for all of them. */
+  to: string[]
+  without: string[]
+  enabled: boolean
+}) {
+  const { data: types = [] } = useTypes()
+  const allowed = to.length ? types.filter(each => to.includes(each.id)) : types
+  const search = new URLSearchParams({
+    text,
+    title: 'true',
+    ...(to.length ? { types: allowed.map(each => each.id).join(',') } : {}),
+  })
+  const { data, error, isPending, isPlaceholderData } = useQuery({
+    queryKey: ['search', search.toString()],
+    queryFn: () => ask<List<Linked>>(`/search?${search}`),
+    enabled: enabled && allowed.length > 0,
+    placeholderData: keepPreviousData,
+    staleTime: 5000,
+  })
+  const items = (data?.items ?? []).filter(each => !without.includes(each.id))
+  return { items, error, nothing: !error && !isPending && !isPlaceholderData && !items.length, types: allowed }
+}
+
+export function EntryOption({ entry, types }: { entry: Linked; types: EntryType[] }) {
+  const { t } = useTranslation()
+  const type = types.find(each => each.id === entry.type)
+  return (
+    <Combobox.Item
+      value={entry}
+      className="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 outline-none data-highlighted:bg-accent"
+    >
+      {type && <TypeIcon {...type} className="size-5 rounded" />}
+      <span className="min-w-0 flex-1 truncate">{entry.title || t('entry.untitled')}</span>
+      {type && types.length > 1 && <span className="shrink-0 text-xs text-muted-foreground">{type.name}</span>}
+    </Combobox.Item>
   )
 }
 
@@ -86,26 +134,11 @@ function Picker({
   onPick: (picked: Linked) => void
 }) {
   const { t } = useTranslation()
-  const { data: types = [] } = useTypes()
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
-  const allowed = to.length ? types.filter(each => to.includes(each.id)) : types
-  const search = new URLSearchParams({
-    text,
-    title: 'true',
-    ...(to.length ? { types: allowed.map(each => each.id).join(',') } : {}),
-  })
-  const { data, error, isPending, isPlaceholderData } = useQuery({
-    queryKey: ['search', search.toString()],
-    queryFn: () => ask<List<Linked>>(`/search?${search}`),
-    enabled: open && allowed.length > 0,
-    placeholderData: keepPreviousData,
-    staleTime: 5000,
-  })
+  const { items, error, nothing, types } = useFound({ text, to, without, enabled: open })
   // "Nothing found" would be wrong when there may be something that this person just can't see.
-  if (!allowed.length) return <p className="text-sm text-muted-foreground">{t('entry.linkNotAllowed')}</p>
-  const items = (data?.items ?? []).filter(each => !without.includes(each.id))
-  const nothing = !error && !isPending && !isPlaceholderData && !items.length
+  if (!types.length) return <p className="text-sm text-muted-foreground">{t('entry.linkNotAllowed')}</p>
   return (
     <Combobox.Root
       items={items}
@@ -158,24 +191,7 @@ function Picker({
                 nothing && t(text.trim() ? 'entry.linkNothing' : 'entry.linkEmpty')
               )}
             </Combobox.Status>
-            <Combobox.List>
-              {(each: Linked) => {
-                const type = types.find(one => one.id === each.type)
-                return (
-                  <Combobox.Item
-                    key={each.id}
-                    value={each}
-                    className="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 outline-none data-highlighted:bg-accent"
-                  >
-                    {type && <TypeIcon {...type} className="size-5 rounded" />}
-                    <span className="min-w-0 flex-1 truncate">{each.title || t('entry.untitled')}</span>
-                    {type && allowed.length > 1 && (
-                      <span className="shrink-0 text-xs text-muted-foreground">{type.name}</span>
-                    )}
-                  </Combobox.Item>
-                )
-              }}
-            </Combobox.List>
+            <Combobox.List>{(each: Linked) => <EntryOption key={each.id} entry={each} types={types} />}</Combobox.List>
           </Combobox.Popup>
         </Combobox.Positioner>
       </Combobox.Portal>

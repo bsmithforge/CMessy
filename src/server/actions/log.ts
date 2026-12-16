@@ -6,6 +6,7 @@ import { isEmpty, rules } from '../../shared/fields/index.ts'
 import { startValue } from '../../shared/fields/start.ts'
 import { type Log, type LogItem, mostInLog, type Said } from '../../shared/log.ts'
 import { same } from '../../shared/same.ts'
+import { entriesIn } from '../../shared/text/links.ts'
 import type { Field } from '../../shared/types.ts'
 import { levelFor, needs, notFound, type Person } from '../access.ts'
 import { type Action, record } from '../data/activity.ts'
@@ -28,7 +29,7 @@ import { namesOf } from '../data/parts.ts'
 import type { StoredType } from '../data/types.ts'
 import type { Tools } from '../tools.ts'
 import { linkValue, openEntry, seenTypes, startsSession } from './entries.ts'
-import { checkLinks, checkOne } from './entry-check.ts'
+import { checkLinks, checkOne, linksInText } from './entry-check.ts'
 import { type Page, readPage, writePlace, wrongPlace } from './page.ts'
 
 type Db = Tools['db']
@@ -257,7 +258,10 @@ async function check(
   const wrong = (code: Problem['code'], at: string, message: string) => problems.push({ code, field: at, message })
   const zone = person.brand.timeZone
   const next = { ...before }
-  const text = input.text?.trim() ?? before.text
+  // A note can have formatting. A remark beside a value is plain text.
+  const kind = field ? 'long_text' : 'rich_text'
+  const text =
+    input.text === undefined ? before.text : ((rules[kind].check(input.text, {} as Field, zone) as string) ?? '')
   next.text = text
 
   if (input.at !== undefined && input.at !== (before.day ?? before.at)) {
@@ -288,6 +292,15 @@ async function check(
   if (next.links.length > mostInLog.links)
     wrong('invalid_value', 'links', `A note can link to up to ${mostInLog.links} entries.`)
   if (problems.length) throw new Refused(...(problems as [Problem]))
+  if (!field && (input.links || text !== before.text)) {
+    // Links in the text count as well. Those that the text had before only stay when it still has them.
+    const inText = await linksInText(db, person, text, { had: before.links, self: entry.id })
+    const were = entriesIn(before.text)
+    const apart = input.links ? next.links : before.links.filter(each => !were.includes(each))
+    const links = [...new Set([...apart, ...inText])]
+    const isSame = links.length === before.links.length && links.every(each => before.links.includes(each))
+    next.links = isSame ? before.links : links
+  }
   return next
 }
 

@@ -428,6 +428,9 @@ Types are listed in the sidebar, each with its own icon. Someone who only tracks
 - Headings, bold, italic, links, lists, checklists, quotes, images, tables, code and dividers
 - Drag to reorder blocks, drop images straight in
 - Paste from Google Docs or Word without the mess
+- Link words to an address or to another entry, which then shows where it is linked from. In the database such a link holds the entry's permanent ID, so renaming the entry never breaks it
+- Notes in the log have simple formatting too
+- Everything works with the keyboard, including moving blocks
 - Saves as you go
 
 The editor offers only formatting that survives export. Text colours, font sizes and multi-column layouts are left out for that reason.
@@ -436,7 +439,8 @@ The editor offers only formatting that survives export. Text colours, font sizes
 
 In testing, the editor's standard converter silently dropped embeds, HTML, comments and linked images, and damaged footnotes. PocketOrganizer uses its own instead, with these protections:
 
-- Each block is checked on import. One the editor can't reproduce becomes a locked block, which can be moved or deleted but not damaged.
+- Each block is checked when it is opened. One the editor can't reproduce becomes a locked block, which can be moved or deleted but not damaged.
+- HTML or a footnote marker inside a sentence locks only that piece. The words around it can be edited.
 - Blocks nobody edits are written back exactly as they were.
 - Opening an entry never changes it.
 

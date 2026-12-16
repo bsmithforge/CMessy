@@ -11,6 +11,7 @@ import { useTypes } from '../api.ts'
 import { TypeIcon } from '../parts/type-icon.tsx'
 import { useMe } from '../screens/shell.tsx'
 import { formatDay, formatMoment, formatNumber } from '../text/format.ts'
+import { Formatted } from '../write/formatted.tsx'
 
 export type Kindly = Pick<Field, 'kind' | 'options' | 'unit'>
 
@@ -55,8 +56,9 @@ export function Value({ field, value, linked = [] }: { field: Kindly; value: unk
   const text = words(field, value, linked)
   const link = 'text-link underline underline-offset-4 break-words'
   switch (field.kind) {
-    case 'long_text':
     case 'rich_text':
+      return <Formatted text={text} linked={linked} />
+    case 'long_text':
       return <p className="max-w-prose break-words whitespace-pre-wrap">{text}</p>
     case 'choice':
       return <span className={chip}>{text}</span>

@@ -52,10 +52,11 @@ export async function openEntry(db: Db, person: Person, id: string, needed: Leve
   return { entry, type: type! }
 }
 
-/** Everything an entry links to, apart from fields that were removed. */
-export const linksOf = ({ fields }: StoredType, { links, extra }: StoredEntry) => [
-  ...new Set([...fields.filter(each => !each.hidden), ...extra].flatMap(each => links[each.id] ?? [])),
-]
+/** Everything an entry links to, apart from fields that were removed, and texts that weren't read. */
+export const linksOf = ({ fields }: StoredType, { links, extra, texts }: StoredEntry) => {
+  const shown = fields.filter(each => !each.hidden && (each.kind !== 'rich_text' || each.id in texts))
+  return [...new Set([...shown, ...extra].flatMap(each => links[each.id] ?? []))]
+}
 const markerOf = ({ markers }: StoredEntry) => markers.join('-')
 
 /**
@@ -182,7 +183,10 @@ export async function editEntry(
     const raises = {
       shared:
         !same([writing.key, writing.shared, writing.extra], [entry.key, entry.shared, entry.extra]) ||
-        Object.entries(writing.links).some(([field, ids]) => !same(ids, entry.links[field] ?? [])),
+        // What a text links to only changes along with the text.
+        Object.entries(writing.links).some(
+          ([field, ids]) => !(field in writing.texts) && !same(ids, entry.links[field] ?? []),
+        ),
       own:
         !same(writing.own, entry.own) ||
         Object.entries(writing.texts).some(([field, text]) => text !== (entry.texts[field] ?? '')),

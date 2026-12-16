@@ -21,6 +21,8 @@ import { ShowMore, useList } from '../parts/list.tsx'
 import { Select } from '../parts/select.tsx'
 import { useMe } from '../screens/shell.tsx'
 import { formatTime, formatWhen } from '../text/format.ts'
+import { Formatted } from '../write/formatted.tsx'
+import { linksApart } from './links.ts'
 import { Say } from './say.tsx'
 
 type LoggedField = InputField & { id: string; called: string }
@@ -248,16 +250,10 @@ function Item({ entry, item, field, linked, form, onChanged }: ItemProps) {
 }
 
 /** What it says: a value and perhaps a remark, or a note and what it links to. */
-function Content({
-  said: { value, text, links },
-  field,
-  linked,
-}: {
-  said: Said
-  field: LoggedField | undefined
-  linked: Linked[]
-}): ReactNode {
+function Content({ said, field, linked }: { said: Said; field: LoggedField | undefined; linked: Linked[] }): ReactNode {
   const { t } = useTranslation()
+  const { value, text } = said
+  const links = linksApart(said)
   return (
     <>
       {field && (
@@ -270,7 +266,12 @@ function Content({
           )}
         </div>
       )}
-      {text && <p className="max-w-prose break-words whitespace-pre-wrap">{text}</p>}
+      {text &&
+        (field ? (
+          <p className="max-w-prose break-words whitespace-pre-wrap">{text}</p>
+        ) : (
+          <Formatted text={text} linked={linked} />
+        ))}
       {links.length > 0 && (
         <ul className="flex flex-col items-start gap-1">
           {links.map(id => (

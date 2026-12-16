@@ -1,0 +1,184 @@
+// The editor for formatted text. It takes and gives Markdown, which nobody who writes ever sees.
+
+import { Editor as Base } from '@tiptap/core'
+import type { EditorView } from '@tiptap/pm/view'
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { Linked } from '../../shared/entries.ts'
+import { openText, saveText } from '../../shared/text/blocks.ts'
+import type { InputAttributes } from '../entry/input.tsx'
+import { extensionsFor } from './extensions.ts'
+import { Handle } from './handle.tsx'
+import { LinkBox, LinkInfo } from './link-box.tsx'
+import { type OnKey, Slash } from './slash.tsx'
+import { Toolbar } from './toolbar.tsx'
+
+interface Props {
+  value: string
+  /** After every change. Reading a long text takes a while, so it waits until someone asks for it. */
+  onChange: (read: () => string) => void
+  attributes: InputAttributes
+  linked: Linked[]
+  onPicked: (picked: Linked) => void
+  self: string | undefined
+  /** For a short note, with fewer buttons and no blocks to move around. */
+  simple?: boolean
+  placeholder?: string
+}
+
+export default function Editor({
+  value,
+  onChange,
+  attributes: { autoFocus = false, ...attributes },
+  linked,
+  onPicked,
+  self,
+  simple = false,
+  placeholder,
+}: Props) {
+  const { t } = useTranslation()
+  const box = useRef<HTMLDivElement>(null)
+  const element = useRef<HTMLDivElement>(null)
+  const hint = useId()
+  const [pictures, setPictures] = useState(0)
+  const [isLinking, setLinking] = useState(false)
+  const onKey: OnKey = useRef(undefined)
+  const latest = useRef(onChange)
+  useLayoutEffect(() => {
+    latest.current = onChange
+  })
+
+  const [{ editor, text }] = useState(() => {
+    const editor = new Base({
+      element: null,
+      extensions: extensionsFor(t, placeholder ?? t('write.placeholder'), setPictures),
+      content: openText(value).doc,
+      // Pasted Markdown is read as a whole. Anything else that is pasted only gets links.
+      enablePasteRules: ['link'],
+    })
+    /** The text that the blocks came from, what it said when it was last read, and whether that is still so. */
+    const text = { opened: value, read: value, isRead: true, isOpening: false }
+    const read = () => {
+      if (!text.isRead) Object.assign(text, { read: saveText(text.opened, editor.getJSON()), isRead: true })
+      return text.read
+    }
+    editor.on('update', () => {
+      if (text.isOpening) return
+      text.isRead = false
+      latest.current(read)
+    })
+    return { editor, text }
+  })
+
+  useEffect(() => {
+    editor.mount(element.current!)
+    return () => editor.unmount()
+  }, [editor])
+  useEffect(() => {
+    if (autoFocus) editor.commands.focus('end')
+  }, [editor, autoFocus])
+
+  // Something else than what was written here: someone else's text, or an empty form after sending it.
+  // Before anything else is typed, because otherwise an older text of this same editor would look like that.
+  useLayoutEffect(() => {
+    if (!text.isRead || value.trim() === text.read.trim()) return
+    Object.assign(text, { opened: value, read: value, isOpening: true })
+    const { from } = editor.state.selection
+    editor
+      .chain()
+      .setMeta('addToHistory', false)
+      .setContent(openText(value).doc, { emitUpdate: false })
+      .setTextSelection(from)
+      .run()
+    text.isOpening = false
+  }, [editor, text, value])
+
+  // Where Tab goes when it was asked to leave the text.
+  const isLeaving = useRef(false)
+  const described = [attributes['aria-describedby'], hint].filter(Boolean).join(' ')
+  const now = JSON.stringify({
+    ...(attributes['aria-label'] ? {} : { 'aria-labelledby': `${attributes.id}-label` }),
+    ...attributes,
+    'aria-describedby': described,
+  })
+  useEffect(() => {
+    const onKeyDown = (_: EditorView, event: KeyboardEvent) => {
+      if (onKey.current?.(event)) {
+        event.preventDefault()
+        isLeaving.current = false
+        // Not for what is around the text either, such as a dialog that closes with Escape.
+        event.stopPropagation()
+        return true
+      }
+      const { key, metaKey, ctrlKey } = event
+      if (key.toLowerCase() === 'k' && (metaKey || ctrlKey) && !event.shiftKey && !event.altKey) {
+        event.preventDefault()
+        if (!editor.isActive('codeBlock')) setLinking(true)
+        return true
+      }
+      const leaves = isLeaving.current && key === 'Tab'
+      if (key !== 'Shift') isLeaving.current = key === 'Escape'
+      // Sending a note is up to the form that it is in.
+      return leaves || (simple && key === 'Enter' && (metaKey || ctrlKey))
+    }
+    editor.setOptions({
+      editorProps: {
+        attributes: {
+          role: 'textbox',
+          'aria-multiline': 'true',
+          class: `formatted outline-none ${simple ? 'min-h-16 px-2.5 py-2' : 'min-h-40 px-7 py-3 sm:px-8'}`,
+          ...(JSON.parse(now) as Record<string, string>),
+        },
+        handleDOMEvents: {
+          keydown: onKeyDown,
+          click: (_, event) => {
+            const link = (event.target as HTMLElement).closest('a')
+            if (link?.href && (event.metaKey || event.ctrlKey)) window.open(link.href, '_blank', 'noreferrer')
+            return false
+          },
+        },
+      },
+    })
+    // The label isn't of the kind that does this by itself.
+    const label = document.getElementById(`${attributes.id}-label`)
+    const focus = () => editor.commands.focus()
+    label?.addEventListener('click', focus)
+    return () => label?.removeEventListener('click', focus)
+  }, [editor, now, attributes.id, simple])
+
+  useSyncExternalStore(
+    changed => {
+      for (const each of ['transaction', 'focus', 'blur', 'mount'] as const) editor.on(each, changed)
+      return () => {
+        for (const each of ['transaction', 'focus', 'blur', 'mount'] as const) editor.off(each, changed)
+      }
+    },
+    () => editor.state,
+  )
+  const isReady = !editor.isDestroyed
+  const link = () => setLinking(true)
+  const links = { editor, linked, onPicked, self }
+  return (
+    <div
+      data-invalid={attributes['aria-invalid']}
+      className="rounded-lg border border-input bg-card focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 data-invalid:border-destructive"
+    >
+      <div className={`overflow-hidden rounded-t-lg ${simple ? '' : 'sticky top-13 z-10 md:top-0'}`}>
+        <Toolbar editor={editor} simple={simple} onLink={link} />
+      </div>
+      <div ref={box} className="relative">
+        <div ref={element} />
+        {isReady && !simple && <Handle editor={editor} box={box} />}
+      </div>
+      {isReady && !simple && <Slash editor={editor} onKey={onKey} onLink={link} />}
+      {isReady && !isLinking && <LinkInfo editor={editor} linked={linked} onChange={link} />}
+      {isLinking && <LinkBox {...links} onClose={() => setLinking(false)} />}
+      <p id={hint} hidden>
+        {t('write.leaveHint')}
+      </p>
+      <p role="status" className="px-2.5 pb-2 text-sm text-muted-foreground empty:hidden">
+        {pictures > 0 && t('write.picturesLater', { count: pictures })}
+      </p>
+    </div>
+  )
+}

@@ -15,7 +15,7 @@ import { current, type ExtraPart, type Parts, partsOf, unsaved } from '../entry/
 import { EntryField, Extras, type FormState } from '../entry/fields.tsx'
 import { createSaver, isSaved, type Server, type State } from '../entry/saver.ts'
 import { Delete, DeleteForGood, daysLeft, Restore, refreshLists } from '../entry/trash.tsx'
-import { LinkedName, useWords, Value } from '../entry/value.tsx'
+import { LinkedName, Value } from '../entry/value.tsx'
 import { Log, refreshLog } from '../log/log.tsx'
 import { Since } from '../log/running.tsx'
 import type { Saying } from '../log/say.tsx'
@@ -198,6 +198,7 @@ function Writing({
   const form: FormState = {
     draft,
     onChange: saver.change,
+    onHold: saver.hold,
     onDecide: saver.decide,
     linked: [...(state.entry?.linked ?? []), ...picked],
     onPicked: each => setPicked(all => [...all, each]),
@@ -321,7 +322,6 @@ function Trouble({ state, title, onRetry }: { state: State; title: string; onRet
 /** Text in a field that was taken out of the type meanwhile. It can't be saved, but can still be copied. */
 function Leftovers({ state: { draft }, type }: { state: State; type: EntryType }) {
   const { t } = useTranslation()
-  const words = useWords()
   const left = Object.entries(draft.refused).filter(([, { problem }]) => problem.code === 'unknown_name')
   // The type isn't what it was when this screen opened.
   const isOld = Object.values(draft.refused).some(({ problem: { code } }) =>
@@ -335,7 +335,7 @@ function Leftovers({ state: { draft }, type }: { state: State; type: EntryType }
     return (
       <div key={part} role="alert" className="flex flex-col gap-2 rounded-lg border border-destructive/40 p-3 text-sm">
         <p className="font-medium">{t('entry.fieldGone')}</p>
-        <p className="whitespace-pre-wrap">{field ? words(field, value) : String(value)}</p>
+        {field ? <Value field={field} value={value} /> : <p className="whitespace-pre-wrap">{String(value)}</p>}
       </div>
     )
   })

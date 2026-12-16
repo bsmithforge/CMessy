@@ -7,7 +7,7 @@ export interface Said {
   at: string
   /** For a running field. Missing when it was emptied. */
   value?: unknown
-  /** The note itself, or a remark beside a value. */
+  /** The note itself, as Markdown, or a remark beside a value in plain text. */
   text: string
   /** What a note links to. Entries you can't see are only counted, under "other". */
   links: string[]

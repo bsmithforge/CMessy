@@ -2,6 +2,7 @@
 
 import { type RawBuilder, sql } from 'kysely'
 import { rules, wordsIn } from '../../shared/fields/index.ts'
+import { entriesIn } from '../../shared/text/links.ts'
 import { isPostgres } from './column-types.ts'
 import type { Database } from './database.ts'
 import { readJson } from './tables.ts'
@@ -58,11 +59,10 @@ export async function readField(db: Database, type: string, field: StoredField):
 export async function clearField(db: Database, type: string, field: StoredField) {
   const place = placeOf(field)
   await db.deleteFrom('words').where('field_id', '=', field.id).where('entry_id', 'in', entriesOf(db, type)).execute()
-  if (place === 'texts') {
+  if (place === 'texts')
     await db.deleteFrom('texts').where('field_id', '=', field.id).where('entry_id', 'in', entriesOf(db, type)).execute()
-    return
-  }
-  if (place === 'links') {
+  // Formatted text can link to other entries too.
+  if (place === 'links' || place === 'texts') {
     await db.deleteFrom('links').where('field_id', '=', field.id).where('from_id', 'in', entriesOf(db, type)).execute()
     return
   }
@@ -88,6 +88,7 @@ export async function writeField(db: Database, field: StoredField, values: Field
         .insertInto('texts')
         .values({ entry_id: entry, language, field_id: field.id, text: value as string })
         .execute()
+      await linkText(db, { entry, language, field: field.id }, entriesIn(value as string))
       await db
         .updateTable('versions')
         .set(({ eb }) => ({ marker: eb('marker', '+', 1) }))
@@ -115,6 +116,26 @@ export async function writeField(db: Database, field: StoredField, values: Field
         .execute()
     else await db.updateTable('entries').set(change).where('id', '=', entry).execute()
   }
+}
+
+/** Remembers what a text links to, apart from what isn't there any more. */
+async function linkText(db: Database, at: { entry: string; language: string; field: string }, ids: string[]) {
+  if (!ids.length) return
+  const rows = await db
+    .selectFrom('entries')
+    .innerJoin('entries as from', 'from.brand_id', 'entries.brand_id')
+    .select(['entries.brand_id', 'from.id as from_id', 'entries.id as to_id'])
+    .where('from.id', '=', at.entry)
+    .where('entries.id', 'in', ids)
+    .whereRef('entries.id', '!=', 'from.id')
+    .execute()
+  const links = rows.map(each => ({
+    ...each,
+    field_id: at.field,
+    language: at.language,
+    place: ids.indexOf(each.to_id),
+  }))
+  if (links.length) await db.insertInto('links').values(links).execute()
 }
 
 /** Keeps the values of a field when they have to be stored elsewhere from now on. */

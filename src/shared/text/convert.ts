@@ -9,8 +9,17 @@ import { gfm } from 'micromark-extension-gfm'
 
 export type Definitions = Map<string, Definition>
 
+/** Why something is locked. */
+export type LockReason = 'html' | 'footnote' | 'address' | 'checklist' | 'list' | 'code' | 'other'
+
 /** Thrown when the editor has no way to show something without changing it. */
-export class CannotEdit extends Error {}
+export class CannotEdit extends Error {
+  reason: LockReason
+  constructor(reason: LockReason) {
+    super(reason)
+    this.reason = reason
+  }
+}
 
 export const parseMarkdown = (markdown: string) =>
   fromMarkdown(markdown, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] })
@@ -39,10 +48,10 @@ type Mark = NonNullable<JSONContent['marks']>[number]
 
 const oneLine = (text: string) => text.replace(/[ \t]*(\r\n|\r|\n)[ \t]*/g, ' ')
 
-export function blockToEditor(node: Nodes, defs: Definitions): JSONContent {
+export function blockToEditor(node: Nodes, defs: Definitions, isItem = false): JSONContent {
   switch (node.type) {
     case 'paragraph':
-      return withContent({ type: 'paragraph' }, inlineToEditor(node.children, defs))
+      return withContent({ type: 'paragraph' }, inlineToEditor(withoutGuards(node.children, isItem), defs))
     case 'heading':
       return withContent({ type: 'heading', attrs: { level: node.depth } }, inlineToEditor(node.children, defs))
     case 'thematicBreak':
@@ -62,25 +71,25 @@ export function blockToEditor(node: Nodes, defs: Definitions): JSONContent {
         content: node.children.map((row, i) => rowToEditor(row, i === 0, node.align ?? [], defs)),
       }
     case 'html':
-      throw new CannotEdit('HTML')
+      throw new CannotEdit('html')
     case 'definition':
-      throw new CannotEdit('link address')
+      throw new CannotEdit('address')
     case 'footnoteDefinition':
       throw new CannotEdit('footnote')
     default:
-      throw new CannotEdit(node.type)
+      throw new CannotEdit('other')
   }
 }
 
 const withContent = (node: JSONContent, content: JSONContent[]) => (content.length ? { ...node, content } : node)
 
-const blocksToEditor = (nodes: Nodes[], defs: Definitions) =>
-  nodes.length ? nodes.map(node => blockToEditor(node, defs)) : [{ type: 'paragraph' }]
+const blocksToEditor = (nodes: Nodes[], defs: Definitions, isItem = false) =>
+  nodes.length ? nodes.map((node, i) => blockToEditor(node, defs, isItem && i === 0)) : [{ type: 'paragraph' }]
 
 function listToEditor(list: List, defs: Definitions): JSONContent {
   const tasks = list.children.filter(item => item.checked != null).length
   if (tasks && (tasks < list.children.length || list.ordered)) {
-    throw new CannotEdit('checklist mixed with other items')
+    throw new CannotEdit('checklist')
   }
   const loose = Boolean(list.spread || list.children.some(item => item.spread))
   const content = list.children.map(item => itemToEditor(item, defs))
@@ -91,8 +100,8 @@ function listToEditor(list: List, defs: Definitions): JSONContent {
 
 function itemToEditor(item: ListItem, defs: Definitions): JSONContent {
   const first = item.children[0]
-  if (first && first.type !== 'paragraph') throw new CannotEdit('list item that starts without text')
-  const content = blocksToEditor(item.children, defs)
+  if (first && first.type !== 'paragraph') throw new CannotEdit('list')
+  const content = blocksToEditor(item.children, defs, true)
   return item.checked == null
     ? { type: 'listItem', content }
     : { type: 'taskItem', attrs: { checked: item.checked }, content }
@@ -111,8 +120,11 @@ const rowToEditor = (row: TableRow, header: boolean, align: (string | null)[], d
 function inlineToEditor(nodes: Nodes[], defs: Definitions, marks: Mark[] = []): JSONContent[] {
   const leaf = (node: JSONContent) => [marks.length ? { ...node, marks } : node]
   const inside = (children: Nodes[], mark: Mark) => inlineToEditor(children, defs, [...marks, mark])
+  // The nodes up to here are part of a piece already.
+  let done = 0
 
-  return nodes.flatMap((node): JSONContent[] => {
+  return nodes.flatMap((node, i): JSONContent[] => {
+    if (i < done) return []
     switch (node.type) {
       case 'text': {
         const text = oneLine(node.value)
@@ -132,24 +144,58 @@ function inlineToEditor(nodes: Nodes[], defs: Definitions, marks: Mark[] = []): 
         return inside(node.children, link(node.url, node.title))
       case 'linkReference': {
         const to = defs.get(node.identifier)
-        if (!to) throw new CannotEdit('link without an address')
+        if (!to) throw new CannotEdit('other')
         return inside(node.children, link(to.url, to.title))
       }
       case 'image':
         return leaf(image(node.url, node.alt, node.title))
       case 'imageReference': {
         const to = defs.get(node.identifier)
-        if (!to) throw new CannotEdit('image without an address')
+        if (!to) throw new CannotEdit('other')
         return leaf(image(to.url, node.alt, to.title))
       }
       case 'html':
-        throw new CannotEdit('HTML')
+        done = endOfTag(nodes, i) + 1
+        return leaf(piece(sourceOf(nodes.slice(i, done)), 'html'))
       case 'footnoteReference':
-        throw new CannotEdit('footnote')
+        return leaf(piece(`[^${node.label ?? node.identifier}]`, 'footnote'))
       default:
-        throw new CannotEdit(node.type)
+        throw new CannotEdit('other')
     }
   })
+}
+
+const piece = (source: string, reason: string): JSONContent => ({ type: 'piece', attrs: { source, reason } })
+
+/** Finds the end of an HTML tag that was opened here. One without an end stands by itself. */
+function endOfTag(nodes: Nodes[], start: number): number {
+  const tagAt = (node: Nodes | undefined) => {
+    const [, end, name, alone] =
+      (node?.type === 'html' && /^<(\/?)([a-z][\w:-]*)\b[\s\S]*?(\/?)>$/i.exec(node.value)) || []
+    return { name: name?.toLowerCase(), by: end ? -1 : alone ? 0 : 1 }
+  }
+  const { name, by } = tagAt(nodes[start])
+  if (!name || by !== 1) return start
+  let open = 0
+  for (let i = start; i < nodes.length; i++) {
+    const tag = tagAt(nodes[i])
+    if (tag.name !== name) continue
+    open += tag.by
+    if (!open) return i
+  }
+  return start
+}
+
+/** Writes a tag with everything inside it, so that nobody can delete only half of it. */
+function sourceOf(nodes: Nodes[]): string {
+  const flat = (node: Nodes): Nodes => {
+    // Its address is somewhere else, which could be deleted.
+    if (node.type === 'linkReference' || node.type === 'imageReference' || node.type === 'break')
+      throw new CannotEdit('html')
+    if ('children' in node) return { ...node, children: node.children.map(flat) } as Nodes
+    return 'value' in node ? { ...node, value: oneLine(node.value) } : node
+  }
+  return writeMarkdown({ type: 'paragraph', children: nodes.map(flat) as never }, { bullet: '-', number: '.' })
 }
 
 const link = (href: string, title?: string | null): Mark => ({
@@ -170,7 +216,7 @@ export function blockFromEditor(node: JSONContent): RootContent | undefined {
   switch (node.type) {
     case 'paragraph': {
       const inline = inlineFromEditor(children)
-      return inline.length ? { type: 'paragraph', children: inline } : undefined
+      return inline.length ? { type: 'paragraph', children: withGuards(inline) } : undefined
     }
     case 'heading':
       return { type: 'heading', depth: node.attrs?.level ?? 1, children: inlineFromEditor(children) }
@@ -205,7 +251,7 @@ export function blockFromEditor(node: JSONContent): RootContent | undefined {
           type: 'listItem',
           spread,
           checked: item.type === 'taskItem' ? Boolean(item.attrs?.checked) : null,
-          children: blocksFromEditor(item.content ?? []) as never,
+          children: itemFromEditor(item) as never,
         })),
       }
     }
@@ -232,6 +278,41 @@ export function blockFromEditor(node: JSONContent): RootContent | undefined {
   }
 }
 
+// At the start of a line, some HTML would begin a block of its own, with the words after it inside. A space in
+// front keeps it in its sentence. Markdown writes that one as &#x20;, and it doesn't show.
+const guard = (): PhrasingContent => ({ type: 'text', value: ' ' })
+const startsLine = (nodes: PhrasingContent[], i: number) => i === 0 || nodes[i - 1]!.type === 'break'
+
+const withGuards = (nodes: PhrasingContent[]) =>
+  nodes.flatMap((node, i) => {
+    if (node.type !== 'html' || !startsLine(nodes, i)) return [node]
+    const end = nodes.findIndex((other, j) => j > i && other.type === 'break')
+    const line = nodes.slice(i, end < 0 ? undefined : end)
+    // Some only do so when nothing comes before them, so the line before counts too. For the others, the writer
+    // would leave out the line break.
+    const before: PhrasingContent[] = i ? [{ type: 'text', value: 'a' }, { type: 'break' }] : []
+    const written = writeMarkdown({ type: 'paragraph', children: [...before, ...line] }, { bullet: '-', number: '.' })
+    const [read, ...more] = parseMarkdown(written).children
+    const isSame = read?.type === 'paragraph' && !more.length && (!i || read.children[1]?.type === 'break')
+    return isSame ? [node] : [guard(), node]
+  })
+
+/** An item that starts with nothing. Without a space, Markdown would forget its checkbox, or what comes below it. */
+const itemFromEditor = ({ type, content = [] }: JSONContent) => {
+  const children = blocksFromEditor(content)
+  const isBare = content[0]?.type === 'paragraph' && !blockFromEditor(content[0])
+  const needsStart = isBare && (type === 'taskItem' || children.length > 0)
+  return needsStart ? [{ type: 'paragraph', children: [guard()] }, ...children] : children
+}
+
+const withoutGuards = (nodes: PhrasingContent[], isItem: boolean) =>
+  nodes.filter((node, i) => {
+    if (isItem && nodes.length === 1 && node.type === 'text' && node.value === ' ') return false
+    const next = nodes[i + 1]?.type
+    const isGuard = node.type === 'text' && node.value === ' ' && (next === 'html' || next === 'footnoteReference')
+    return !isGuard || !startsLine(nodes, i)
+  })
+
 const blocksFromEditor = (nodes: JSONContent[]) => nodes.map(blockFromEditor).filter(node => node !== undefined)
 
 /** [[Page]] is written as it is. Escaping it, as Markdown would, breaks it for notes apps. */
@@ -245,12 +326,14 @@ interface Piece {
 function inlineFromEditor(nodes: JSONContent[]): PhrasingContent[] {
   const pieces = nodes.flatMap((node): Piece[] => {
     const marks = node.marks ?? []
+    // Only words can be code. Selecting a whole sentence also covers what else is in it.
     const rest = marks.filter(mark => mark.type !== 'code')
     if (node.type === 'hardBreak') return [{ node: { type: 'break' }, marks: [] }]
     if (node.type === 'image') {
       const { src, alt, title } = node.attrs ?? {}
-      return [{ node: { type: 'image', url: src ?? '', alt: alt ?? '', title: title ?? null }, marks }]
+      return [{ node: { type: 'image', url: src ?? '', alt: alt ?? '', title: title ?? null }, marks: rest }]
     }
+    if (node.type === 'piece') return [{ node: { type: 'html', value: node.attrs?.source ?? '' }, marks: rest }]
     const value = oneLine(node.text ?? '')
     if (marks.length !== rest.length) return [{ node: { type: 'inlineCode', value }, marks: rest }]
     return value
@@ -429,6 +512,10 @@ function inlineMeaning(nodes: Nodes[], defs: Definitions): [string, string][] {
         return add(`image${address(defs.get(node.identifier))}${node.alt ?? ''}`, [...marks, 'image'])
       case 'break':
         return add('\n', ['break'])
+      case 'html':
+        return add(oneLine(node.value), [...marks, 'html'])
+      case 'footnoteReference':
+        return add(node.identifier, [...marks, 'footnote'])
       default:
         return 'children' in node ? inside(node.type) : add(JSON.stringify(node), [node.type])
     }

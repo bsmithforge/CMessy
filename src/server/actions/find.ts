@@ -324,7 +324,8 @@ async function fromLog(
     const extras = entry.extra as unknown as StoredType['fields']
     const field = [...type.fields, ...extras].find(each => each.id === item.field)
     const value = field && item.value !== undefined ? inWords(item.value, field, person.brand.timeZone) : ''
-    const said = [value, inWords(item.text, { kind: 'rich_text' } as Field, '')].filter(Boolean).join('\n')
+    const text = field ? item.text : inWords(item.text, { kind: 'rich_text' } as Field, '')
+    const said = [value, text].filter(Boolean).join('\n')
     const word = words.find(each => plain(said).includes(each))
     if (!word || quotes.has(item.entry)) continue
     quotes.set(item.entry, { ...(field ? { field: field.name } : {}), text: nearby(said, word) })

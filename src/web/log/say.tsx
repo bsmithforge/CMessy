@@ -3,20 +3,21 @@
 // while typing 13.1 would leave a 1 and a 13 in the log as well.
 
 import { useMutation } from '@tanstack/react-query'
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
+import { type KeyboardEvent, Suspense, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Linked } from '../../shared/entries.ts'
 import { isEmpty } from '../../shared/fields/index.ts'
 import { mostInLog, type Said } from '../../shared/log.ts'
+import { entriesIn } from '../../shared/text/links.ts'
 import { newId, same } from '../entry/draft.ts'
-import { type InputField, ValueInput } from '../entry/input.tsx'
+import { Editor, type InputField, ValueInput } from '../entry/input.tsx'
 import { Links } from '../entry/links.tsx'
 import { Button } from '../parts/button.tsx'
 import { FieldError } from '../parts/field.tsx'
 import { problemsIn, problemText } from '../parts/form.tsx'
 import { Input } from '../parts/input.tsx'
-import { Textarea } from '../parts/textarea.tsx'
 import { useUnsaved } from '../unsaved.ts'
+import { linksApart } from './links.ts'
 import { When } from './when.tsx'
 
 /** What is sent to the log. */
@@ -72,14 +73,16 @@ export function Say({
   const blank = {
     value: before ? before.value : start,
     text: before?.text ?? '',
-    links: before?.links ?? [],
+    // Those in the text are chosen there.
+    links: before ? linksApart(before) : [],
     at: before?.at,
   }
   const [now, setNow] = useState(blank)
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (autoFocus) box.current?.querySelector<HTMLElement>('input, select, textarea, button')?.focus()
-  }, [autoFocus])
+    // The text of a note takes the focus itself, once it is there.
+    if (autoFocus && field) box.current?.querySelector<HTMLElement>('input, select, textarea, button')?.focus()
+  }, [autoFocus, field])
   const set = (more: Partial<typeof now>) => {
     if (error) reset()
     setNow(now => ({ ...now, ...more }))
@@ -156,13 +159,18 @@ export function Say({
         </>
       ) : (
         <>
-          <Textarea
-            id={id}
-            className="bg-card"
-            aria-label={t('log.note')}
-            placeholder={t('log.notePlaceholder')}
-            {...textProps}
-          />
+          <Suspense fallback={<div className="h-28 rounded-lg border border-input bg-card" />}>
+            <Editor
+              simple
+              value={now.text}
+              onChange={read => set({ text: read() })}
+              attributes={{ id, 'aria-label': t('log.note'), autoFocus, ...wrong('text') }}
+              placeholder={t('log.notePlaceholder')}
+              linked={linked}
+              onPicked={onPicked}
+              self={self}
+            />
+          </Suspense>
           <span id={`${id}-links-label`} hidden>
             {t('log.links')}
           </span>
@@ -177,6 +185,7 @@ export function Say({
             linked={linked}
             onPicked={onPicked}
             self={self}
+            without={entriesIn(now.text)}
             attributes={{ id: `${id}-links`, ...wrong('links') }}
           />
         )}

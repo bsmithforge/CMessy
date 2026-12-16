@@ -10,6 +10,7 @@ import {
   blockToEditor,
   CannotEdit,
   type Definitions,
+  type LockReason,
   type Markers,
   meaning,
   parseMarkdown,
@@ -24,7 +25,7 @@ export interface Block {
   gap: string
   node: JSONContent
   /** Why it can't be edited. Empty when it can. */
-  locked: string
+  locked: LockReason | ''
   /** The link addresses it relies on from elsewhere in the text. */
   needs: string[]
   /** The link address it provides to others. */
@@ -76,17 +77,32 @@ function openBlock(node: RootContent, source: string, start: number, defs: Defin
   try {
     const opened = normalise({ ...blockToEditor(node, defs) }, block)
     const written = writeBlock(opened)
-    const again = parseMarkdown(written).children
+    const again = parseWith(written, notesIn(node))
     const same =
       again.length === 1 && JSON.stringify(meaning(again[0]!, new Map())) === JSON.stringify(meaning(node, defs))
-    if (!same) throw new CannotEdit('formatting the editor would change')
-    if (!keepsSpecialText(node, source, start, written)) throw new CannotEdit('special code')
-    return { node: opened, locked: '' }
+    if (!same) throw new CannotEdit('other')
+    if (!keepsSpecialText(node, source, start, written)) throw new CannotEdit('code')
+    return { node: opened, locked: '' as const }
   } catch (error) {
     if (!(error instanceof CannotEdit || error instanceof RangeError)) throw error
-    const reason = error instanceof CannotEdit ? error.message : "formatting the editor doesn't have"
+    const reason = error instanceof CannotEdit ? error.reason : 'other'
     return { node: normalise({ type: 'locked', attrs: { source, reason } }, block), locked: reason }
   }
+}
+
+/** The footnotes that a block refers to. */
+function notesIn(node: RootContent) {
+  const notes = new Set<string>()
+  walk(node, child => {
+    if (child.type === 'footnoteReference') notes.add(child.label ?? child.identifier)
+  })
+  return [...notes]
+}
+
+/** Reads a block by itself. The marker of a footnote only counts as one when there is such a footnote. */
+function parseWith(markdown: string, notes: string[]) {
+  const { children } = parseMarkdown([markdown, ...notes.map(each => `[^${each}]: -`)].join('\n\n'))
+  return children.slice(0, children.length - notes.length)
 }
 
 /** Checks the block against the editor's rules, and fills in what the editor would. */

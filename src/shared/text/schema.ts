@@ -4,22 +4,38 @@
 import { Extension, type Extensions, getSchema, Node } from '@tiptap/core'
 import { Code } from '@tiptap/extension-code'
 import { Image } from '@tiptap/extension-image'
+import { Link } from '@tiptap/extension-link'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
 import StarterKit from '@tiptap/starter-kit'
 
-/** Content the editor can't reproduce. It is shown as it is and saved back untouched. */
+const lockedAttributes = () => ({
+  source: { default: '', parseHTML: (element: HTMLElement) => element.textContent },
+  reason: { default: '', parseHTML: (element: HTMLElement) => element.dataset.locked },
+})
+
+/** A block that the editor can't reproduce. It is shown as it is and saved back untouched. */
 export const Locked = Node.create({
   name: 'locked',
-  group: 'block',
   atom: true,
-  addAttributes: () => ({
-    source: { default: '' },
-    reason: { default: '' },
-  }),
-  parseHTML: () => [{ tag: 'pre[data-locked]' }],
+  addAttributes: lockedAttributes,
+  parseHTML: () => [{ tag: 'pre[data-locked]', priority: 100 }],
   renderHTML: ({ node }) => ['pre', { 'data-locked': node.attrs.reason }, node.attrs.source],
 })
+
+/** The same for something inside a sentence, such as HTML or the marker of a footnote. */
+export const Piece = Node.create({
+  name: 'piece',
+  group: 'inline',
+  inline: true,
+  atom: true,
+  addAttributes: lockedAttributes,
+  parseHTML: () => [{ tag: 'code[data-locked]', priority: 100 }],
+  renderHTML: ({ node }) => ['code', { 'data-locked': node.attrs.reason }, node.attrs.source],
+})
+
+/** Locked blocks only go between others. Inside a list or a quote they would be read differently. */
+const Document = Node.create({ name: 'doc', topNode: true, content: '(block | locked)+' })
 
 /** Remembers which block of the saved text each part of the document came from. */
 const BlockOrigin = Extension.create({
@@ -49,7 +65,10 @@ const BlockOrigin = Extension.create({
 })
 
 export const textExtensions: Extensions = [
-  StarterKit.configure({ underline: false, code: false, link: { openOnClick: false } }),
+  Document,
+  StarterKit.configure({ document: false, underline: false, code: false, link: false }),
+  // Typing after a link isn't part of it.
+  Link.extend({ inclusive: false }).configure({ openOnClick: false }),
   // Lets code sit inside links and bold text, which Markdown allows.
   Code.extend({ excludes: '' }),
   Image.configure({ inline: true }),
@@ -61,6 +80,7 @@ export const textExtensions: Extensions = [
   TableHeader.extend({ content: 'paragraph' }),
   TableCell.extend({ content: 'paragraph' }),
   Locked,
+  Piece,
   BlockOrigin,
 ]
 

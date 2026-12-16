@@ -151,3 +151,195 @@
     }
   }
 }
+
+/* Formatted text, the same while writing and while reading. */
+.formatted {
+  overflow-wrap: break-word;
+  line-height: 1.65;
+
+  > * + *,
+  blockquote > * + *,
+  [data-loose] > li + li,
+  li > * + *,
+  .footnote > div > * + * {
+    margin-block-start: 0.75em;
+  }
+  li > :is(ul, ol) {
+    margin-block-start: 0.25em;
+  }
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  > * + :is(h1, h2, h3) {
+    margin-block-start: 1.4em;
+  }
+  h1 {
+    font-size: 1.5em;
+  }
+  h2 {
+    font-size: 1.3em;
+  }
+  h3 {
+    font-size: 1.12em;
+  }
+  a[href] {
+    color: var(--link);
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+  }
+  ul,
+  ol {
+    padding-inline-start: 1.5em;
+  }
+  ul {
+    list-style: disc;
+  }
+  ol {
+    list-style: decimal;
+  }
+  li::marker {
+    color: var(--muted-foreground);
+  }
+  ul[data-type="taskList"] {
+    padding: 0;
+    list-style: none;
+
+    > li {
+      display: flex;
+      gap: 0.6em;
+
+      > label {
+        user-select: none;
+      }
+      > div {
+        flex: 1;
+        min-width: 0;
+        margin-block-start: 0;
+      }
+    }
+    input {
+      width: 1em;
+      height: 1em;
+      margin-block-start: 0.35em;
+      accent-color: var(--primary);
+    }
+  }
+  blockquote {
+    border-inline-start: 3px solid var(--input);
+    padding-inline-start: 1em;
+    color: var(--muted-foreground);
+  }
+  code {
+    border-radius: 0.3em;
+    background: var(--secondary);
+    padding: 0.1em 0.35em;
+    font-family: ui-monospace, monospace;
+    font-size: 0.88em;
+  }
+  pre {
+    overflow-x: auto;
+    border-radius: var(--radius);
+    background: var(--secondary);
+    padding: 0.75em 1em;
+    font-family: ui-monospace, monospace;
+    font-size: 0.88em;
+    line-height: 1.5;
+
+    code {
+      background: none;
+      padding: 0;
+      font-size: inherit;
+    }
+  }
+  hr {
+    border-color: var(--input);
+    margin-block: 1.5em;
+  }
+  .tableWrapper {
+    overflow-x: auto;
+  }
+  table {
+    border-collapse: collapse;
+  }
+  th,
+  td {
+    position: relative;
+    min-width: 5rem;
+    border: 1px solid var(--input);
+    padding: 0.35em 0.7em;
+    vertical-align: top;
+    text-align: start;
+  }
+  th {
+    background: var(--muted);
+    font-weight: 600;
+  }
+  sup {
+    font-size: 0.75em;
+  }
+  .chip {
+    border-radius: 0.35em;
+    background: var(--muted);
+    box-shadow: inset 0 0 0 1px var(--border);
+    padding: 0.05em 0.4em;
+    font-size: 0.9em;
+    color: var(--muted-foreground);
+  }
+  .locked {
+    border: 1px dashed var(--input);
+    border-radius: var(--radius);
+    padding: 0.6em 0.9em;
+    font-size: 0.9em;
+    color: var(--muted-foreground);
+
+    pre {
+      max-height: 9rem;
+      overflow: auto;
+      background: none;
+      padding: 0.35em 0 0;
+      white-space: pre-wrap;
+    }
+  }
+  .footnote {
+    display: flex;
+    gap: 0.5em;
+    font-size: 0.9em;
+    color: var(--muted-foreground);
+
+    > sup {
+      top: 0;
+      line-height: inherit;
+    }
+  }
+}
+
+/* Only while writing. */
+.ProseMirror {
+  .is-editor-empty:first-child::before {
+    float: inline-start;
+    height: 0;
+    color: var(--muted-foreground);
+    content: attr(data-placeholder);
+    pointer-events: none;
+  }
+  .ProseMirror-selectednode,
+  .selectedCell {
+    border-radius: 0.2em;
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  .selectedCell {
+    border-radius: 0;
+    outline-offset: -2px;
+  }
+  /* What is selected stays visible while choosing a link for it. */
+  .selection {
+    background: oklch(from var(--primary) l c h / 0.25);
+  }
+}

@@ -3,7 +3,7 @@ import { sortText } from './rules.ts'
 
 /** Characters that can't be seen and only cause trouble, such as those that end a file. */
 // biome-ignore lint/suspicious/noControlCharactersInRegex: these are exactly the ones to find
-const unseen = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g
+export const unseen = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g
 
 const tidy = (text: string) => text.replace(unseen, '').replace(/\r\n?/g, '\n').trim()
 

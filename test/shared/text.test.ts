@@ -61,15 +61,17 @@ describe('what gets locked', () => {
   const locks = (markdown: string) => openText(markdown).blocks.map(block => block.locked)
 
   test.each([
-    ['HTML', '<iframe src="https://example.com"></iframe>', 'HTML'],
-    ['HTML in a sentence', 'Press <kbd>C</kbd>.', 'HTML'],
-    ['a comment', '<!-- hello -->', 'HTML'],
-    ['a footnote', 'Text.[^1]\n\n[^1]: Note.', 'footnote'],
-    ['a mixed checklist', '- [ ] a\n- b', 'checklist mixed with other items'],
-    ['lines that belong to a template', '{% highlight %}\na_b\n{% endhighlight %}', 'special code'],
-    ['a block of maths', '$$\nx_1\n$$', 'special code'],
-    ['a custom box', ':::tip\nText\n:::', 'special code'],
-    ['a callout', '> [!NOTE]\n> Hi', 'special code'],
+    ['HTML', '<iframe src="https://example.com"></iframe>', 'html'],
+    ['a comment', '<!-- hello -->', 'html'],
+    ['a footnote', '[^1]: Note.\n\nText.[^1]', 'footnote'],
+    ['an address for links', '[b]: https://example.com', 'address'],
+    ['HTML around a break', 'a <u>b\\\nc</u>', 'html'],
+    ['a mixed checklist', '- [ ] a\n- b', 'checklist'],
+    ['a list item that starts with a heading', '- # a\n- b', 'list'],
+    ['lines that belong to a template', '{% highlight %}\na_b\n{% endhighlight %}', 'code'],
+    ['a block of maths', '$$\nx_1\n$$', 'code'],
+    ['a custom box', ':::tip\nText\n:::', 'code'],
+    ['a callout', '> [!NOTE]\n> Hi', 'code'],
   ])('%s', (_, markdown, reason) => {
     expect(locks(markdown)[0]).toBe(reason)
   })
@@ -88,8 +90,37 @@ describe('what gets locked', () => {
     ['maths in a sentence', 'So $x_1$ it is.'],
     ['a wiki link', 'See [[Some_page]].'],
     ['a price', 'It cost $5 and then $6.'],
+    ['HTML in a sentence', 'Press <kbd>C</kbd>.'],
+    ['a footnote in a sentence', 'Text.[^1]\n\n[^1]: Note.'],
   ])('not %s', (_, markdown) => {
     expect(locks(markdown)[0]).toBe('')
+  })
+
+  const pieces = (node: JSONContent): string[] =>
+    node.type === 'piece' ? [node.attrs!.source] : (node.content ?? []).flatMap(pieces)
+
+  test.each<[string, string, string[]]>([
+    ['HTML', 'Press <kbd>C</kbd> and <kbd>V</kbd>.', ['<kbd>C</kbd>', '<kbd>V</kbd>']],
+    ['a break', 'One<br>two<br/>three', ['<br>', '<br/>']],
+    ['a comment', 'One <!-- two --> three', ['<!-- two -->']],
+    ['a tag in a tag', 'a <b>b <b>c</b> <i>d</i></b> e', ['<b>b <b>c</b> <i>d</i></b>']],
+    ['formatting in a tag', 'a <u>b **c** [d](https://e.test)</u>', ['<u>b **c** [d](https://e.test)</u>']],
+    ['a tag over two lines', '> a <u>b\n> c</u>', ['<u>b c</u>']],
+    ['one that never ends', 'a <b>c', ['<b>']],
+    ['inside bold text', '**a <u>b</u>**', ['<u>b</u>']],
+    ['footnotes', 'a[^1] *b[^note]*\n\n[^1]: A\n\n[^note]: B', ['[^1]', '[^note]']],
+    ['in a list and a table', '- a <u>b</u>\n\n| a[^1] |\n| - |\n| <br> |\n\n[^1]: A', ['<u>b</u>', '[^1]', '<br>']],
+  ])('only a piece of a sentence: %s', (_, markdown, expected) => {
+    const { doc } = openText(markdown)
+    expect(pieces(doc)).toEqual(expected)
+    // The words around it can be changed.
+    doc.content!.forEach(node => {
+      const target = node.type === 'locked' ? undefined : firstText(node)
+      target?.content?.unshift({ type: 'text', text: 'New: ' })
+    })
+    const saved = saveText(markdown, doc)
+    expect(saved).toContain('New: ')
+    expect(pieces(openText(saved).doc)).toEqual(expected)
   })
 
   test('a locked block keeps its text wherever it is moved', () => {
@@ -181,6 +212,152 @@ describe('writing in the editor', () => {
     )
   })
 
+  const piece = (source: string, reason = 'html'): JSONContent => ({ type: 'piece', attrs: { source, reason } })
+
+  // Words next to a piece can be deleted. Left at the start of a block, a comment or <div> would begin an HTML block.
+  test.each(['<!-- c -->', '<div>x</div>', '<details>', '<pre>', '<br>', '<u>', '</u>'])(
+    'a piece at the start of a block or a line stays in its sentence: %s',
+    source => {
+      const sentence = [piece(source), text(' b')]
+      reopens(paragraph(...sentence))
+      reopens(paragraph(piece(source)))
+      reopens(paragraph(text('a'), { type: 'hardBreak' }, ...sentence))
+      reopens(block('bulletList', item(paragraph(...sentence))))
+      reopens(block('blockquote', paragraph(...sentence)))
+    },
+  )
+
+  // A line that follows a break is also the start of a line.
+  test('a piece after a break stays in its sentence', () => {
+    for (const source of ['<div>x</div>', '<!-- c -->', '<br>', '<u>'])
+      reopens(paragraph(text('a'), { type: 'hardBreak' }, piece(source), text(' b')))
+  })
+
+  // Some HTML only starts a block when nothing comes before it, and after a line of words it stays in the sentence.
+  test('a piece after a break gets no guard when it cannot start a block there', () => {
+    const saved = reopens(paragraph(text('a'), { type: 'hardBreak' }, piece('<u>x</u>'), text(' w')))
+    expect(saved).toBe('a\\\n<u>x</u> w\n')
+  })
+
+  test('the start of a line is guarded in headings, cells, tasks and quotes too', () => {
+    const words = [piece('<div>x</div>'), text(' b')]
+    reopens(block('heading', ...words))
+    reopens(block('blockquote', block('blockquote', paragraph(...words))))
+    reopens(block('taskList', block('taskItem', paragraph(...words))))
+    reopens(block('orderedList', item(paragraph(...words))))
+    reopens(
+      block(
+        'table',
+        block('tableRow', block('tableHeader', paragraph(text('h')))),
+        block('tableRow', block('tableCell', paragraph(piece('<!-- c -->'), text(' b')))),
+      ),
+    )
+  })
+
+  test('two pieces in a row, and a piece inside bold text or a link, keep to their sentence', () => {
+    reopens(paragraph(piece('<div>x</div>'), piece('<div>y</div>'), text(' b')))
+    reopens(paragraph(piece('<u>'), piece('</u>')))
+    reopens(paragraph({ ...piece('<div>x</div>'), marks: [{ type: 'bold' }] }, text(' b', 'bold')))
+    const marks = [{ type: 'link', attrs: { href: 'https://x.test' } }]
+    reopens(paragraph({ ...piece('<div>x</div>'), marks }, { ...text(' b'), marks }))
+  })
+
+  test('a footnote marker followed by words stays a marker, not a note', () => {
+    const before = 'A.[^1]\n\n[^1]: Note.\n'
+    const { doc } = openText(before)
+    doc.content![0]!.content = [piece('[^1]', 'footnote'), text(': words')]
+    const saved = saveText(before, doc)
+    const after = openText(saved)
+    expect(after.blocks.map(each => each.locked)).toEqual(['', 'footnote'])
+    expect(after.blocks[1]!.source).toBe('[^1]: Note.')
+    expect(JSON.stringify(after.doc.content![0])).toContain(': words')
+    expect(saveText(saved, after.doc)).toBe(saved)
+  })
+
+  // The space that guards a piece is not part of the text, so a real one is kept and nothing grows.
+  test('a guarded line is saved the same each time, and what looks like the guard is not lost', () => {
+    for (const lead of [text('&#32;'), text(' '), text('&#x20;')]) {
+      const saved = reopens(paragraph(lead, piece('<div>x</div>'), text(' b')))
+      expect(saveText(saved, openText(saved).doc)).toBe(saved)
+    }
+    const saved = reopens(paragraph(piece('<div>x</div>'), text(' b')))
+    expect(saved).toContain('&#x20;<div>')
+    expect(saveText(saved, openText(saved).doc)).toBe(saved)
+    // Opening leaves the guard out, so that it is never part of the words.
+    expect(openText(saved).doc.content![0]!.content![0]!.type).toBe('piece')
+  })
+
+  const empty = () => paragraph()
+  const task = (checked: boolean, ...content: JSONContent[]) => ({ type: 'taskItem', attrs: { checked }, content })
+  const list = (type: string, attrs: object, ...items: JSONContent[]) => ({ type, attrs, content: items })
+
+  test.each([
+    ['only item', [[]]],
+    ['first item', [[], ['b']]],
+    ['middle item', [['a'], [], ['c']]],
+    ['last item', [['a'], []]],
+    ['spaces only', [['a'], [' '], ['c']]],
+  ])('an empty list item stays empty: %s', (_, items) => {
+    const words = (each: string[]) => (each.length ? [paragraph(text(each[0]!))] : [empty()])
+    // A list of one item has nothing that could be loose.
+    for (const loose of items.length > 1 ? [false, true] : [false]) {
+      const saved = reopens(
+        list('bulletList', { loose }, ...items.map(each => item(...words(each)))),
+        paragraph(text('end')),
+      )
+      expect(saveText(saved, openText(saved).doc), 'twice').toBe(saved)
+    }
+    for (const checked of [false, true]) {
+      const saved = reopens(list('taskList', { loose: false }, ...items.map(each => task(checked, ...words(each)))))
+      expect(saveText(saved, openText(saved).doc), 'twice').toBe(saved)
+    }
+    const saved = reopens(list('orderedList', { loose: false, start: 1 }, ...items.map(each => item(...words(each)))))
+    expect(saveText(saved, openText(saved).doc), 'twice').toBe(saved)
+  })
+
+  test('an empty checklist item is written with a guard, a bullet is not', () => {
+    const tasks = list('taskList', { loose: false }, task(false, empty()), task(true, empty()))
+    expect(reopens(tasks)).toBe('- [ ] &#x20;\n- [x] &#x20;\n')
+    // The guard is not words: the item opens empty.
+    const paragraphs = openText('- [ ] &#x20;\n- [x] &#x20;\n').doc.content![0]!.content!.map(each => each.content![0]!)
+    expect(paragraphs).toEqual(
+      [{ type: 'paragraph' }, { type: 'paragraph' }].map(each => expect.objectContaining(each)),
+    )
+    expect(paragraphs.map(each => each.content)).toEqual([undefined, undefined])
+    expect(reopens(list('bulletList', { loose: false }, item(empty()), item(empty())))).toBe('-\n-\n')
+  })
+
+  test('a list can be under an item that starts with nothing', () => {
+    const inner = (type: string) =>
+      type === 'taskList'
+        ? list('taskList', { loose: false }, task(false, paragraph(text('x'))))
+        : list(type, { loose: false, start: 1 }, item(paragraph(text('x'))))
+    for (const outer of ['bulletList', 'orderedList', 'taskList'])
+      for (const nested of ['bulletList', 'orderedList', 'taskList']) {
+        const content = [empty(), inner(nested)]
+        const first = outer === 'taskList' ? task(false, ...content) : item(...content)
+        const saved = reopens(
+          list(outer, { loose: false, start: 1 }, first, outer === 'taskList' ? task(true, empty()) : item(empty())),
+        )
+        expect(saveText(saved, openText(saved).doc), `${outer} ${nested}`).toBe(saved)
+      }
+  })
+
+  test('a start that Markdown reads as a sentence gets no guard', () => {
+    for (const source of ['<u>x</u>', '<span>x</span>', '<kbd>C</kbd>', '<b>', '<a href="x">y</a>']) {
+      const saved = reopens(paragraph(piece(source), text(' words')))
+      expect(saved, source).toBe(`${source} words\n`)
+    }
+  })
+
+  test('code formatting over an image or a piece is dropped', () => {
+    const marks = [{ type: 'code' }]
+    const image = { type: 'image', attrs: { src: 'a.png', alt: 'x' }, marks }
+    expect(saveText('', { type: 'doc', content: [paragraph(text('a '), image)] })).toBe('a ![x](a.png)\n')
+    const kept = saveText('', { type: 'doc', content: [paragraph({ ...piece('<kbd>C</kbd>'), marks }, text(' b'))] })
+    expect(kept).toBe('<kbd>C</kbd> b\n')
+  })
+
   test.each(['http://x.test', 'www.x.test', 'me@x.test'])('a plain web address becomes a link: %s', value => {
     const saved = saveText('', { content: [paragraph(text(value))] })
     const [inline] = openText(saved).doc.content![0]!.content!
@@ -267,7 +444,10 @@ describe('random edits', () => {
     seed = (seed * 1103515245 + 12345) & 0x7fffffff
     return seed / 0x7fffffff
   }
-  const pool = files.flatMap(({ text: each }) => openText(each).doc.content!).filter(node => node.type !== 'locked')
+  // The marker of a footnote is only plain text in a file without that footnote.
+  const pool = files
+    .flatMap(({ text: each }) => openText(each).doc.content!)
+    .filter(node => node.type !== 'locked' && !JSON.stringify(node).includes('"reason":"footnote"'))
 
   test.each(files)('$name says the same after saving', ({ text: original }) => {
     const next = random(original.length + 1)

@@ -1,7 +1,7 @@
 // The right way to fill in each kind of field.
 
 import { XIcon } from 'lucide-react'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Linked } from '../../shared/entries.ts'
 import { localTime, type Moment, momentAt } from '../../shared/fields/date.ts'
@@ -30,6 +30,8 @@ export interface InputProps {
   field: InputField
   value: unknown
   onChange: (value: unknown) => void
+  /** For formatted text: says that it changed, and how to read it when it is needed. */
+  onHold?: ((read: () => unknown) => void) | undefined
   attributes: InputAttributes
   linked: Linked[]
   onPicked: (picked: Linked) => void
@@ -37,6 +39,18 @@ export interface InputProps {
   self: string | undefined
   /** What to say when choosing an entry isn't about linking to it. */
   linkWords?: { button: string; search: string }
+}
+
+/** Only loaded when there is something to write, because it is large. Without it, the other fields still work. */
+export const Editor = lazy(() => import('../write/editor.tsx').catch(() => ({ default: NoEditor })))
+
+function NoEditor() {
+  const { t } = useTranslation()
+  return (
+    <p role="alert" className="text-sm text-destructive">
+      {t('write.notLoaded')}
+    </p>
+  )
 }
 
 export function ValueInput(props: InputProps) {
@@ -98,6 +112,19 @@ export function ValueInput(props: InputProps) {
           words={props.linkWords}
         />
       )
+    case 'rich_text':
+      return (
+        <Suspense fallback={<div className="h-48 rounded-lg border border-input bg-card" />}>
+          <Editor
+            value={typeof value === 'string' ? value : ''}
+            onChange={read => (props.onHold ? props.onHold(read) : onChange(read()))}
+            attributes={attributes}
+            linked={props.linked}
+            onPicked={props.onPicked}
+            self={props.self}
+          />
+        </Suspense>
+      )
     case 'file':
       return <p className="text-sm text-muted-foreground">{t('entry.filesLater')}</p>
     default:
@@ -130,8 +157,7 @@ function Typed({ field, value, onChange, attributes }: InputProps) {
     },
     onBlur: () => setTyped(undefined),
   }
-  if (kind === 'long_text' || kind === 'rich_text')
-    return <Textarea {...common} className={`bg-card ${kind === 'rich_text' ? 'min-h-48' : 'min-h-24'}`} />
+  if (kind === 'long_text') return <Textarea {...common} className="min-h-24 bg-card" />
   if (kind === 'number')
     return (
       <div className="flex items-center gap-2">

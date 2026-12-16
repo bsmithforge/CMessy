@@ -32,6 +32,8 @@ import { Value } from './value.tsx'
 export interface FormState {
   draft: Draft
   onChange: (part: string, value: unknown) => void
+  /** The same for formatted text, which is only read when it is saved. */
+  onHold?: (part: string, read: () => unknown) => void
   onDecide: (part: string, whose: 'mine' | 'theirs') => void
   linked: Linked[]
   onPicked: (picked: Linked) => void
@@ -64,6 +66,7 @@ export function EntryField({ field, form, autoFocus }: { field: Field; form: For
       field={field}
       value={value}
       onChange={value => form.onChange(field.id, value)}
+      onHold={form.onHold && (read => form.onHold!(field.id, read))}
       linked={form.linked}
       onPicked={form.onPicked}
       self={form.self}

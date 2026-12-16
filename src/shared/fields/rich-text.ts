@@ -2,6 +2,7 @@ import type { Nodes, Paragraph, Root } from 'mdast'
 import { toString as words } from 'mdast-util-to-string'
 import { parseMarkdown, writeMarkdown } from '../text/convert.ts'
 import type { Rules } from './rules.ts'
+import { unseen } from './text.ts'
 
 /** The words without their formatting, with an empty line between blocks. */
 function plainWords(node: Nodes): string {
@@ -17,7 +18,7 @@ function plainWords(node: Nodes): string {
 }
 
 /** Writes plain text as Markdown that reads exactly the same, so that "1. one" doesn't become a list. */
-const fromPlain = (text: string) =>
+export const fromPlain = (text: string) =>
   text
     .split(/\n{2,}/)
     .map(block => {
@@ -35,10 +36,17 @@ export function hasFormatting(markdown: string) {
   return check(parseMarkdown(markdown))
 }
 
+/** Without the empty lines around it. Spaces at the start of the first line can mean something. */
+const tidy = (markdown: string) =>
+  markdown
+    .replace(unseen, '')
+    .replace(/^(?:[ \t]*\r?\n)+/, '')
+    .trimEnd()
+
 /** Stored as Markdown. What can be edited is decided by the editor. */
 export const richText: Rules<string> = {
   expected: 'Markdown with up to 1,000,000 characters',
-  check: value => (typeof value === 'string' && value.length <= 1_000_000 ? value.trim() : undefined),
+  check: value => (typeof value === 'string' && value.length <= 1_000_000 ? tidy(value) : undefined),
   toText: value => plainWords(parseMarkdown(value) as Root),
   fromText: fromPlain,
 }

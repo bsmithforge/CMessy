@@ -28,6 +28,8 @@ export interface State {
   /** Nothing until a new entry was saved for the first time. */
   entry: Entry | undefined
   draft: Draft
+  /** Formatted text that was changed. Reading it back takes a while, so that waits until it is needed. */
+  held: Record<string, () => unknown>
   doing: 'nothing' | 'saving' | 'retrying'
   /** Why it stopped trying. Changing anything makes it try again. */
   error: unknown
@@ -60,7 +62,7 @@ export function createSaver({
   onSaved?: (entry: Entry) => void
 }) {
   const first = draftFrom(entry ? partsOf(entry) : start)
-  let state: State = { entry, draft: first, doing: 'nothing', error: undefined }
+  let state: State = { entry, draft: first, held: {}, doing: 'nothing', error: undefined }
   const listeners = new Set<() => void>()
   const set = (more: Partial<State>) => {
     state = { ...state, ...more }
@@ -90,7 +92,14 @@ export function createSaver({
   let uncertain = false
   let tries = 0
 
+  const readHeld = () => {
+    const held = Object.entries(state.held)
+    if (held.length)
+      set({ draft: held.reduce((draft, [part, read]) => change(draft, part, read()), state.draft), held: {} })
+  }
+
   const ready = () => {
+    readHeld()
     const sending = toSend(state.draft)
     if (state.entry || !sending) return sending
     return isEmpty(title in sending.parts ? sending.parts[title] : state.draft.base[title]) ? undefined : sending
@@ -114,6 +123,7 @@ export function createSaver({
     if (problems.some(each => each.code === 'changed') && state.entry)
       try {
         const latest = await server.read(state.entry.id)
+        readHeld()
         set({ entry: latest, draft: merge(state.draft, partsOf(latest), latest.changed.by.name) })
         return true
       } catch (later) {
@@ -166,7 +176,13 @@ export function createSaver({
       set({ draft: change(state.draft, part, value), error: undefined })
       scheduleSave()
     },
+    /** The same for something that is only read once it is needed. "read" always gives what it says by then. */
+    hold(part: string, read: () => unknown) {
+      if (state.held[part] !== read) set({ held: { ...state.held, [part]: read }, error: undefined })
+      scheduleSave()
+    },
     decide(part: string, whose: 'mine' | 'theirs') {
+      readHeld()
       set({ draft: decide(state.draft, part, whose) })
       scheduleSave()
     },
@@ -186,6 +202,7 @@ export function createSaver({
         try {
           const latest = await server.read(state.entry.id)
           const isSame = latest.marker === state.entry.marker
+          readHeld()
           // The log can have grown without any change to what is written here.
           set({
             entry: latest,
@@ -202,4 +219,5 @@ export function createSaver({
 
 export type Saver = ReturnType<typeof createSaver>
 
-export const isSaved = ({ draft }: State) => Object.keys(unsaved(draft)).length === 0
+export const isSaved = ({ draft, held }: State) =>
+  Object.keys(held).length === 0 && Object.keys(unsaved(draft)).length === 0

@@ -12,7 +12,7 @@ import { readJson } from './tables.ts'
 import { listTypes, type StoredField } from './types.ts'
 
 /** Goes up whenever the copies are made differently. Everything is then copied again at the next start. */
-const copiesVersion = 1
+const copiesVersion = 2
 
 export interface Copies {
   sort: { shared: Record<string, string>; own: Record<string, string> }
@@ -52,9 +52,9 @@ export function copiesOf(
   return copies
 }
 
-/** What searching looks through in an item of the log. Notes are formatted text. */
+/** What searching looks through in an item of the log: a note, or a value with a remark in plain text. */
 export const logWords = (kind: Kind | undefined, value: unknown, text: string) =>
-  [kind && value !== undefined ? wordsIn(kind, value) : '', text ? wordsIn('rich_text', text) : '']
+  [kind && value !== undefined ? wordsIn(kind, value) : '', text ? wordsIn(kind ? 'long_text' : 'rich_text', text) : '']
     .filter(Boolean)
     .join('\n')
 

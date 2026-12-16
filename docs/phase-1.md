@@ -223,7 +223,7 @@ Collect about 30 Markdown files: blog posts with embeds, footnotes, tables, link
 
 **Result:** both hold. [test/content](../test/content) has one real blog post and 35 files written to be awkward. The tests also make thousands of random edits and use the real editor without a browser. Another 820 files from other projects were checked on one computer, but aren't kept here.
 
-**Still limited:** a paragraph with HTML or a footnote marker inside it is locked as a whole, so its words can't be edited. Step 8 improves this.
+**Limited until step 8:** a paragraph with HTML or a footnote marker inside it was locked as a whole, so its words couldn't be edited. Step 8 improved this.
 
 ### 2. Foundations (done)
 
@@ -387,11 +387,35 @@ Left for later steps:
 - **Step 8:** simple formatting in notes. Until then they are plain text.
 - **Step 9:** files in notes, and running fields that hold a file, such as progress photos.
 
-### 8. Formatted text
+### 8. Formatted text (done)
 
 The full editor, built on step 1: toolbar, "/" menu, paste from Word and Google Docs, links to entries, locked blocks. HTML or a footnote marker inside a paragraph locks only that piece, not the whole paragraph.
 
 **Done when** the files from step 1 still pass, and text pasted from both comes out clean.
+
+**Result:** the files from step 1 pass. Pasted text comes out clean too, but only imitations were tested, written by hand after what Word, Word online and Google Docs put on the clipboard. Text copied from the real programs hasn't been tried yet. On both engines, 658 tests of the rules pass, and 53 in a real browser. About 60 rules were broken on purpose, one at a time. What the tests missed at first they now notice, except for a few breaks that change nothing anyone could see.
+
+Measured again on 16 December 2026, on the same laptop:
+
+| | SQLite | PostgreSQL | Limit |
+|---|---|---|---|
+| Slowest list | 84 ms | 104 ms | 150 ms |
+| Slowest search | 154 ms | 166 ms | 600 ms |
+
+Decisions made along the way:
+
+- **A link to an entry holds its ID,** as `[words](entry:<ID>)`. Renaming the entry never breaks the link, and the other entry shows where it is linked from.
+- **A link in text is never a reason to refuse a save.** One to something unknown, or to something the writer can't see, is only text.
+- **Notes are formatted text as well.** A link in a note counts like one added below it. Notes from before are converted, and say exactly what they said. A remark beside a running value stays plain text.
+- **What Markdown can't hold is changed while writing, not when reopening.** A table cell has one line, for example.
+- **HTML at the start of a line, and an empty item in a checklist, are saved with a space written as `&#x20;`.** Without it, Markdown would lock the whole paragraph or forget the checkbox.
+- **The editor loads only when there is something to write,** and most screens only when they are opened. The first load is 257 KB compressed, where everything together was 295 KB before this step.
+- **Escape and then Tab leaves the text,** because Tab alone moves list items and goes through tables.
+
+Left for later steps:
+
+- **Step 9:** pictures. Until then, pasted ones are left out, and the editor says so.
+- **Phase 3:** links to entries in exported files. An ID means nothing outside this install.
 
 ### 9. Files
 

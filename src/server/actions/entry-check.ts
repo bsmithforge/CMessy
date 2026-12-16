@@ -6,6 +6,7 @@ import { findOption } from '../../shared/fields/choice.ts'
 import { isEmpty, rules } from '../../shared/fields/index.ts'
 import { plain } from '../../shared/keys.ts'
 import { same } from '../../shared/same.ts'
+import { entriesIn } from '../../shared/text/links.ts'
 import { canRun, type Field } from '../../shared/types.ts'
 import { levelFor, type Person } from '../access.ts'
 import type { Database } from '../data/database.ts'
@@ -83,8 +84,13 @@ export async function checkValues(
     else if (field.running && before && !same(isEmpty(value) ? undefined : value, had))
       wrong('is_running', at, isRunning(field.name))
     const place = placeOf(field)
-    if (place === 'texts') texts[field.id] = (value as string | undefined) ?? ''
-    else set(place === 'versions' ? own : shared, field.id, isEmpty(value) ? undefined : value)
+    if (place === 'texts') {
+      texts[field.id] = (value as string | undefined) ?? ''
+      links[field.id] = await linksInText(db, person, texts[field.id]!, {
+        had: before?.links[field.id] ?? [],
+        self: before?.id,
+      })
+    } else set(place === 'versions' ? own : shared, field.id, isEmpty(value) ? undefined : value)
   }
 
   if (!before && !seen.has(title.id)) wrong('required', `values.${title.key}`, `"${title.name}" can't be empty.`)
@@ -103,6 +109,20 @@ export function checkOne(field: Field, given: unknown, zone: string, before: unk
   const had = [before ?? []].flat()
   const removed = field.options.filter(each => each.hidden && !had.includes(each.id)).map(each => each.id)
   return [value ?? []].flat().some(each => removed.includes(each as string)) ? undefined : value
+}
+
+/** What a text links to. One that leads nowhere is only text, so nothing is refused because of it. */
+export async function linksInText(
+  db: Database,
+  person: Person,
+  text: string,
+  { had, self }: { had: string[]; self: string | undefined },
+): Promise<string[]> {
+  const ids = entriesIn(text).filter(each => each !== self)
+  const known = await nameEntries(db, person.brand.id, ids)
+  // Something this person can't see counts if someone else linked to it.
+  const counts = known.filter(each => levelFor(person, each.type) !== 'none' || had.includes(each.id))
+  return ids.filter(id => counts.some(each => each.id === id))
 }
 
 /** "other" stands for the entries it linked to before that this person can't see, and keeps them. */

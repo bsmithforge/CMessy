@@ -8,6 +8,8 @@ import { checkVersion, connect, type Database, save, update } from '../../src/se
 import { migrations } from '../../src/server/data/migrations/index.ts'
 import { NodeSqliteDialect } from '../../src/server/data/sqlite.ts'
 import { readJson } from '../../src/server/data/tables.ts'
+import { inWords } from '../../src/shared/fields/index.ts'
+import type { Field } from '../../src/shared/types.ts'
 import { setUpInstall } from './browser.ts'
 import { onBothEngines } from './engines.ts'
 
@@ -119,4 +121,52 @@ test.each([
   await update(db)
   expect(await db.selectFrom('types').select('title_field').execute()).toEqual([{ title_field: 'f2' }])
   await db.destroy()
+})
+
+onBothEngines('notes written before they were formatted text', db => {
+  test('say exactly the same afterwards, also in what they said before a correction', async () => {
+    const { owner } = await setUpInstall(db())
+    const goat = { name: 'Goat', plural: 'Goats', icon: 'star', color: 'green', private: false }
+    const fields = [
+      { name: 'Name', kind: 'text', title: true },
+      { name: 'Weight', kind: 'number', running: true },
+    ]
+    const { json: type } = await owner.ask('POST', '/types', { ...goat, fields })
+    const { json: entry } = await owner.ask('POST', '/entries', { type: type.id, values: { name: 'Juniper' } })
+    const log = `/entries/${entry.id}/log`
+    const said = ['1. one', '*x*', 'one\ntwo', 'a\n\n- b\n\n# c', '<b>x</b> [y](z) \\ _w_', 'fine']
+    const ids: string[] = []
+    for (const text of said) ids.push((await owner.ask('POST', log, { text })).json.id)
+    const remark = (await owner.ask('POST', log, { field: 'weight', value: 6, text: '*x* 1. one' })).json.id
+
+    // Make it look like it did before: plain text, also in what a note said before it was corrected.
+    const rows = () => db().selectFrom('log').select(['id', 'text', 'earlier']).orderBy('id').execute()
+    for (const [i, id] of ids.entries())
+      await db().updateTable('log').set({ text: said[i]! }).where('id', '=', id).execute()
+    const earlier = [{ at: '2026-12-01T10:00:00Z', text: '1. old', links: [], by: { id: 'x', name: 'Sam' } }]
+    await db()
+      .updateTable('log')
+      .set({ earlier: JSON.stringify(earlier) })
+      .where('id', '=', ids[1]!)
+      .execute()
+    const migration = db().withTables<{ kysely_migration: { name: string } }>().deleteFrom('kysely_migration')
+    await migration.where('name', '=', '0007-notes').execute()
+    const before = await rows()
+    await update(db())
+
+    const after = await rows()
+    const read = (markdown: string) => inWords(markdown, { kind: 'rich_text' } as Field, 'UTC')
+    const text = (id: string) => after.find(each => each.id === id)!.text
+    // Each of them reads as it did, but is not mistaken for a list, a heading or formatting.
+    expect(ids.map(text).map(each => read(each))).toEqual(said)
+    expect(ids.slice(0, 3).map(text)).toEqual(['1\\. one', '\\*x\\*', 'one\\\ntwo'])
+    expect(read(readJson(after.find(each => each.id === ids[1])!.earlier)[0]!.text)).toBe('1. old')
+    // A remark beside a value is plain text, and the same as before.
+    expect(text(remark)).toBe('*x* 1. one')
+    expect(after.filter(each => !ids.includes(each.id)).map(each => each.text)).toEqual(
+      before.filter(each => !ids.includes(each.id)).map(each => each.text),
+    )
+    await update(db())
+    expect(await rows()).toEqual(after)
+  })
 })

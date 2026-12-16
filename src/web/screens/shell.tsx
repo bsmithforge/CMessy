@@ -10,7 +10,7 @@ import { can } from '../../shared/access.ts'
 import type { Session } from '../../shared/people.ts'
 import { refreshSession, send, useSession, useTypes } from '../api.ts'
 import { Button } from '../parts/button.tsx'
-import { Unreachable, useTitle } from '../parts/entrance.tsx'
+import { Entrance, Unreachable, useTitle } from '../parts/entrance.tsx'
 import { Mark } from '../parts/mark.tsx'
 import { ThemeMenu } from '../parts/theme-menu.tsx'
 import { TypeIcon } from '../parts/type-icon.tsx'
@@ -69,7 +69,7 @@ function Inside() {
       <aside className="sticky top-0 hidden h-svh border-e bg-card md:block">
         <Menu />
       </aside>
-      <header className="sticky top-0 z-10 flex items-center gap-2 border-b bg-card px-3 py-2 md:hidden">
+      <header className="sticky top-0 z-20 flex h-13 items-center gap-2 border-b bg-card px-3 md:hidden">
         <Drawer.Root open={open} onOpenChange={setOpen}>
           <Drawer.Trigger render={<Button variant="ghost" size="icon" aria-label={t('menu.open')} />}>
             <MenuIcon />
@@ -209,4 +209,18 @@ export function NotFound() {
       <p className="text-muted-foreground">{t('notFound.hint')}</p>
     </Page>
   )
+}
+
+/** Instead of a screen that couldn't be loaded, or that has a mistake in it. */
+export function Failed() {
+  const { t } = useTranslation()
+  const body = (
+    <div className="flex flex-col items-start gap-4">
+      <p className="text-muted-foreground">{t('failed.hint')}</p>
+      <Button onClick={() => location.reload()}>{t('failed.reload')}</Button>
+    </div>
+  )
+  // It may be the frame around every screen that failed.
+  if (!useMe()) return <Entrance title={t('failed.title')}>{body}</Entrance>
+  return <Page title={t('failed.title')}>{body}</Page>
 }

@@ -4,16 +4,9 @@ import { createRootRoute, createRoute, createRouter, lazyRouteComponent } from '
 import { isShape, type Shape } from '../shared/views.ts'
 import { isTemplate, type Template } from './builder/templates.ts'
 import { Account } from './screens/account.tsx'
-import { EditType } from './screens/edit-type.tsx'
-import { EntryScreen } from './screens/entry.tsx'
 import { Home } from './screens/home.tsx'
 import { OpenLink } from './screens/link.tsx'
-import { NewType } from './screens/new-type.tsx'
-import { People } from './screens/people.tsx'
-import { PersonScreen } from './screens/person.tsx'
-import { SearchScreen } from './screens/search.tsx'
-import { NotFound, Shell } from './screens/shell.tsx'
-import { TrashScreen, TypeScreen } from './screens/type.tsx'
+import { Failed, NotFound, Shell } from './screens/shell.tsx'
 
 interface ListAddress {
   /** A saved view, by its ID. */
@@ -22,6 +15,16 @@ interface ListAddress {
   shape?: Shape
   text?: string
 }
+
+// The larger screens load when they are needed, so signing in doesn't wait for them.
+const EntryScreen = lazyRouteComponent(() => import('./screens/entry.tsx'), 'EntryScreen')
+const TypeScreen = lazyRouteComponent(() => import('./screens/type.tsx'), 'TypeScreen')
+const TrashScreen = lazyRouteComponent(() => import('./screens/type.tsx'), 'TrashScreen')
+const SearchScreen = lazyRouteComponent(() => import('./screens/search.tsx'), 'SearchScreen')
+const NewType = lazyRouteComponent(() => import('./screens/new-type.tsx'), 'NewType')
+const EditType = lazyRouteComponent(() => import('./screens/edit-type.tsx'), 'EditType')
+const People = lazyRouteComponent(() => import('./screens/people.tsx'), 'People')
+const PersonScreen = lazyRouteComponent(() => import('./screens/person.tsx'), 'PersonScreen')
 
 const root = createRootRoute()
 const inside = createRoute({ getParentRoute: () => root, id: 'inside', component: Shell })
@@ -88,6 +91,9 @@ const parts = import.meta.env.DEV
 export const router = createRouter({
   routeTree: root.addChildren([...always, ...parts]),
   scrollRestoration: true,
+  // Pointing at a link already fetches the screen behind it.
+  defaultPreload: 'intent',
+  defaultErrorComponent: Failed,
 })
 
 declare module '@tanstack/react-router' {
