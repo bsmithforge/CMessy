@@ -1,6 +1,0 @@
-# Changes compose.yaml just enough to run beside a real install.
-services:
-  cmessy:
-    restart: "no"
-    ports: !override
-      - "3919:3000"

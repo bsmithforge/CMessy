@@ -15,11 +15,11 @@ const copies = mkdtempSync(join(tmpdir(), 'cmessy-container-'))
 const port = 3919
 
 async function docker(...args: string[]) {
-  const { stdout, stderr } = await run('docker', args, { cwd: root, maxBuffer: 1e8 })
+  const env = { ...process.env, PORT: String(port) }
+  const { stdout, stderr } = await run('docker', args, { cwd: root, env, maxBuffer: 1e8 })
   return (stdout + stderr).trim()
 }
-const compose = (...args: string[]) =>
-  docker('compose', '-p', project, '-f', 'compose.yaml', '-f', 'test/container/compose.test.yaml', ...args)
+const compose = (...args: string[]) => docker('compose', '-p', project, ...args)
 
 async function ready() {
   for (const end = Date.now() + 15_000; Date.now() < end; ) {

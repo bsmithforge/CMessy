@@ -10,7 +10,7 @@ You need Docker. From a copy of this repository:
 docker compose up -d --build
 ```
 
-Then open http://localhost:3000.
+Then open http://localhost:3000. If that port is taken, choose another with `PORT=8080 docker compose up -d --build`.
 
 Everything you add is kept in a Docker volume called `data`, separate from the app, so replacing the app never touches it.
 
@@ -21,7 +21,7 @@ All of them are optional.
 | Setting | Default | Use |
 |---|---|---|
 | `APP_URL` | None | The public address, such as `https://things.example.com` |
-| `PORT` | `3000` | The port the app listens on |
+| `PORT` | `3000` | The port to open in your browser |
 | `DATA_DIR` | `/data` in the container, `data` elsewhere | Where the database, uploads and backups live |
 | `APP_SECRET` | Made on first start and kept in the data folder | Protects sign-ins and stored keys. At least 32 characters |
 

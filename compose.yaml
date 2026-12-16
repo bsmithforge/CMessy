@@ -3,7 +3,8 @@ services:
     build: .
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      # The first number is the port on your computer. Change it by setting PORT.
+      - "${PORT:-3000}:3000"
     volumes:
       - data:/data
     environment:

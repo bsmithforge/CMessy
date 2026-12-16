@@ -7,8 +7,10 @@ RUN npm run build
 
 # The finished image holds Node and the built app, without npm or any installed packages.
 FROM alpine:3.25
-RUN apk add --no-cache libstdc++
+RUN apk add --no-cache libatomic libstdc++
 COPY --from=build /usr/local/bin/node /usr/local/bin/node
+# Stops the build if Node is missing a library, which can differ between kinds of processor.
+RUN node --version
 WORKDIR /app
 COPY package.json LICENSE ./
 COPY --from=build /app/dist dist
