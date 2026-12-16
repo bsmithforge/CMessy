@@ -1,0 +1,82 @@
+# Working on PocketOrganizer
+
+For AI agents, and useful to anyone new here. It holds what isn't obvious from the code. Facts that change often are linked, not repeated.
+
+PocketOrganizer keeps track of **any kind of thing its users define**. It is self-hosted, light, and has its own backend built in.
+
+## Where to look
+
+| Question | Read |
+|---|---|
+| What should it do, and why? | [SPEC.md](SPEC.md) |
+| What is built, what comes next, what was decided on the way? | [docs/phase-1.md](docs/phase-1.md). Finished steps are marked "(done)" |
+| What comes after that? | [docs/phase-2.md](docs/phase-2.md), a draft |
+| How is it run, set up and backed up? | [docs/running.md](docs/running.md) |
+| How do others solve this? | [docs/reference/](docs/reference/README.md). Notes only: follow the rules at its top |
+
+Read the step you are working on, and the "left for later" lists of the steps before it. If the code and these pages disagree, find out which is right and fix the other.
+
+## Principles
+
+- **No type is special.** Animals, songs and blog posts are examples. No code may know about one. Templates make ordinary types.
+- **Optional parts stay out of sight.** Someone who doesn't publish never sees the words "channel" or "language". With one brand, nobody sees the word "brand".
+- **Keeping track comes first.** The calendar and sending are light parts beside it, not what the app is about. What calendar apps and publishing tools already do well is left to them.
+- **Light.** Think twice before adding a package. The limits are in the spec under "Size budgets".
+- **Never lose what someone wrote,** and never reveal that something hidden exists. Hidden and missing get the same answer: "not found".
+
+## How the code is arranged
+
+| Folder | Holds |
+|---|---|
+| `src/server/routes/` | Addresses. They check what arrives and call one action |
+| `src/server/actions/` | Every rule, including who may do what |
+| `src/server/data/` | The only code that runs queries |
+| `src/shared/` | Used by the server and the interface. `fields/` has one file for each kind of field |
+| `src/web/` | The interface. `text/en.json` has every word in it |
+
+- `npm run check` refuses imports that break these layers.
+- An action takes `tools`, then the `person` who asks. Queries take the brand, and whatever says what that person can see.
+- Each save is one transaction, with its links, files, search text and activity. Never call the sign-in library inside one, because that freezes the app.
+- Queries have to work on **both SQLite and PostgreSQL**. Version 1 only offers SQLite, but the tests run on both.
+
+## Rules that are easy to break
+
+- **Never change a migration that is on `main`.** Add a new one to `src/server/data/migrations/` and list it in `index.ts`.
+- **A new address** has to be added to the list in `test/server/reach.test.ts`, with who may use it.
+- **Refuse unknown names** in requests with strict Zod shapes. Never ignore them.
+- **Words for people** go in `en.json`, never in the code.
+- **No left or right in class names.** Use start and end, so that right-to-left languages work. A test checks this.
+- **Colours** come from `look.css`, where they all follow from one brand colour.
+- **Everything works by keyboard,** in dark mode and on a phone.
+
+## Style
+
+- Plain, short words in names, comments, messages and documents. Write for someone who isn't a programmer wherever they might read it.
+- Comments say why, not what. Most code needs none.
+- Match the code around it, and prefer less code.
+- Commits have a short title and a list of what changed, as someone using the app would say it.
+
+## Commands
+
+You need Node.js 24 or newer. Older ones fail in confusing ways.
+
+| Command | Use |
+|---|---|
+| `npm run dev` | Runs the app. `/parts` shows every part of the interface |
+| `npm run check` | Types, formatting and layers. Run it after every change |
+| `npx biome check --write src test` | Fixes formatting |
+| `npx vitest run --project tests` | Tests of the rules, on both engines. Add part of a file name to run fewer |
+| `SHOW_SPEED=1 npx vitest run --project speed` | Speed with 10,000 entries. Run it alone |
+| `npm run test:browser` | Builds, then tests in a browser. `BROWSER=chrome` uses the Chrome you have |
+| `npm run test:container` | Builds the image and tests it. Needs Docker |
+
+## Before a step is done
+
+1. Its "Done when" holds, and someone has looked at it in a browser.
+2. New rules have tests. Break the rule on purpose to see that a test notices.
+3. These are up to date, in the same change:
+   - `docs/phase-…`: the result, what was decided and why, what was left for later
+   - `SPEC.md`, if what it does differs from what was planned
+   - `docs/running.md`, if a setting or the way to run it changed
+   - `README.md`, if it can do something new
+   - This file, if a rule or folder changed

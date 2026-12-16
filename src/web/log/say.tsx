@@ -78,6 +78,7 @@ export function Say({
     at: before?.at,
   }
   const [now, setNow] = useState(blank)
+  const [isBusy, setBusy] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     // The text of a note takes the focus itself, once it is there.
@@ -112,7 +113,7 @@ export function Say({
   })
   useUnsaved(isTouched, () => confirm(t('log.leave')))
 
-  const canSend = !isPending && (before ? isTouched && (field || !isMissing) : !isMissing)
+  const canSend = !isPending && !isBusy && (before ? isTouched && (field || !isMissing) : !isMissing)
   const send = () => canSend && mutate(now)
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const { key, target, currentTarget, defaultPrevented, metaKey, ctrlKey, nativeEvent } = event
@@ -147,6 +148,7 @@ export function Say({
             linked={linked}
             onPicked={onPicked}
             self={self}
+            onBusy={setBusy}
             attributes={{ id, ...(label ? { 'aria-label': label } : {}), ...wrong('value') }}
           />
           <Input
@@ -169,6 +171,7 @@ export function Say({
               linked={linked}
               onPicked={onPicked}
               self={self}
+              onBusy={setBusy}
             />
           </Suspense>
           <span id={`${id}-links-label`} hidden>

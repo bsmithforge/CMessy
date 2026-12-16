@@ -10,7 +10,7 @@ import { Refused } from '../../shared/errors.ts'
 import { isEmpty } from '../../shared/fields/index.ts'
 import { startValue } from '../../shared/fields/start.ts'
 import type { EntryType } from '../../shared/types.ts'
-import { ask, findType, isAbout, onRefused, queries, send, useTypes } from '../api.ts'
+import { ask, findType, isAbout, onFileDeleted, onRefused, queries, send, useTypes } from '../api.ts'
 import { current, type ExtraPart, type Parts, partsOf, unsaved } from '../entry/draft.ts'
 import { EntryField, Extras, type FormState } from '../entry/fields.tsx'
 import { createSaver, isSaved, type Server, type State } from '../entry/saver.ts'
@@ -162,10 +162,12 @@ function Writing({
     // On a phone, a page that was put aside may never come back.
     const hide = () => document.hidden && saver.save()
     window.addEventListener('focus', refresh)
+    const stopListening = onFileDeleted(refresh)
     window.addEventListener('online', save)
     document.addEventListener('visibilitychange', hide)
     return () => {
       window.removeEventListener('focus', refresh)
+      stopListening()
       window.removeEventListener('online', save)
       document.removeEventListener('visibilitychange', hide)
       saver.stop()

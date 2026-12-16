@@ -8,9 +8,9 @@ import type { Field } from '../../shared/types.ts'
 import type { GroupValue, PartKind, Shape, Test } from '../../shared/views.ts'
 import { isPostgres } from './column-types.ts'
 import type { Database } from './database.ts'
+import { mainLanguage } from './languages.ts'
 import { itemsOf } from './log.ts'
 import type { StoredType } from './types.ts'
-import { mainLanguage } from './values.ts'
 
 /** Where to find something that entries can be compared by. */
 export interface Column {
@@ -102,6 +102,8 @@ function pieces(db: Database, { brand, zone, today, seen }: Around) {
     sql`words where words.entry_id = entries.id and words.language = ${mainLanguage} and words.field_id = ${key}`
   const linksFrom = (column: Column) =>
     sql`links where links.from_id = entries.id and links.field_id = ${column.place === 'extra' ? inside(column).text : column.key}`
+  const filesIn = (column: Column) =>
+    sql`file_uses where file_uses.entry_id = entries.id and file_uses.field_id = ${column.place === 'extra' ? inside(column).text : column.key}`
   const targets = sql`links
     inner join entries as target on target.id = links.to_id
     inner join types as target_type on target_type.id = target.type_id
@@ -112,6 +114,7 @@ function pieces(db: Database, { brand, zone, today, seen }: Around) {
   const isEmpty = (column: Column): Piece<SqlBool> => {
     if (column.kind === 'last') return sql`${last(column)} is null`
     if (column.kind === 'link') return sql`not exists (select 1 from ${linksFrom(column)})`
+    if (column.kind === 'file') return sql`not exists (select 1 from ${filesIn(column)})`
     if (column.kind === 'rich_text')
       return sql`not exists (select 1 from texts where texts.entry_id = entries.id and texts.language = ${mainLanguage} and texts.field_id = ${column.key})`
     return sql`${inside(column).text} is null`

@@ -100,6 +100,46 @@ async function fill(db: Database, brand: string, user: string, typeId: string, c
         .insertInto('log')
         .values(some.map(each => ({ ...each, removed_by: null, removed_at: null })))
         .execute()
+    // Files on most of the entries of the main type: one, two or three each. No bytes behind them.
+    if (targets.length) {
+      const uses = rows.flatMap(({ entry, i }) =>
+        i % 5 < 3 ? Array.from({ length: 1 + (i % 3) }, (_, place) => ({ entry, place })) : [],
+      )
+      const files = uses.map(each => ({ ...each, file: newId() }))
+      await db
+        .insertInto('files')
+        .values(
+          files.map(({ file }, n) => ({
+            id: file,
+            brand_id: brand,
+            name: `photo-${n}.jpg`,
+            type: 'image/jpeg',
+            size: 1000 + n,
+            hash: `h${n}`,
+            width: 4,
+            height: 2,
+            description: '',
+            added_by: user,
+            added_at: at,
+            remove_at: null,
+            let_go_by: null,
+          })),
+        )
+        .execute()
+      await db
+        .insertInto('file_uses')
+        .values(
+          files.map(({ file, entry, place }) => ({
+            brand_id: brand,
+            entry_id: entry,
+            field_id: id('photos'),
+            language,
+            file_id: file,
+            place,
+          })),
+        )
+        .execute()
+    }
     if (targets.length)
       await db
         .insertInto('links')
@@ -132,6 +172,7 @@ onBothEngines('with 10,000 entries', db => {
       { name: 'Tags', kind: 'tags' },
       { name: 'Place', kind: 'text' },
       { name: 'About', kind: 'link', many: true },
+      { name: 'Photos', kind: 'file', many: true },
     ]
     const look = { icon: 'music', color: 'purple', private: false, fields }
     const make = async (name: string) => (await owner.ask('POST', '/types', { name, plural: `${name}s`, ...look })).json
@@ -176,6 +217,13 @@ onBothEngines('with 10,000 entries', db => {
       ['grouped by month', shape({ group: { field: 'day' } }), 150],
       ['grouped by tags', shape({ group: { field: 'tags' } }), 150],
       ['grouped by a link', shape({ group: { field: 'about' } }), 150],
+      ['filtered by having a file', shape({ conditions: [{ field: 'photos', is: 'not_empty' }] }), 150],
+      ['filtered by having no file', shape({ conditions: [{ field: 'photos', is: 'empty' }] }), 150],
+      [
+        'with a file, sorted',
+        shape({ conditions: [{ field: 'photos', is: 'not_empty' }], sort: [{ field: 'size', down: true }] }),
+        150,
+      ],
       ['without a new note', shape({ conditions: [{ field: 'entry:noted', is: 'not_last_days', value: 365 }] }), 150],
       [
         'without a new value or a new note',
@@ -194,6 +242,13 @@ onBothEngines('with 10,000 entries', db => {
       ['searched everywhere', '/search?text=lantern42+spring', 600],
       ['searched for nothing that is there', '/search?text=elephant', 600],
     ]
+    // The files are really there, and a list shows them.
+    const withFiles = (await owner.ask('GET', shape({ conditions: [{ field: 'photos', is: 'not_empty' }] }))).json
+    expect(withFiles.items.length).toBeGreaterThan(0)
+    for (const item of withFiles.items) expect(item.values.photos?.length).toBeGreaterThan(0)
+    const without = (await owner.ask('GET', shape({ conditions: [{ field: 'photos', is: 'empty' }] }))).json
+    expect(without.items.length).toBeGreaterThan(0)
+
     const slow: string[] = []
     const measured: string[] = []
     for (const [name, path, limit] of limits) {

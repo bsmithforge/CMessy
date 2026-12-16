@@ -12,6 +12,18 @@ function locale() {
 export const formatNumber = (value: number) =>
   new Intl.NumberFormat(locale(), { maximumFractionDigits: 20, useGrouping: 'min2' }).format(value)
 
+/** Such as 2.4 MB. Counts in thousands, the way most computers show it. */
+export function formatSize(bytes: number) {
+  const units = ['byte', 'kilobyte', 'megabyte', 'gigabyte']
+  const step = Math.min(Math.floor(Math.log2(Math.max(bytes, 1)) / 10), 3)
+  return new Intl.NumberFormat(locale(), {
+    style: 'unit',
+    unit: units[step],
+    unitDisplay: step ? 'short' : 'long',
+    maximumFractionDigits: step > 1 ? 1 : 0,
+  }).format(bytes / 1024 ** step)
+}
+
 /** A plain day has no time zone, so it has to stay the same everywhere. */
 export const formatDay = (day: string) =>
   new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))

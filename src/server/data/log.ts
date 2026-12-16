@@ -6,6 +6,7 @@ import { same } from '../../shared/same.ts'
 import type { Field, Kind } from '../../shared/types.ts'
 import { logWords } from './copies.ts'
 import type { Database } from './database.ts'
+import { type LetGo, settle } from './files.ts'
 import { newId } from './ids.ts'
 import { readJson } from './tables.ts'
 import type { StoredField } from './types.ts'
@@ -16,14 +17,18 @@ export interface Saying {
   /** The moment to sort by. If only a day was given, the middle of it. */
   at: string
   day: string | null
-  /** Missing for a note, and when a field was emptied. The values of links are in "links". */
+  /** Missing for a note, and when a field was emptied. Links and files have their own. */
   value?: unknown
   text: string
   links: string[]
+  /** The value of a field that holds files, or those in the text of a note. */
+  files: string[]
 }
 
 /** What an item said before it was corrected, who corrected it, and when. */
-export interface StoredEarlier extends Saying {
+export interface StoredEarlier extends Omit<Saying, 'files'> {
+  /** Missing in what was corrected before notes could have files. */
+  files?: string[]
   by: string
   on: string
 }
@@ -73,6 +78,13 @@ async function readItems(
   if (!rows.length) return []
   const ids = rows.map(each => each.id)
   const links = await db.selectFrom('log_links').selectAll().where('log_id', 'in', ids).orderBy('place').execute()
+  const files = await db
+    .selectFrom('log_files')
+    .select(['log_id', 'file_id'])
+    .where('log_id', 'in', ids)
+    .where('earlier', '=', 0)
+    .orderBy('place')
+    .execute()
   return rows.map(row => ({
     id: row.id,
     entry: row.entry_id,
@@ -82,6 +94,7 @@ async function readItems(
     ...readValue(row.value),
     text: row.text,
     links: links.filter(each => each.log_id === row.id).map(each => each.to_id),
+    files: files.filter(each => each.log_id === row.id).map(each => each.file_id),
     marker: row.marker,
     added: { at: row.added_at, by: { id: row.added_by, name: row.adder_name } },
     earlier: readJson(row.earlier),
@@ -212,8 +225,24 @@ export async function addItems(db: Database, brand: string, items: NewItem[]): P
       links.map((to_id, place) => ({ brand_id: brand, log_id: id, to_id, place })),
     )
     if (links.length) await db.insertInto('log_links').values(links).execute()
+    const files = some.flatMap(({ id, files, earlier = [] }) => filesIn(brand, id, files, earlier))
+    if (files.length) await db.insertInto('log_files').values(files).execute()
+    await settle(
+      db,
+      files.map(each => each.file_id),
+      { by: undefined },
+    )
   }
   return rows.map(each => each.id)
+}
+
+/** Every file that an item has or had. Those it only had before have to stay as long as it still says so. */
+const filesIn = (brand: string, log: string, now: string[], earlier: StoredEarlier[]) => {
+  const before = [...new Set(earlier.flatMap(each => each.files ?? []))].filter(each => !now.includes(each))
+  return [...now, ...before].map((file_id, place) => ({
+    ...{ brand_id: brand, log_id: log, file_id, place },
+    earlier: now.includes(file_id) ? 0 : 1,
+  }))
 }
 
 /** Changes what an item says. Returns false when someone else changed it first. */
@@ -222,7 +251,7 @@ export async function changeItem(
   brand: string,
   { id, marker }: Pick<StoredItem, 'id' | 'marker'>,
   kind: Kind | undefined,
-  { at, day, value, text, links }: Saying,
+  { at, day, value, text, links, files }: Saying,
   earlier: StoredEarlier[],
 ): Promise<boolean> {
   const { numUpdatedRows } = await db
@@ -244,6 +273,11 @@ export async function changeItem(
   await db.deleteFrom('log_links').where('log_id', '=', id).execute()
   const rows = links.map((to_id, place) => ({ brand_id: brand, log_id: id, to_id, place }))
   if (rows.length) await db.insertInto('log_links').values(rows).execute()
+  // What it had before is in "earlier" now, so nothing is let go of here.
+  await db.deleteFrom('log_files').where('log_id', '=', id).execute()
+  const all = filesIn(brand, id, files, earlier)
+  if (all.length) await db.insertInto('log_files').values(all).execute()
+  await settle(db, files, { by: undefined })
   return true
 }
 
@@ -261,8 +295,15 @@ export async function setRemoved(db: Database, brand: string, id: string, by: st
     .execute()
 }
 
-export const deleteItem = (db: Database, brand: string, id: string) =>
-  db.deleteFrom('log').where('brand_id', '=', brand).where('id', '=', id).execute()
+export async function deleteItem(db: Database, brand: string, id: string) {
+  const files = await db.selectFrom('log_files').select('file_id').where('log_id', '=', id).execute()
+  await db.deleteFrom('log').where('brand_id', '=', brand).where('id', '=', id).execute()
+  await settle(
+    db,
+    files.map(each => each.file_id),
+    'for good',
+  )
+}
 
 /** All entries of a type, or a single one. */
 type Where = { type: string } | { entry: string }
@@ -274,15 +315,29 @@ const entriesOf = (db: Database, where: Where) =>
     .$if('entry' in where, query => query.where('id', '=', (where as { entry: string }).entry))
 
 /** Deletes every record of a field. */
-export const clearRecords = (db: Database, where: Where, field: string) =>
-  db.deleteFrom('log').where('field_id', '=', field).where('entry_id', 'in', entriesOf(db, where)).execute()
+export async function clearRecords(db: Database, where: Where, field: string, how: LetGo) {
+  const files = await db
+    .selectFrom('log_files')
+    .innerJoin('log', 'log.id', 'log_files.log_id')
+    .select('log_files.file_id')
+    .where('log.field_id', '=', field)
+    .where('log.entry_id', 'in', entriesOf(db, where))
+    .execute()
+  await db.deleteFrom('log').where('field_id', '=', field).where('entry_id', 'in', entriesOf(db, where)).execute()
+  await settle(
+    db,
+    files.map(each => each.file_id),
+    how,
+  )
+}
 
 /** Gives the records that one entry has for a field of its own to a field of its type. */
 export const moveRecords = (db: Database, entry: string, from: string, to: string) =>
   db.updateTable('log').set({ field_id: to }).where('entry_id', '=', entry).where('field_id', '=', from).execute()
 
-/** What a field says in each entry, as a value or as links. Nothing if it says nothing. */
-export type Newest = Pick<Saying, 'value' | 'links'>
+/** What a field says in each entry, as a value, as links or as files. Nothing if it says nothing. */
+export type Newest = Pick<Saying, 'value' | 'links' | 'files'>
+export const nothing: Newest = { links: [], files: [] }
 
 /** The newest record of a field. It is what the entry shows. */
 export async function newestOf(db: Database, where: Where, field: string): Promise<Map<string, Newest>> {
@@ -309,19 +364,43 @@ export async function newestOf(db: Database, where: Where, field: string): Promi
     .where('log_id', 'in', records.select('id'))
     .orderBy('place')
     .execute()
+  const files = await db
+    .selectFrom('log_files')
+    .select(['log_id', 'file_id'])
+    .where('log_id', 'in', records.select('id'))
+    .where('earlier', '=', 0)
+    .orderBy('place')
+    .execute()
   const to = Map.groupBy(links, each => each.log_id)
+  const has = Map.groupBy(files, each => each.log_id)
   return new Map(
     rows.map(each => [
       each.entry_id,
-      { ...readValue(each.value), links: (to.get(each.id) ?? []).map(each => each.to_id) },
+      {
+        ...readValue(each.value),
+        links: (to.get(each.id) ?? []).map(each => each.to_id),
+        files: (has.get(each.id) ?? []).map(each => each.file_id),
+      },
     ]),
   )
 }
 
 /** What a field says now in every entry of a type that has a value for it. */
 async function readNow(db: Database, type: string, field: StoredField): Promise<Map<string, Newest>> {
-  if (placeOf(field) !== 'links')
-    return new Map((await readField(db, type, field)).map(each => [each.entry, { value: each.value, links: [] }]))
+  const place = placeOf(field)
+  if (place === 'files') {
+    const files = await db
+      .selectFrom('file_uses')
+      .select(['entry_id', 'file_id'])
+      .where('field_id', '=', field.id)
+      .where('entry_id', 'in', entriesOf(db, { type }))
+      .orderBy('place')
+      .execute()
+    const by = Map.groupBy(files, each => each.entry_id)
+    return new Map([...by].map(([entry, files]) => [entry, { ...nothing, files: files.map(each => each.file_id) }]))
+  }
+  if (place !== 'links')
+    return new Map((await readField(db, type, field)).map(each => [each.entry, { ...nothing, value: each.value }]))
   const links = await db
     .selectFrom('links')
     .select(['from_id', 'to_id'])
@@ -330,7 +409,7 @@ async function readNow(db: Database, type: string, field: StoredField): Promise<
     .orderBy('place')
     .execute()
   const by = Map.groupBy(links, each => each.from_id)
-  return new Map([...by].map(([entry, links]) => [entry, { links: links.map(each => each.to_id) }]))
+  return new Map([...by].map(([entry, links]) => [entry, { ...nothing, links: links.map(each => each.to_id) }]))
 }
 
 /**
@@ -340,7 +419,6 @@ async function readNow(db: Database, type: string, field: StoredField): Promise<
 export async function startRunning(db: Database, brand: string, type: string, field: StoredField) {
   const now = await readNow(db, type, field)
   const newest = await newestOf(db, { type }, field.id)
-  const nothing: Newest = { links: [] }
   const left = [...new Set([...now.keys(), ...newest.keys()])].filter(
     each => !same(now.get(each) ?? nothing, newest.get(each) ?? nothing),
   )

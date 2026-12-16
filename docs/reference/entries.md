@@ -50,7 +50,7 @@ One flaw they found in themselves is worth remembering. The list ignores filters
 
 ## Calendar
 
-A month grid and an agenda list show what is scheduled and what went out, with colours for type and state. Overdue items are marked. Filters are kept in the page address so a view can be shared. The server limits the range to about two months per request.
+See [Calendar and dashboard](calendar-and-dashboard.md).
 
 ## For PocketOrganizer
 

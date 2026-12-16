@@ -2,6 +2,7 @@
 
 import { MutationCache, QueryCache, QueryClient, useQuery } from '@tanstack/react-query'
 import { type Problem, Refused } from '../shared/errors.ts'
+import type { FileInfo } from '../shared/files.ts'
 import type { List, Session } from '../shared/people.ts'
 import type { EntryType } from '../shared/types.ts'
 import { hasUnsaved } from './unsaved.ts'
@@ -9,7 +10,12 @@ import { hasUnsaved } from './unsaved.ts'
 export async function ask<T>(path: string, options?: RequestInit): Promise<T> {
   const answer = await fetch(`/api/v1${path}`, options)
   const body = (await answer.json().catch(() => undefined)) as { errors?: [Problem] } | undefined
-  if (answer.ok) return body as T
+  if (answer.ok) {
+    // Entries and logs say what the files in them are, so that nobody has to ask for each one.
+    const { files } = (body ?? {}) as { files?: FileInfo[] }
+    if (files) rememberFiles(files)
+    return body as T
+  }
   throw new Refused(
     ...(body?.errors ?? [{ code: 'unexpected', message: `The server answered with ${answer.status}.` }]),
   )
@@ -49,6 +55,32 @@ export const queries = new QueryClient({
     },
   },
 })
+
+export function rememberFiles(files: FileInfo[]) {
+  for (const each of files) queries.setQueryData(['file', each.id], each)
+}
+
+/** A file as it was last loaded, for code that runs outside a screen. */
+export const findFile = (id: string) => queries.getQueryData<FileInfo>(['file', id])
+
+/** Tells whatever shows a file that it was deleted. */
+export const onFileDeleted = (heard: (id: string) => void) => {
+  const listen = (event: Event) => heard((event as CustomEvent<string>).detail)
+  window.addEventListener('file-deleted', listen)
+  return () => window.removeEventListener('file-deleted', listen)
+}
+export const sayFileDeleted = (id: string) => window.dispatchEvent(new CustomEvent('file-deleted', { detail: id }))
+
+/** What is known about a file. It is gone when someone deleted it, or when this person can't open it. */
+export function useFile(id: string) {
+  const { data, error } = useQuery({
+    queryKey: ['file', id],
+    queryFn: () => ask<FileInfo>(`/files/${id}`),
+    staleTime: 5 * 60_000,
+  })
+  const isGone = isAbout(error, 'not_found')
+  return { file: isGone ? undefined : data, isGone }
+}
 
 export const useSession = () => useQuery({ queryKey: ['session'], queryFn: () => ask<Session>('/session') })
 

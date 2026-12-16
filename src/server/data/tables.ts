@@ -106,7 +106,7 @@ export interface Tables {
     values: Json<Record<string, unknown>>
     sort: Json<Record<string, string>>
     extra: ColumnType<string | StoredExtra[], string | undefined, string>
-    /** The same by kind and name, for shaping lists. A link has the ID of its field here. */
+    /** The same by kind and name, for shaping lists. Links and files have the ID of their field here. */
     extra_values: ColumnType<string | Record<string, unknown>, string | undefined, string>
     key_follows: Generated<number>
     once: string | null
@@ -149,6 +149,33 @@ export interface Tables {
     removed_at: string | null
   }
   log_links: { brand_id: string; log_id: string; to_id: string; place: number }
+  files: {
+    id: string
+    brand_id: string
+    name: string
+    type: string
+    size: number
+    hash: string
+    width: number | null
+    height: number | null
+    description: string
+    added_by: string
+    added_at: string
+    /** When it will be deleted, because nothing uses it. Empty while something does. */
+    remove_at: string | null
+    /** Who took it out of the last place it was used. */
+    let_go_by: string | null
+  }
+  file_uses: {
+    brand_id: string
+    entry_id: string
+    field_id: string
+    language: string
+    file_id: string
+    place: number
+  }
+  /** "earlier" is 1 when only what an item said before a correction has the file. */
+  log_files: { brand_id: string; log_id: string; file_id: string; place: number; earlier: number }
   views: {
     id: string
     brand_id: string

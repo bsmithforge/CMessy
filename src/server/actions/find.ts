@@ -10,6 +10,7 @@ import {
   type Condition,
   canGroup,
   canShow,
+  canSort,
   checkValue,
   type EntryList,
   type ExtraPart,
@@ -26,12 +27,13 @@ import {
 import { levelFor, type Person } from '../access.ts'
 import type { Database } from '../data/database.ts'
 import { nameEntries, readMany, type StoredEntry, searchTitles } from '../data/entries.ts'
+import { describeFiles } from '../data/files.ts'
 import { type Around, type Asked, type Column, findEntries, findValues, findWords } from '../data/find.ts'
 import { itemsWith, lastOf } from '../data/log.ts'
 import { extrasOf, peopleOf } from '../data/parts.ts'
 import { listTypes, type StoredType } from '../data/types.ts'
 import type { Tools } from '../tools.ts'
-import { linksOf, seenTypes, show } from './entries.ts'
+import { filesOf, linksOf, seenTypes, show } from './entries.ts'
 import { type Page, readPage, writePlace, wrongPlace } from './page.ts'
 import { findType } from './types.ts'
 
@@ -177,11 +179,7 @@ export async function checkShape(db: Database, person: Person, type: StoredType,
       if (found && !fits(found.part)) wrong(at(i), "This kind of field can't be used for that.")
       return found ? [{ column: found.column, down, ref: found.part.ref }] : []
     })
-  const sort = orders(
-    shape.sort,
-    i => `sort.${i}.field`,
-    each => each.kind !== 'file',
-  )
+  const sort = orders(shape.sort, i => `sort.${i}.field`, canSort)
   const [group] = orders(shape.group ? [shape.group] : [], () => 'group.field', canGroup)
   const columns = shape.columns?.flatMap((ref, i) => {
     const part = find(ref, `columns.${i}`)?.part
@@ -238,9 +236,13 @@ async function showMany(db: Database, person: Person, types: StoredType[], entri
   const targets = await nameEntries(db, person.brand.id, [
     ...new Set(entries.flatMap(each => linksOf(typeOf(each), each))),
   ])
+  const files = await describeFiles(
+    db,
+    entries.flatMap(each => filesOf(typeOf(each), each)),
+  )
   const ids = entries.map(each => each.id)
   const lasts = await lastOf(db, person.brand.id, ids, seenTypes(person))
-  return entries.map(each => show(person, typeOf(each), each, targets, lasts.get(each.id)))
+  return entries.map(each => show(person, typeOf(each), each, { targets, files }, lasts.get(each.id)))
 }
 
 /** The tags or the people to choose from in a condition. */
@@ -349,7 +351,7 @@ function whereIn(
     })),
   ]
   for (const { field, value } of places) {
-    if (value === undefined || field.kind === 'link') continue
+    if (value === undefined || field.kind === 'link' || field.kind === 'file') continue
     const said = inWords(value, field, zone)
     const digits = field.kind === 'phone' ? rules.phone.sort!(value) : ''
     const word = missing.find(each => plain(said).includes(each) || digits.includes(each))

@@ -40,6 +40,7 @@ function pretend(start?: Record<string, unknown>) {
       values,
       extra,
       linked: [],
+      files: [],
       last: {},
       marker,
       added: trace,

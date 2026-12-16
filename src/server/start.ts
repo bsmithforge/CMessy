@@ -3,18 +3,20 @@
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { serve } from '@hono/node-server'
+import { cleanFiles } from './actions/files.ts'
 import { prepareSetup } from './actions/setup.ts'
 import { emptyTrash } from './actions/trash.ts'
 import { looksTemporary, openFolder } from './data/folder.ts'
 import { secretChanged } from './data/install.ts'
 import { createSessions } from './data/sign-in.ts'
-import { type JobKind, startJobs } from './jobs.ts'
+import { startJobs } from './jobs.ts'
 import { CannotRun, say } from './problem.ts'
 import { createApp } from './routes/app.ts'
 import type { Settings } from './settings.ts'
 import type { Tools } from './tools.ts'
 
-const jobs: Record<string, JobKind> = { empty_trash: emptyTrash }
+/** Long enough for a large file over a slow connection. */
+const longestUpload = 60 * 60 * 1000
 
 const isOwnComputer = (address: string) => /^(localhost|127\..*|\[::1\]|.*\.localhost)$/.test(new URL(address).hostname)
 
@@ -31,11 +33,20 @@ export async function start(settings: Settings, webFolder: string) {
   if (await secretChanged(db, secret))
     say("WARNING: The app secret isn't the one used before, so everyone has to sign in again.")
 
-  const tools: Tools = { db, sessions: createSessions(db, secret, settings.address), address: settings.address }
+  const tools: Tools = {
+    db,
+    sessions: createSessions(db, secret, settings.address),
+    address: settings.address,
+    files: folder.files,
+    mostUpload: settings.mostUpload * 1024 * 1024,
+  }
   const code = await prepareSetup(tools, settings.setupCode)
   const app = createApp(tools, webFolder, settings.proxies)
   const server = await new Promise<Server>((ready, failed) => {
-    const server = serve({ fetch: app.fetch, port: settings.port }, () => ready(server)) as Server
+    const server = serve(
+      { fetch: app.fetch, port: settings.port, serverOptions: { requestTimeout: longestUpload } },
+      () => ready(server),
+    ) as Server
     server.once('error', failed)
   }).catch(async error => {
     await folder.close()
@@ -43,7 +54,7 @@ export async function start(settings: Settings, webFolder: string) {
       ? new CannotRun(`Port ${settings.port} is already in use. Stop the other program, or set PORT to another number.`)
       : error
   })
-  const stopJobs = await startJobs(db, jobs)
+  const stopJobs = await startJobs(db, { empty_trash: emptyTrash(folder.files), clean_files: cleanFiles(folder.files) })
 
   return {
     /** Claims a new install. Empty once it is set up. */

@@ -6,14 +6,16 @@ import { plain } from '../../shared/keys.ts'
 import { isPostgres } from './column-types.ts'
 import { copiesOf, writeWords } from './copies.ts'
 import type { Database } from './database.ts'
+import { filesOf, settle, writeFiles } from './files.ts'
 import { newId } from './ids.ts'
+import { mainLanguage } from './languages.ts'
 import { readJson, type Tables } from './tables.ts'
 import type { StoredField, StoredType } from './types.ts'
-import { mainLanguage, placeOf } from './values.ts'
+import { placeOf } from './values.ts'
 
 /** By the ID of the field, wherever they are stored. */
 export type StoredValues = Record<string, unknown>
-/** Links of such a field are with all the others. */
+/** Links and files of such a field are with all the others. */
 export type StoredExtra = Omit<ExtraField, 'last'>
 
 export interface StoredEntry {
@@ -29,6 +31,8 @@ export interface StoredEntry {
   texts: Record<string, string>
   /** What each field links to, in order. */
   links: Record<string, string[]>
+  /** The files in each field, in order. */
+  files: Record<string, string[]>
   extra: StoredExtra[]
   /** One for what is shared, and one for this language. Each goes up when its part changes. */
   markers: [shared: number, own: number]
@@ -72,6 +76,12 @@ async function readEntries(db: Database, rows: Row[], withTexts: boolean): Promi
     .where('from_id', 'in', ids)
     .orderBy('place')
     .execute()
+  const files = await db
+    .selectFrom('file_uses')
+    .select(['entry_id', 'field_id', 'file_id'])
+    .where('entry_id', 'in', ids)
+    .orderBy('place')
+    .execute()
   const texts = withTexts
     ? await db
         .selectFrom('texts')
@@ -91,6 +101,7 @@ async function readEntries(db: Database, rows: Row[], withTexts: boolean): Promi
       own: readJson(row.own),
       texts: Object.fromEntries(texts.filter(each => each.entry_id === row.id).map(each => [each.field_id, each.text])),
       links: {},
+      files: {},
       extra: readJson(row.extra),
       markers: [row.marker, row.own_marker],
       added: { at: row.created_at, by: { id: row.adder_id, name: row.adder_name } },
@@ -99,6 +110,8 @@ async function readEntries(db: Database, rows: Row[], withTexts: boolean): Promi
     }
     for (const { from_id, field_id, to_id } of links)
       if (from_id === row.id) entry.links[field_id] = [...(entry.links[field_id] ?? []), to_id]
+    for (const { entry_id, field_id, file_id } of files)
+      if (entry_id === row.id) entry.files[field_id] = [...(entry.files[field_id] ?? []), file_id]
     return entry
   })
 }
@@ -150,6 +163,7 @@ export interface Writing {
   /** Only those that changed. An empty one is removed. */
   texts: Record<string, string>
   links: Record<string, string[]>
+  files: Record<string, string[]>
 }
 
 export async function addEntry(
@@ -196,6 +210,7 @@ export async function addEntry(
   await writeTexts(db, id, writing.texts)
   await writeWords(db, id, mainLanguage, copies.words)
   await writeLinks(db, brand, id, writing.links)
+  await writeFiles(db, brand, id, writing.files, by)
   return id
 }
 
@@ -243,6 +258,7 @@ export async function changeEntry(
   const keep = untouched.map(each => each.id)
   await writeWords(db, id, mainLanguage, copies.words, keep)
   await writeLinks(db, brand, id, writing.links)
+  await writeFiles(db, brand, id, writing.files, by)
   return true
 }
 
@@ -299,7 +315,10 @@ export async function setTrashed(db: Database, brand: string, id: string, at: st
     .execute()
 }
 
-/** Deletes an entry with its text and links. Entries that linked to it change too, so their markers go up. */
+/**
+ * Deletes an entry with its text, its links, and the files that nothing else uses.
+ * Entries that linked to it change too, so their markers go up.
+ */
 export async function deleteEntry(db: Database, brand: string, id: string) {
   await db
     .updateTable('entries')
@@ -307,7 +326,9 @@ export async function deleteEntry(db: Database, brand: string, id: string) {
     .where('brand_id', '=', brand)
     .where('id', 'in', db.selectFrom('links').select('from_id').where('to_id', '=', id))
     .execute()
+  const files = await filesOf(db, id)
   await db.deleteFrom('entries').where('brand_id', '=', brand).where('id', '=', id).execute()
+  await settle(db, files, 'for good')
 }
 
 /** Entries that have been in the trash since before some moment. */

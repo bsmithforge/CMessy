@@ -19,7 +19,8 @@ Each page explains how one part works, then ends with **For PocketOrganizer**: w
 | [Architecture](architecture.md) | Layers, the path of a request, configuration | Phase 1 |
 | [Database](database.md) | Engines, transactions, migrations | Phase 1 |
 | [Content types](content-types.md) | Types, fields, relationships, validation, templates | Phase 1 |
-| [Entries](entries.md) | States, languages, conflicts, lists, calendar | Phase 1 |
+| [Entries](entries.md) | States, languages, conflicts, lists | Phase 1 |
+| [Calendar and dashboard](calendar-and-dashboard.md) | Dates, and the first screen | Phases 1 and 2 |
 | [The editor](editor.md) | Rich text, saving, history, comments, working together | Phase 1 |
 | [Accounts and security](accounts-and-security.md) | Setup, sign-in, roles, tokens, defences | Phase 1 |
 | [Files](files.md) | Uploads, storage, where files are used | Phase 1 |

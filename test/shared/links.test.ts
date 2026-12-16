@@ -1,5 +1,13 @@
 import { describe, expect, test } from 'vitest'
-import { entriesIn, linkedEntry, linkToEntry, safeAddress } from '../../src/shared/text/links.ts'
+import {
+  entriesIn,
+  filesIn,
+  linkedEntry,
+  linkedFile,
+  linkToEntry,
+  linkToFile,
+  safeAddress,
+} from '../../src/shared/text/links.ts'
 
 const one = '019b2f00-0000-7000-8000-000000000001'
 const two = '019b2f00-0000-7000-8000-000000000002'
@@ -70,4 +78,57 @@ test.each([
   ['', false],
 ])('only a web, mail or phone address can be opened: %j', (address, opens) => {
   expect(safeAddress(address)).toBe(opens ? address : undefined)
+})
+
+describe('files in a text', () => {
+  const [x, y] = ['019b2f00-0000-7000-8000-0000000000f1', '019b2f00-0000-7000-8000-0000000000f2']
+  const [fx, fy] = [`file:${x}`, `file:${y}`]
+
+  test('are found in order, once, whether they are shown or linked, wherever that can be', () => {
+    expect(filesIn(`![a](${fy}) and [b](${fx}) and ![c](${fy})`)).toEqual([y, x])
+    expect(filesIn(`[**a**](${fx}) [![i](${fy})](${fx})`)).toEqual([x, y])
+    expect(filesIn(`> - ![a](${fx})\n\n| a |\n| - |\n| [y](${fy}) |\n\nNote[^1]\n\n[^1]: ![z](${fx})`)).toEqual([x, y])
+    expect(filesIn(`![a][r] and [b][s]\n\n[r]: ${fx}\n[s]: ${fy}`)).toEqual([x, y])
+    expect(filesIn(`<${fx}>`)).toEqual([x])
+    expect(filesIn(`![a](${fx} "title")`)).toEqual([x])
+  })
+
+  test('are not found in anything else, and an address that is only kept apart is not enough', () => {
+    for (const text of [
+      `\`![x](${fx})\``,
+      `\`\`\`\n![x](${fx})\n\`\`\``,
+      `    ![x](${fx})`,
+      `!\\[x](${fx})`,
+      `<a href="${fx}">x</a>`,
+      `<img src="${fx}">`,
+      `${fx} and [x](${fx}/more)`,
+      `![x](${fx.toUpperCase()})`,
+      `![x](file:${x.slice(1)})`,
+      `![x](file:${x}0)`,
+      `![x](${fx.replace(':', '%3A')})`,
+      `![x](entry:${x})`,
+      '![x](file:)',
+      `[r]: ${fx}`,
+      '',
+    ])
+      expect(filesIn(text), text).toEqual([])
+    expect(filesIn(`![x][r]\n\n[r]: ${fx}\n[R]: ${fy}`)).toEqual([x])
+    expect(filesIn(`![x][r]\n\n[r]: ${fx}\n[r]: ${fy}`)).toEqual([x])
+  })
+
+  test('are not mixed up with links to entries, and each is only found by its own', () => {
+    const text = `[a](entry:${x}) ![b](${fy}) [c](${fx})`
+    expect(filesIn(text)).toEqual([y, x])
+    expect(entriesIn(text)).toEqual([x])
+    expect(entriesIn(`![a](${fx})`)).toEqual([])
+    expect(filesIn(`![a](entry:${x})`)).toEqual([])
+  })
+
+  test('are written and read back by their ID', () => {
+    expect(linkToFile(x)).toBe(fx)
+    expect(linkedFile(fx)).toBe(x)
+    expect(linkedFile(`entry:${x}`)).toBeUndefined()
+    expect(linkedFile('https://example.com')).toBeUndefined()
+    expect(filesIn(`![a](${linkToFile(y)})`)).toEqual([y])
+  })
 })

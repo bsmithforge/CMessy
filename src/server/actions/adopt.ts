@@ -51,6 +51,7 @@ export async function adoptField(
       running: moved.some(each => each.extra.running),
       ...(unit ? { unit } : {}),
       ...(kind === 'link' ? { many: true, to: [] } : {}),
+      ...(kind === 'file' ? { many: true } : {}),
     }
     const { fields, problems } = await checkFields([...type.fields, added], circumstances(db, person, type))
     refuse(problems.map(each => ({ ...each, field: 'name' })))
@@ -59,7 +60,7 @@ export async function adoptField(
 
     const isOwn = placeOf(field) === 'versions'
     for (const { entry, extra } of moved) {
-      const { key, keyFollows, links } = entry
+      const { key, keyFollows, links, files } = entry
       const value = extra.value === undefined ? {} : { [field.id]: extra.value }
       const saved = await changeEntry(
         db,
@@ -74,6 +75,7 @@ export async function adoptField(
           extra: entry.extra.filter(each => each !== extra),
           texts: {},
           links: kind === 'link' ? { [extra.id]: [], [field.id]: links[extra.id] ?? [] } : {},
+          files: kind === 'file' ? { [extra.id]: [], [field.id]: files[extra.id] ?? [] } : {},
         },
         { raises: { shared: true, own: isOwn } },
       )

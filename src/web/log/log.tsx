@@ -257,7 +257,7 @@ function Content({ said, field, linked }: { said: Said; field: LoggedField | und
   return (
     <>
       {field && (
-        <div className="flex flex-wrap items-baseline gap-x-2">
+        <div className={`flex flex-wrap gap-x-2 ${field.kind === 'file' ? 'items-start' : 'items-baseline'}`}>
           <span className="font-medium">{t('list.nameOf', { name: field.name })}</span>
           {isEmpty(value) ? (
             <span className="text-muted-foreground">{t('log.empty')}</span>

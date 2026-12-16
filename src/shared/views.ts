@@ -105,10 +105,7 @@ export const extraKey = (kind: Kind, name: string) =>
 export const partsOf = (type: Pick<EntryType, 'fields'>, extra: ExtraPart[] = []): Part[] => [
   ...type.fields
     .filter(each => !each.hidden)
-    .flatMap(({ id, ...field }) => [
-      ...(field.kind === 'file' ? [] : [{ ref: id, ...field }]),
-      ...(field.running ? [lastOf(id, field.name)] : []),
-    ]),
+    .flatMap(({ id, ...field }) => [{ ref: id, ...field }, ...(field.running ? [lastOf(id, field.name)] : [])]),
   ...extra.flatMap(({ ref, name, kind, unit, running }) => [
     { ref, name, kind, many: true, ...(unit ? { unit } : {}) },
     ...(running ? [lastOf(ref, name)] : []),
@@ -137,7 +134,7 @@ export const testsOf: Record<PartKind, Test[]> = {
   choices: pick,
   tags: pick,
   link: pick,
-  file: [],
+  file: always,
   url: words,
   email: words,
   phone: words,
@@ -149,8 +146,11 @@ export const testsOf: Record<PartKind, Test[]> = {
 
 /** Every entry would have a group of its own by these. */
 export const canGroup = ({ kind, title }: Part) => !title && !['long_text', 'rich_text', 'file'].includes(kind)
-/** Formatted text is too long for a table. */
+/** Formatted text is too long for a table, and pictures would be too large. */
 export const canShow = ({ kind, title }: Part) => !title && !['rich_text', 'file'].includes(kind)
+
+/** Files have no order of their own. */
+export const canSort = ({ kind }: Part) => kind !== 'file'
 
 export const needsValue = (test: Test) => !['yes', 'no', 'empty', 'not_empty'].includes(test)
 

@@ -1,0 +1,273 @@
+// What is known about files, and where they are used. A file that nothing uses is deleted after a while.
+
+import { type ExpressionBuilder, sql } from 'kysely'
+import { daysInTrash } from '../../shared/entries.ts'
+import type { FileInfo } from '../../shared/files.ts'
+import type { Database } from './database.ts'
+import { mainLanguage } from './languages.ts'
+import type { Tables } from './tables.ts'
+
+export interface NewFile extends Omit<FileInfo, 'added' | 'description'> {
+  hash: string
+  by: string
+}
+
+/** Who wants to open a file, and what they can see. */
+export interface Eyes {
+  user: string
+  /** The types whose entries they can see, and among those the ones they can change. */
+  seen: string[]
+  edited: string[]
+  /** Fields that were removed from a type. What is in them can't be seen by anyone. */
+  hidden: string[]
+}
+
+const afterWait = () => new Date(Date.now() + daysInTrash * 24 * 60 * 60 * 1000).toISOString()
+
+/** Adds a file that nothing uses yet. */
+export async function addFile(db: Database, brand: string, { id, name, type, size, by, ...file }: NewFile) {
+  await db
+    .insertInto('files')
+    .values({
+      ...{ id, brand_id: brand, name, type, size, hash: file.hash },
+      width: file.width ?? null,
+      height: file.height ?? null,
+      description: '',
+      added_by: by,
+      added_at: new Date().toISOString(),
+      remove_at: afterWait(),
+      let_go_by: null,
+    })
+    .execute()
+}
+
+type From = ExpressionBuilder<Tables, 'files'>
+const isUsed = ({ or, exists, selectFrom }: From) =>
+  or([
+    exists(selectFrom('file_uses').select('file_id').whereRef('file_uses.file_id', '=', 'files.id')),
+    exists(selectFrom('log_files').select('file_id').whereRef('log_files.file_id', '=', 'files.id')),
+  ])
+
+/** One that is about to be deleted counts as gone. */
+const isThere = ({ or, eb }: From) =>
+  or([eb('files.remove_at', 'is', null), eb('files.remove_at', '>', new Date().toISOString())])
+
+/**
+ * Which of these files someone may open: those used by an entry they can see. One that nothing uses
+ * is only for whoever added it, or took it out of the last place that did.
+ */
+export async function openable(db: Database, brand: string, ids: string[], eyes: Eyes): Promise<string[]> {
+  if (!ids.length) return []
+  const { user, seen, edited, hidden } = eyes
+  // An empty list is an error in one of the databases.
+  const some = (list: string[]) => [...list, '']
+  const rows = await db
+    .selectFrom('files')
+    .select('files.id')
+    .where('files.brand_id', '=', brand)
+    .where('files.id', 'in', ids)
+    .where(isThere)
+    .where(from => {
+      const { or, and, eb, exists, not, selectFrom } = from
+      const mine = or([eb('files.added_by', '=', user), eb('files.let_go_by', '=', user)])
+      const inFields = selectFrom('file_uses')
+        .innerJoin('entries', 'entries.id', 'file_uses.entry_id')
+        .select('file_uses.file_id')
+        .whereRef('file_uses.file_id', '=', 'files.id')
+        .where('file_uses.field_id', 'not in', some(hidden))
+        .where('entries.type_id', 'in', some(seen))
+        .where(({ or, eb }) => or([eb('entries.trashed_at', 'is', null), eb('entries.type_id', 'in', some(edited))]))
+      const inLogs = selectFrom('log_files')
+        .innerJoin('log', 'log.id', 'log_files.log_id')
+        .innerJoin('entries', 'entries.id', 'log.entry_id')
+        .select('log_files.file_id')
+        .whereRef('log_files.file_id', '=', 'files.id')
+        .where(({ or, eb }) => or([eb('log.field_id', 'is', null), eb('log.field_id', 'not in', some(hidden))]))
+        .where('entries.type_id', 'in', some(seen))
+        .where(({ or, and, eb }) =>
+          or([
+            and([eb('entries.trashed_at', 'is', null), eb('log.removed_at', 'is', null)]),
+            eb('entries.type_id', 'in', some(edited)),
+          ]),
+        )
+      return or([and([not(isUsed(from)), mine]), exists(inFields), exists(inLogs)])
+    })
+    .execute()
+  return rows.map(each => each.id)
+}
+
+/** What is known about these files, in the same order. Anyone who sees it must be allowed to. */
+export async function describeFiles(db: Database, ids: Iterable<string>): Promise<FileInfo[]> {
+  const all = [...new Set(ids)]
+  const found = new Map<string, FileInfo>()
+  for (let i = 0; i < all.length; i += 500) {
+    const rows = await db
+      .selectFrom('files')
+      .innerJoin('users', 'users.id', 'files.added_by')
+      .select(['files.id', 'files.name', 'files.type', 'files.size', 'files.width', 'files.height'])
+      .select(['files.description', 'files.added_at', 'files.added_by', 'users.name as adder'])
+      .where('files.id', 'in', all.slice(i, i + 500))
+      .where(isThere)
+      .execute()
+    for (const { width, height, added_at: at, added_by: id, adder: name, ...row } of rows)
+      found.set(row.id, { ...row, ...(width && height ? { width, height } : {}), added: { at, by: { id, name } } })
+  }
+  return all.flatMap(each => found.get(each) ?? [])
+}
+
+export const hashOf = (db: Database, id: string) =>
+  db.selectFrom('files').select('hash').where('id', '=', id).executeTakeFirstOrThrow()
+
+export const changeFile = (db: Database, id: string, change: { name?: string; description?: string }) =>
+  db.updateTable('files').set(change).where('id', '=', id).execute()
+
+/** One place that uses a file. A note has no field. */
+export interface Use {
+  entry: string
+  type: string
+  field: string | null
+  trashed: boolean
+  /** It was taken out of the log, where only editors still see it. */
+  removed: boolean
+}
+
+export async function usesOf(db: Database, file: string): Promise<Use[]> {
+  const inFields = await db
+    .selectFrom('file_uses')
+    .innerJoin('entries', 'entries.id', 'file_uses.entry_id')
+    .select(['entries.id as entry', 'entries.type_id as type', 'entries.trashed_at', 'file_uses.field_id as field'])
+    .where('file_uses.file_id', '=', file)
+    .orderBy('entries.id', 'desc')
+    .execute()
+  const inLogs = await db
+    .selectFrom('log_files')
+    .innerJoin('log', 'log.id', 'log_files.log_id')
+    .innerJoin('entries', 'entries.id', 'log.entry_id')
+    .select(['entries.id as entry', 'entries.type_id as type', 'entries.trashed_at', 'log.field_id as field'])
+    .select('log.removed_at')
+    .where('log_files.file_id', '=', file)
+    .orderBy('entries.id', 'desc')
+    .execute()
+  return [
+    ...inFields.map(each => ({ ...each, removed: false })),
+    ...inLogs.map(({ removed_at, ...each }) => ({ ...each, removed: removed_at !== null })),
+  ].map(({ trashed_at, ...each }) => ({ ...each, trashed: trashed_at !== null }))
+}
+
+/**
+ * Takes a file out of everything that uses it, and has it deleted next. Entries that used it
+ * have changed, so their markers go up.
+ */
+export async function giveUpFile(db: Database, id: string) {
+  const { entries, logs } = {
+    entries: db.selectFrom('file_uses').select('entry_id').where('file_id', '=', id),
+    logs: db.selectFrom('log_files').select('log_id').where('file_id', '=', id),
+  }
+  await db
+    .updateTable('entries')
+    .set(({ eb }) => ({ marker: eb('marker', '+', 1) }))
+    .where('id', 'in', entries)
+    .execute()
+  await db
+    .updateTable('log')
+    .set(({ eb }) => ({ marker: eb('marker', '+', 1) }))
+    .where('id', 'in', logs)
+    .execute()
+  await db.deleteFrom('file_uses').where('file_id', '=', id).execute()
+  await db.deleteFrom('log_files').where('file_id', '=', id).execute()
+  await db.updateTable('files').set({ remove_at: new Date().toISOString() }).where('id', '=', id).execute()
+}
+
+/** How files stopped being used: taken out by someone, who can still change their mind, or deleted for good. */
+export type LetGo = { by: string | undefined } | 'for good'
+
+/** Works out whether these files are still used, after something that had them changed. */
+export async function settle(db: Database, files: Iterable<string>, how: LetGo) {
+  const all = [...new Set(files)]
+  const left =
+    how === 'for good'
+      ? { remove_at: new Date().toISOString(), let_go_by: null }
+      : { remove_at: afterWait(), let_go_by: how.by ?? null }
+  for (let i = 0; i < all.length; i += 500) {
+    const some = all.slice(i, i + 500)
+    await db
+      .updateTable('files')
+      .set({ remove_at: null, let_go_by: null })
+      .where('id', 'in', some)
+      .where('remove_at', 'is not', null)
+      .where(isUsed)
+      .execute()
+    await db
+      .updateTable('files')
+      .set(left)
+      .where('id', 'in', some)
+      .where('remove_at', 'is', null)
+      .where(from => from.not(isUsed(from)))
+      .execute()
+  }
+}
+
+/** The files that some entries use, in their fields and in their logs. */
+export async function filesOf(db: Database, entry: string): Promise<string[]> {
+  const inFields = await db.selectFrom('file_uses').select('file_id').where('entry_id', '=', entry).execute()
+  const inLog = await db
+    .selectFrom('log_files')
+    .innerJoin('log', 'log.id', 'log_files.log_id')
+    .select('log_files.file_id')
+    .where('log.entry_id', '=', entry)
+    .execute()
+  return [...inFields, ...inLog].map(each => each.file_id)
+}
+
+/** Replaces the files in some fields of an entry. */
+export async function writeFiles(
+  db: Database,
+  brand: string,
+  entry: string,
+  files: Record<string, string[]>,
+  by: string | undefined,
+) {
+  const fields = Object.keys(files)
+  if (!fields.length) return
+  const inFields = db.selectFrom('file_uses').select('file_id').where('entry_id', '=', entry)
+  const before = await inFields.where('field_id', 'in', fields).execute()
+  await db.deleteFrom('file_uses').where('entry_id', '=', entry).where('field_id', 'in', fields).execute()
+  const rows = Object.entries(files).flatMap(([field_id, ids]) =>
+    ids.map((file_id, place) => ({
+      ...{ brand_id: brand, entry_id: entry, field_id, language: mainLanguage },
+      file_id,
+      place,
+    })),
+  )
+  if (rows.length) await db.insertInto('file_uses').values(rows).execute()
+  await settle(
+    db,
+    [...before, ...rows].map(each => each.file_id),
+    { by },
+  )
+}
+
+/** Files whose time is up, a few at a time. */
+export const filesToRemove = async (db: Database, limit: number) =>
+  (
+    await db
+      .selectFrom('files')
+      .select('id')
+      .where('remove_at', '<=', new Date().toISOString())
+      .where(from => from.not(isUsed(from)))
+      .orderBy('id')
+      .limit(limit)
+      .execute()
+  ).map(each => each.id)
+
+export const removeFiles = (db: Database, ids: string[]) =>
+  db.deleteFrom('files').where('id', 'in', ids).where(sql<boolean>`remove_at is not null`).execute()
+
+/** For a backup, which was copied while files were still being deleted. It forgets those as well. */
+export async function forgetMissingFiles(db: Database, isThere: (id: string) => boolean) {
+  const all = await db.selectFrom('files').select('id').execute()
+  for (const { id } of all.filter(each => !isThere(each.id))) {
+    await giveUpFile(db, id)
+    await removeFiles(db, [id])
+  }
+}

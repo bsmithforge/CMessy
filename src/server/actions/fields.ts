@@ -17,10 +17,12 @@ import { needs, notFound, type Person } from '../access.ts'
 import { record } from '../data/activity.ts'
 import { save } from '../data/database.ts'
 import { newId } from '../data/ids.ts'
+import { mainLanguage } from '../data/languages.ts'
 import { addItems, changeItem, clearRecords, newestOf, readRecords, type StoredItem } from '../data/log.ts'
 import type { StoredField, StoredType } from '../data/types.ts'
-import { clearField, type FieldValue, mainLanguage, readField, titlesOf, writeField } from '../data/values.ts'
+import { clearField, type FieldValue, readField, titlesOf, writeField } from '../data/values.ts'
 import type { Tools } from '../tools.ts'
+import { removeUnused } from './files.ts'
 import { findType, oneType, saveType } from './types.ts'
 
 type Db = Tools['db']
@@ -98,7 +100,7 @@ export async function convertField(
         [...(await newestOf(db, { type: typeId }, field.id))]
           .filter(([, { value }]) => value !== undefined)
           .map(([entry, { value }]) => ({ entry, language: mainLanguage, value }))
-      await clearField(db, typeId, from)
+      await clearField(db, typeId, from, { by: person.id })
       const converted = results.flatMap(({ made, ...each }) => (made ? [{ ...each, value: made.value }] : []))
       await writeField(db, to, from.running ? await newest(to) : converted)
       const fields = type.fields.map(each => (each.id === from.id ? to : each))
@@ -205,7 +207,13 @@ async function examples(
 }
 
 /** Deletes a hidden field and every value it has. This can't be undone. */
-export async function deleteField({ db }: Tools, person: Person, typeId: string, fieldId: string, marker: number) {
+export async function deleteField(
+  { db, files }: Tools,
+  person: Person,
+  typeId: string,
+  fieldId: string,
+  marker: number,
+) {
   needs(person, 'types')
   needs(person, 'purge')
   await save(db, async db => {
@@ -216,9 +224,10 @@ export async function deleteField({ db }: Tools, person: Person, typeId: string,
         code: 'not_hidden',
         message: 'Hide this field first. Its values can then be deleted for good.',
       })
-    await clearField(db, typeId, field)
-    await clearRecords(db, { type: typeId }, fieldId)
+    await clearField(db, typeId, field, 'for good')
+    await clearRecords(db, { type: typeId }, fieldId, 'for good')
     await saveType(db, person, { ...type, fields: type.fields.filter(each => each.id !== fieldId), marker })
     await record(db, { action: 'field_deleted', brand: person.brand.id, user: person.id, subject: typeId })
   })
+  await removeUnused(db, files)
 }

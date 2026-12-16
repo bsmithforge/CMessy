@@ -152,6 +152,25 @@
   }
 }
 
+/* How far something is. Browsers draw their own unless every part of it is set. */
+.progress {
+  appearance: none;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  background: var(--secondary);
+
+  &::-webkit-progress-bar {
+    background: var(--secondary);
+  }
+  &::-webkit-progress-value {
+    background: var(--primary);
+  }
+  &::-moz-progress-bar {
+    background: var(--primary);
+  }
+}
+
 /* Formatted text, the same while writing and while reading. */
 .formatted {
   overflow-wrap: break-word;
@@ -290,6 +309,14 @@
     padding: 0.05em 0.4em;
     font-size: 0.9em;
     color: var(--muted-foreground);
+  }
+  img {
+    border-radius: var(--radius);
+  }
+  .picture {
+    display: inline-block;
+    max-width: 100%;
+    vertical-align: top;
   }
   .locked {
     border: 1px dashed var(--input);

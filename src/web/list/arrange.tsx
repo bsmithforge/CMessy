@@ -3,7 +3,7 @@
 import { PlusIcon, XIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { EntryType } from '../../shared/types.ts'
-import { canGroup, canShow, mostOf, type Order, type PartKind, type Shape } from '../../shared/views.ts'
+import { canGroup, canShow, canSort, mostOf, type Order, type PartKind, type Shape } from '../../shared/views.ts'
 import { Button } from '../parts/button.tsx'
 import { Select } from '../parts/select.tsx'
 import { PartSelect } from './filter.tsx'
@@ -58,7 +58,7 @@ export function SortPanel({ parts, shape: { sort }, onChange }: Props) {
   const rows = sort.length ? sort : [{ field: '' }]
   const set = (i: number, order: Order) =>
     onChange({ sort: rows.map((each, at) => (at === i ? order : each)).filter(each => each.field) })
-  const usable = parts.filter(each => each.kind !== 'file')
+  const usable = parts.filter(canSort)
   const next = usable.find(part => !sort.some(each => each.field === part.ref))
   return (
     <div className="flex flex-col gap-3">

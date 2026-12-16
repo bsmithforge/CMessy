@@ -8,6 +8,7 @@ import type { Moment } from '../../shared/fields/date.ts'
 import { isEmpty } from '../../shared/fields/index.ts'
 import type { Field } from '../../shared/types.ts'
 import { useTypes } from '../api.ts'
+import { Files } from '../files/view.tsx'
 import { TypeIcon } from '../parts/type-icon.tsx'
 import { useMe } from '../screens/shell.tsx'
 import { formatDay, formatMoment, formatNumber } from '../text/format.ts'
@@ -84,6 +85,8 @@ export function Value({ field, value, linked = [] }: { field: Kindly; value: unk
           ))}
         </span>
       )
+    case 'file':
+      return <Files ids={(value ?? []) as string[]} />
     case 'url':
       // Checked by the server too, so it can't be anything but a web address.
       return /^https?:/i.test(text) ? (

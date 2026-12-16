@@ -8,10 +8,13 @@ import { CannotRun, say } from '../problem.ts'
 import { refreshCopies } from './copies.ts'
 import { checkVersion, connect, type Database, update } from './database.ts'
 import { claimFile, copySqlite, NodeSqliteDialect, openSqlite } from './sqlite.ts'
+import { folderStorage, type Storage } from './storage.ts'
 
 export const places = (folder: string) => ({
   database: join(folder, 'database.db'),
   files: join(folder, 'files'),
+  /** What is still arriving. Apart from the files, so that a backup never copies half of one. */
+  uploads: join(folder, 'uploads'),
   secret: join(folder, 'secret'),
   backups: join(folder, 'backups'),
   lock: join(folder, 'running.lock'),
@@ -19,6 +22,7 @@ export const places = (folder: string) => ({
 
 export interface OpenFolder {
   db: Database
+  files: Storage
   secret: string
   close(): Promise<void>
 }
@@ -39,6 +43,7 @@ export async function openFolder(folder: string, secret = ''): Promise<OpenFolde
     for (const each of [place.files, place.backups]) mkdirSync(each, { recursive: true })
     return {
       db,
+      files: folderStorage(place),
       secret: secret || ownSecret(place.secret),
       async close() {
         await db.destroy()

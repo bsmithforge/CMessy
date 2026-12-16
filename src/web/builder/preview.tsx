@@ -7,6 +7,7 @@ import { startValue } from '../../shared/fields/start.ts'
 import type { Field } from '../../shared/types.ts'
 import { change, draftFrom } from '../entry/draft.ts'
 import { EntryField } from '../entry/fields.tsx'
+import { MayUpload } from '../files/upload.ts'
 import type { Newest } from '../log/running.tsx'
 import { Button } from '../parts/button.tsx'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../parts/dialog.tsx'
@@ -22,7 +23,9 @@ export function Preview({ fields }: { fields: Field[] }) {
           <DialogTitle>{t('type.tryTitle')}</DialogTitle>
           <DialogDescription>{t('type.tryHint')}</DialogDescription>
         </DialogHeader>
-        <Form fields={fields} />
+        <MayUpload value={false}>
+          <Form fields={fields} />
+        </MayUpload>
       </DialogContent>
     </Dialog>
   )

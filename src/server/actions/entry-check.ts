@@ -14,6 +14,7 @@ import { nameEntries, type StoredEntry, type StoredExtra, type StoredValues, typ
 import { newId } from '../data/ids.ts'
 import type { StoredType } from '../data/types.ts'
 import { placeOf } from '../data/values.ts'
+import { checkFiles, filesInText } from './files.ts'
 
 /** A field of its own for one entry. Those that aren't mentioned stay as they are. */
 export interface ExtraInput {
@@ -32,7 +33,7 @@ export interface ValuesInput {
   extra: ExtraInput[]
 }
 
-type Change = Pick<Writing, 'shared' | 'own' | 'extra' | 'texts' | 'links'>
+type Change = Pick<Writing, 'shared' | 'own' | 'extra' | 'texts' | 'links' | 'files'>
 type Wrong = (code: Problem['code'], field: string, message: string) => void
 const isRunning = (name: string) => `"${name}" keeps every value with its date. Add the new one to the log instead.`
 
@@ -50,6 +51,7 @@ export async function checkValues(
   const own: StoredValues = { ...before?.own }
   const texts: Record<string, string> = {}
   const links: Record<string, string[]> = {}
+  const files: Record<string, string[]> = {}
 
   const set = (record: StoredValues, id: string, value: unknown) => {
     if (value === undefined) delete record[id]
@@ -76,6 +78,13 @@ export async function checkValues(
       links[field.id] = ids
       continue
     }
+    if (field.kind === 'file') {
+      const ids = await checkFiles(db, person, field, given, message => wrong('invalid_value', at, message))
+      if (field.running && before && !same(ids, before.files[field.id] ?? []))
+        wrong('is_running', at, isRunning(field.name))
+      files[field.id] = ids
+      continue
+    }
     const had = before?.shared[field.id] ?? before?.own[field.id]
     const value = isEmpty(given) ? undefined : checkOne(field, given, zone, had)
     if (!isEmpty(given) && value === undefined)
@@ -90,18 +99,18 @@ export async function checkValues(
         had: before?.links[field.id] ?? [],
         self: before?.id,
       })
+      files[field.id] = await filesInText(db, person, texts[field.id]!)
     } else set(place === 'versions' ? own : shared, field.id, isEmpty(value) ? undefined : value)
   }
 
   if (!before && !seen.has(title.id)) wrong('required', `values.${title.key}`, `"${title.name}" can't be empty.`)
 
-  const extras = await checkExtra(db, person, type, extra, before, links, wrong)
-  return { change: { shared, own, extra: extras, texts, links }, problems }
+  const extras = await checkExtra(db, person, type, extra, before, { links, files }, wrong)
+  return { change: { shared, own, extra: extras, texts, links, files }, problems }
 }
 
 /** Checks one value, where choices can also be given by name. */
 export function checkOne(field: Field, given: unknown, zone: string, before: unknown) {
-  if (field.kind === 'file') return undefined
   if (!field.options) return rules[field.kind].check(given, field, zone)
   const byName = (each: unknown) => (typeof each === 'string' && findOption(field, each)?.id) || each
   const value = rules[field.kind].check(Array.isArray(given) ? given.map(byName) : byName(given), field, zone)
@@ -162,7 +171,7 @@ async function checkExtra(
   type: StoredType,
   inputs: ExtraInput[],
   before: StoredEntry | undefined,
-  links: Record<string, string[]>,
+  { links, files }: Pick<Change, 'links' | 'files'>,
   wrong: Wrong,
 ): Promise<StoredExtra[]> {
   const extras = [...(before?.extra ?? [])]
@@ -173,6 +182,7 @@ async function checkExtra(
     if (input.remove) {
       if (old) extras.splice(index, 1)
       if (old?.kind === 'link') links[old.id] = []
+      if (old?.kind === 'file') files[old.id] = []
       continue
     }
     const kind = input.kind ?? old?.kind
@@ -215,6 +225,15 @@ async function checkExtra(
         )
         if (isKept && !same(ids, had)) wrong('is_running', `${at}.value`, isRunning(name))
         links[field.id] = ids
+      }
+      value = undefined
+    } else if (kind === 'file') {
+      if ('value' in input) {
+        const ids = await checkFiles(db, person, { name, many: true }, input.value, message =>
+          wrong('invalid_value', `${at}.value`, message),
+        )
+        if (isKept && !same(ids, before?.files[field.id] ?? [])) wrong('is_running', `${at}.value`, isRunning(name))
+        files[field.id] = ids
       }
       value = undefined
     } else if ('value' in input) {

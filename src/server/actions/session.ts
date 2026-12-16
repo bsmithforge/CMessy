@@ -10,7 +10,7 @@ import type { Tools } from '../tools.ts'
 import { tryPassword } from './tries.ts'
 
 /** Tells the interface what to open with. */
-export async function describeSession({ db }: Tools, { person }: Visit): Promise<Session> {
+export async function describeSession({ db, mostUpload }: Tools, { person }: Visit): Promise<Session> {
   if (person) {
     const { id, name, email, access, brand } = person
     return {
@@ -19,6 +19,7 @@ export async function describeSession({ db }: Tools, { person }: Visit): Promise
       timeZone: brand.timeZone,
       person: { id, name, email },
       access: showAccess(person, access),
+      mostUpload,
     }
   }
   const brand = await firstBrand(db)

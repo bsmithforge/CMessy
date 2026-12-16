@@ -4,18 +4,19 @@ import { Combobox } from '@base-ui/react/combobox'
 import { Popover } from '@base-ui/react/popover'
 import { type Editor, getMarkRange } from '@tiptap/core'
 import { GlobeIcon } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { type KeyboardEvent as KeyEvent, type RefObject, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Linked } from '../../shared/entries.ts'
-import { linkedEntry, linkToEntry, safeAddress } from '../../shared/text/links.ts'
+import { linkedEntry, linkedFile, linkToEntry, safeAddress } from '../../shared/text/links.ts'
 import { EntryOption, useFound } from '../entry/links.tsx'
 import { LinkedName } from '../entry/value.tsx'
+import { FileName } from '../files/view.tsx'
 import { Button } from '../parts/button.tsx'
 import { ProblemText } from '../parts/form.tsx'
 import { Input } from '../parts/input.tsx'
 import { addressFrom } from './address.ts'
 
-const popup =
+export const popup =
   'rounded-lg bg-popover p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none'
 
 /** The link that the cursor is in, or that was selected. */
@@ -50,7 +51,9 @@ export function LinkBox({ editor, onPicked, self, onClose }: Props & { onClose: 
   const { t } = useTranslation()
   const [before] = useState(() => linkAt(editor))
   const [place] = useState(() => placeOf(editor, before?.from))
-  const [text, setText] = useState(() => (before && !linkedEntry(before.address) ? before.address : ''))
+  const [text, setText] = useState(() =>
+    before && !linkedEntry(before.address) && !linkedFile(before.address) ? before.address : '',
+  )
   const { items, error, nothing, types } = useFound({ text, to: [], without: self ? [self] : [], enabled: true })
   const address = addressFrom(text)
   const options: Option[] = [...(address ? [{ address }] : []), ...items]
@@ -133,7 +136,9 @@ export function LinkBox({ editor, onPicked, self, onClose }: Props & { onClose: 
                   >
                     <GlobeIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                     <span className="min-w-0 truncate">
-                      {linkedEntry(each.address) ? text.trim() : each.address.replace(/^mailto:/, '')}
+                      {linkedEntry(each.address) || linkedFile(each.address)
+                        ? text.trim()
+                        : each.address.replace(/^mailto:/, '')}
                     </span>
                   </Combobox.Item>
                 )
@@ -151,45 +156,70 @@ export function LinkBox({ editor, onPicked, self, onClose }: Props & { onClose: 
   )
 }
 
-/** Says where the link with the cursor in it leads. The text keeps the focus, until someone goes here with Tab. */
-export function LinkInfo({ editor, linked, onChange }: Pick<Props, 'editor' | 'linked'> & { onChange: () => void }) {
-  const { t } = useTranslation()
-  const [closed, setClosed] = useState<number>()
-  const popupRef = useRef<HTMLDivElement>(null)
+/** Whether the text or a window that belongs to it has the focus. The other one is for when it left that window. */
+export function useNear(editor: Editor, box: RefObject<HTMLElement | null>) {
   const [isNear, setNear] = useState(editor.isFocused)
   useEffect(() => {
     const focus = () => setNear(true)
     const blur = ({ event }: { event: FocusEvent }) =>
-      setNear(Boolean(popupRef.current?.contains(event.relatedTarget as Node | null)))
+      setNear(Boolean(box.current?.contains(event.relatedTarget as Node | null)))
     editor.on('focus', focus)
     editor.on('blur', blur)
     return () => {
       editor.off('focus', focus)
       editor.off('blur', blur)
     }
-  }, [editor])
-  const link = editor.state.selection.empty ? linkAt(editor) : undefined
-  // Open again once the cursor has been somewhere else.
-  if (closed !== undefined && closed !== link?.from) setClosed(undefined)
-  const isOpen = Boolean(link && closed === undefined && isNear)
+  }, [editor, box])
+  const leave = (to: Element | null) => {
+    if (!box.current?.contains(to) && !editor.view.dom.contains(to)) setNear(false)
+  }
+  return [isNear, leave] as const
+}
+
+const reachable = 'a, button, input'
+
+/** Lets Tab lead from the text into a small window about it, and past the last thing in there back to the text. */
+export function useTabInto(editor: Editor, box: RefObject<HTMLElement | null>, isOpen: boolean, always = false) {
   useEffect(() => {
     if (!isOpen) return
     const { dom } = editor.view
     const go = (event: KeyboardEvent) => {
-      const inner = popupRef.current?.querySelector<HTMLElement>('a, button')
+      const inner = box.current?.querySelector<HTMLElement>(reachable)
       if (event.key !== 'Tab' || event.shiftKey || !inner) return
       // Where Tab moves the item or goes to the next cell, it still does. Ctrl+K also leads to the link.
       const can = editor.can()
-      if (can.sinkListItem('listItem') || can.sinkListItem('taskItem') || editor.isActive('table')) return
+      const isTaken = can.sinkListItem('listItem') || can.sinkListItem('taskItem') || editor.isActive('table')
+      if (isTaken && !always) return
       event.preventDefault()
       event.stopImmediatePropagation()
       inner.focus()
     }
     dom.addEventListener('keydown', go, true)
     return () => dom.removeEventListener('keydown', go, true)
-  }, [editor, isOpen])
+  }, [editor, box, isOpen, always])
+  return (event: KeyEvent<HTMLElement>) => {
+    if (event.key !== 'Tab') return
+    const all = [...event.currentTarget.querySelectorAll<HTMLElement>(reachable)]
+    if (event.target !== (event.shiftKey ? all[0] : all.at(-1))) return
+    event.preventDefault()
+    editor.commands.focus()
+  }
+}
+
+/** Says where the link with the cursor in it leads. The text keeps the focus, until someone goes here with Tab. */
+export function LinkInfo({ editor, linked, onChange }: Pick<Props, 'editor' | 'linked'> & { onChange: () => void }) {
+  const { t } = useTranslation()
+  const [closed, setClosed] = useState<number>()
+  const popupRef = useRef<HTMLDivElement>(null)
+  const [isNear, leave] = useNear(editor, popupRef)
+  const link = editor.state.selection.empty ? linkAt(editor) : undefined
+  // Open again once the cursor has been somewhere else.
+  if (closed !== undefined && closed !== link?.from) setClosed(undefined)
+  const isOpen = Boolean(link && closed === undefined && isNear)
+  const onKeyDown = useTabInto(editor, popupRef, isOpen)
   if (!link) return null
   const entry = linkedEntry(link.address)
+  const file = linkedFile(link.address)
   const address = safeAddress(link.address)
   return (
     <Popover.Root
@@ -205,18 +235,8 @@ export function LinkInfo({ editor, linked, onChange }: Pick<Props, 'editor' | 'l
         <Popover.Positioner anchor={placeOf(editor, link.from)} sideOffset={6} align="start" className="z-40">
           <Popover.Popup
             ref={popupRef}
-            onBlur={({ relatedTarget }) => {
-              const isInside = popupRef.current?.contains(relatedTarget) || editor.view.dom.contains(relatedTarget)
-              if (!isInside) setNear(false)
-            }}
-            onKeyDown={event => {
-              if (event.key !== 'Tab') return
-              const all = [...event.currentTarget.querySelectorAll<HTMLElement>('a, button')]
-              if (event.target !== (event.shiftKey ? all[0] : all.at(-1))) return
-              // Past the last one, back to the text.
-              event.preventDefault()
-              editor.commands.focus()
-            }}
+            onBlur={({ relatedTarget }) => leave(relatedTarget)}
+            onKeyDown={onKeyDown}
             initialFocus={false}
             finalFocus={false}
             aria-label={t('write.link')}
@@ -226,6 +246,8 @@ export function LinkInfo({ editor, linked, onChange }: Pick<Props, 'editor' | 'l
             <span className="min-w-0 flex-1 truncate px-2">
               {entry ? (
                 <LinkedName id={entry} linked={linked} />
+              ) : file ? (
+                <FileName id={file} />
               ) : address ? (
                 <a href={address} target="_blank" rel="noreferrer" className="text-link hover:underline">
                   {address.replace(/^(https?:\/\/(www\.)?|mailto:)/, '')}

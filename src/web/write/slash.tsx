@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { plain } from '../../shared/keys.ts'
 import { blockNames, blocks } from './blocks.ts'
 import { placeOf } from './link-box.tsx'
-import { BlockLabel } from './toolbar.tsx'
+import { BlockLabel, FileLabel } from './toolbar.tsx'
 
 /** Handles a key before the editor does. Says whether it did something. */
 export type OnKey = RefObject<((event: KeyboardEvent) => boolean) | undefined>
@@ -21,7 +21,14 @@ function slashAt({ state }: Editor) {
   return text === undefined ? undefined : { from: $from.pos - text.length - 1, to: $from.pos, text }
 }
 
-export function Slash({ editor, onKey, onLink }: { editor: Editor; onKey: OnKey; onLink: () => void }) {
+interface Props {
+  editor: Editor
+  onKey: OnKey
+  onLink: () => void
+  onFile: (() => void) | undefined
+}
+
+export function Slash({ editor, onKey, onLink, onFile }: Props) {
   const { t } = useTranslation()
   const id = useId()
   const [found, setFound] = useState<{ from: number; to: number; text: string }>()
@@ -71,6 +78,9 @@ export function Slash({ editor, onKey, onLink }: { editor: Editor; onKey: OnKey;
       ),
       run: onLink,
     },
+    ...(onFile
+      ? [{ name: 'file', words: `${t('write.file')} ${t('write.also.file')}`, label: <FileLabel />, run: onFile }]
+      : []),
   ].filter(each => search.split(/\s+/).every(word => plain(each.words).includes(word)))
   const isOpen = Boolean(found && options.length)
 

@@ -1,5 +1,6 @@
 // What the API says about entries, for the server and the interface alike.
 
+import type { FileInfo } from './files.ts'
 import type { Kind } from './types.ts'
 import type { GroupValue } from './views.ts'
 
@@ -38,6 +39,7 @@ export const extraKinds = [
   'date_time',
   'tags',
   'link',
+  'file',
   'url',
   'email',
   'phone',
@@ -68,6 +70,8 @@ export interface Entry {
   values: Values
   /** Everything its links point at. Entries you can't see are only counted, under "other". */
   linked: Linked[]
+  /** Every file in it, also those in its text. */
+  files: FileInfo[]
   /** Send it back when changing this entry. */
   marker: string
   added: Trace

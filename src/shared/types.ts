@@ -109,7 +109,16 @@ export interface EntryType {
   entries: number
 }
 
-export const most = { types: 200, fields: 100, options: 300, name: 100, help: 300, guidance: 10_000, unit: 20 }
+export const most = {
+  types: 200,
+  fields: 100,
+  options: 300,
+  name: 100,
+  help: 300,
+  guidance: 10_000,
+  unit: 20,
+  files: 100,
+}
 
 /** What would happen to the values of a field if its kind changed. */
 export interface Conversion {

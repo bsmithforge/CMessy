@@ -42,7 +42,7 @@ export function copiesOf(
   }
   for (const { id, kind, name, value, running } of extra) {
     const key = extraKey(kind, name)
-    if (kind === 'link') copies.extra[key] = id
+    if (kind === 'link' || kind === 'file') copies.extra[key] = id
     // Its records are kept under its ID.
     if (running) copies.extra[`id:${key}`] = id
     if (value === undefined) continue

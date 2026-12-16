@@ -2,9 +2,11 @@
 
 import { type RawBuilder, sql } from 'kysely'
 import { rules, wordsIn } from '../../shared/fields/index.ts'
-import { entriesIn } from '../../shared/text/links.ts'
+import { entriesIn, filesIn } from '../../shared/text/links.ts'
 import { isPostgres } from './column-types.ts'
 import type { Database } from './database.ts'
+import { type LetGo, settle } from './files.ts'
+import { mainLanguage } from './languages.ts'
 import { readJson } from './tables.ts'
 import type { StoredField } from './types.ts'
 
@@ -12,28 +14,47 @@ export interface FieldValue {
   entry: string
   language: string
   value: unknown
+  /** The files that a formatted text uses. Whoever wrote it was allowed to open them. */
+  files?: string[]
 }
 
-/** For types without languages, and for values that all languages share. */
-export const mainLanguage = 'main'
-
-type Place = 'entries' | 'versions' | 'texts' | 'links'
+type Place = 'entries' | 'versions' | 'texts' | 'links' | 'files'
 export const placeOf = ({ kind, perLanguage }: Pick<StoredField, 'kind' | 'perLanguage'>): Place =>
-  kind === 'link' ? 'links' : kind === 'rich_text' ? 'texts' : perLanguage ? 'versions' : 'entries'
+  kind === 'link'
+    ? 'links'
+    : kind === 'file'
+      ? 'files'
+      : kind === 'rich_text'
+        ? 'texts'
+        : perLanguage
+          ? 'versions'
+          : 'entries'
 
 const entriesOf = (db: Database, type: string) => db.selectFrom('entries').select('id').where('type_id', '=', type)
 
-/** Reads every value of a field, apart from links, also from entries in the trash. Empty ones are left out. */
+/** Reads every value of a field, apart from links and files, also from entries in the trash. Empty ones are left out. */
 export async function readField(db: Database, type: string, field: StoredField): Promise<FieldValue[]> {
   const place = placeOf(field)
-  if (place === 'texts')
-    return db
+  if (place === 'texts') {
+    const texts = await db
       .selectFrom('texts')
       .select(['entry_id as entry', 'language', 'text as value'])
       .where('field_id', '=', field.id)
       .where('entry_id', 'in', entriesOf(db, type))
       .orderBy('entry_id')
       .execute()
+    const uses = await db
+      .selectFrom('file_uses')
+      .select(['entry_id', 'language', 'file_id'])
+      .where('field_id', '=', field.id)
+      .where('entry_id', 'in', entriesOf(db, type))
+      .execute()
+    const by = Map.groupBy(uses, each => `${each.entry_id} ${each.language}`)
+    return texts.map(each => {
+      const files = by.get(`${each.entry} ${each.language}`)
+      return files ? { ...each, files: files.map(one => one.file_id) } : each
+    })
+  }
   // As text, because one of the databases would otherwise give back text without its quotes.
   const value = sql<string | null>`cast(${sql.ref('values')} -> ${sql.lit(field.id)} as text)`.as('value')
   const rows =
@@ -55,17 +76,26 @@ export async function readField(db: Database, type: string, field: StoredField):
   return rows.filter(each => each.value !== null).map(each => ({ ...each, value: JSON.parse(each.value!) }))
 }
 
-/** Removes every value of a field. */
-export async function clearField(db: Database, type: string, field: StoredField) {
+/** Removes every value of a field. "how" is about the files in it. */
+export async function clearField(db: Database, type: string, field: StoredField, how: LetGo) {
   const place = placeOf(field)
   await db.deleteFrom('words').where('field_id', '=', field.id).where('entry_id', 'in', entriesOf(db, type)).execute()
   if (place === 'texts')
     await db.deleteFrom('texts').where('field_id', '=', field.id).where('entry_id', 'in', entriesOf(db, type)).execute()
-  // Formatted text can link to other entries too.
-  if (place === 'links' || place === 'texts') {
+  // Formatted text can have links and files too.
+  if (place === 'links' || place === 'texts')
     await db.deleteFrom('links').where('field_id', '=', field.id).where('from_id', 'in', entriesOf(db, type)).execute()
-    return
+  if (place === 'files' || place === 'texts') {
+    const removed = await db
+      .deleteFrom('file_uses')
+      .where('field_id', '=', field.id)
+      .where('entry_id', 'in', entriesOf(db, type))
+      .returning('file_id')
+      .execute()
+    const files = removed.map(each => each.file_id)
+    await settle(db, files, how)
   }
+  if (place === 'links' || place === 'files' || place === 'texts') return
   const without = (column: string): RawBuilder<string> =>
     isPostgres(db)
       ? sql`${sql.ref(column)} - ${sql.lit(field.id)}`
@@ -79,7 +109,7 @@ export async function clearField(db: Database, type: string, field: StoredField)
 /** Stores values for a field that has none yet. Raises each marker, so that nobody saves over them unseen. */
 export async function writeField(db: Database, field: StoredField, values: FieldValue[]) {
   const place = placeOf(field)
-  for (const { entry, language, value } of values) {
+  for (const { entry, language, value, files = [] } of values) {
     const words = wordsIn(field.kind, value)
     const row = { entry_id: entry, language, field_id: field.id, text: words }
     if (words) await db.insertInto('words').values(row).execute()
@@ -88,7 +118,7 @@ export async function writeField(db: Database, field: StoredField, values: Field
         .insertInto('texts')
         .values({ entry_id: entry, language, field_id: field.id, text: value as string })
         .execute()
-      await linkText(db, { entry, language, field: field.id }, entriesIn(value as string))
+      await linkText(db, { entry, language, field: field.id }, value as string, files)
       await db
         .updateTable('versions')
         .set(({ eb }) => ({ marker: eb('marker', '+', 1) }))
@@ -119,7 +149,35 @@ export async function writeField(db: Database, field: StoredField, values: Field
 }
 
 /** Remembers what a text links to, apart from what isn't there any more. */
-async function linkText(db: Database, at: { entry: string; language: string; field: string }, ids: string[]) {
+async function linkText(
+  db: Database,
+  at: { entry: string; language: string; field: string },
+  text: string,
+  had: string[],
+) {
+  // Only those it had already. Using a file lets others open it, so a text alone must not be enough.
+  const files = filesIn(text).filter(each => had.includes(each))
+  if (files.length) {
+    await db
+      .insertInto('file_uses')
+      .columns(['brand_id', 'entry_id', 'field_id', 'language', 'file_id', 'place'])
+      .expression(
+        db
+          .selectFrom('files')
+          .select(({ val, ref }) => [
+            ref('brand_id').as('brand_id'),
+            val(at.entry).as('entry_id'),
+            val(at.field).as('field_id'),
+            val(at.language).as('language'),
+            ref('id').as('file_id'),
+            sql<number>`0`.as('place'),
+          ])
+          .where('id', 'in', files),
+      )
+      .execute()
+    await settle(db, files, { by: undefined })
+  }
+  const ids = entriesIn(text)
   if (!ids.length) return
   const rows = await db
     .selectFrom('entries')
@@ -141,7 +199,7 @@ async function linkText(db: Database, at: { entry: string; language: string; fie
 /** Keeps the values of a field when they have to be stored elsewhere from now on. */
 export async function moveField(db: Database, type: string, from: StoredField, to: StoredField) {
   const values = await readField(db, type, from)
-  await clearField(db, type, from)
+  await clearField(db, type, from, { by: undefined })
   await writeField(db, to, values)
 }
 

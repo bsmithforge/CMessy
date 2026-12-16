@@ -98,6 +98,7 @@ describe('updating the database', () => {
       .filter(name => name.startsWith('before-update-'))
       .sort()
     expect(copies).toHaveLength(3)
+    expect(readdirSync(place.backups).filter(name => /-(wal|shm)$/.test(name))).toEqual([])
     expect(copies[0]).toContain('2020-01-02')
 
     // The copy can be put back, and has none of the update in it.
@@ -153,7 +154,32 @@ describe('backups', () => {
     const restored = await contents(elsewhere)
     expect(restored).toMatchObject({ secret, photo: 'kept' })
     expect(restored.names).toContain('kept')
-    expect(readdirSync(elsewhere).sort()).toEqual(['backups', 'database.db', 'files', 'running.lock', 'secret'])
+    expect(readdirSync(elsewhere).sort()).toEqual([
+      'backups',
+      'database.db',
+      'files',
+      'running.lock',
+      'secret',
+      'uploads',
+    ])
+  })
+
+  test('one of a database from before there were files works, and leaves nothing beside it', async () => {
+    const { folder } = await install()
+    const opened = await openFolder(folder)
+    for (const table of ['log_files', 'file_uses', 'files'] as const) await opened.db.schema.dropTable(table).execute()
+    const migration = opened.db.withTables<{ kysely_migration: { name: string } }>().deleteFrom('kysely_migration')
+    await migration.where('name', '=', '0008-files').execute()
+    const backup = await makeBackup(folder)
+    await opened.close()
+
+    expect(readdirSync(backup).sort()).toEqual(['database.db', 'files', 'secret'])
+    const elsewhere = temporaryFolder()
+    await restoreBackup(elsewhere, backup)
+    const restored = await openFolder(elsewhere)
+    expect(await names(restored.db)).toEqual(['kept'])
+    expect((await restored.db.introspection.getTables()).map(table => table.name)).toContain('files')
+    await restored.close()
   })
 
   test('restoring keeps what was there before', async () => {

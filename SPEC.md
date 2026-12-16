@@ -10,7 +10,7 @@ Every kind of thing gets fields, running notes, running fields that remember eve
 
 - **Languages**, for things written in more than one
 - **Sending**, for things that go out to a website or social channel, with a record of each time
-- **Calendar**, for things with dates
+- **Calendar**, for things with dates. They show on a light calendar, and can go to the one you already use
 
 The database, sign-in, permissions, file storage, API and webhooks all come in one app that runs as a single container with nothing else to set up. It is MIT licensed and can be fully rebranded. It feels like a tool made for one brand, and can hold several for those who need it.
 
@@ -38,6 +38,7 @@ That is also what keeps it light. A new kind of thing adds a few rows to the dat
 ### Not in version 1
 
 - Built-in posting to LinkedIn, Facebook or anywhere else. You, or a tool using the API or webhooks, do the posting; PocketOrganizer records it.
+- A full calendar app. Its own calendar is a light one, for seeing what is when.
 - Two-way calendar sync. PocketOrganizer feeds your calendar, and changes made there don't come back.
 - PostgreSQL, Vercel and managed AWS. They come next, and version 1 is built to allow them.
 - A custom domain for each brand.
@@ -142,6 +143,7 @@ Targets to be checked in CI. They are not measurements.
 - Idle memory under 150 MB, comfortable on a 512 MB server
 - Image under 250 MB uncompressed
 - Ready to serve within 2 seconds of starting
+- The first page loads up to 275 KB of scripts, compressed. Everything else loads when it is needed
 
 ## 4. Concepts
 
@@ -183,7 +185,7 @@ A slug is an ordinary field on blog posts that varies by language, because the F
 |---|---|---|---|---|
 | **Languages** | A version per language, for the fields that vary | Off | Off | On |
 | **Sending** | Channels, the grid and the record of sends (section 8) | Off | Off | On |
-| **Calendar** | Its dates on the calendar and in calendar feeds (section 7) | Off | On | Off |
+| **Calendar** | Its dates on the calendar, and in your own one (section 7) | Off | On | Off |
 
 These are the templates' starting points. Any type can use any mix, and switches can change at any time:
 
@@ -204,8 +206,8 @@ A single choice can have an order, so it works as a stage: idea, started, finish
 
 Each field has a label, a key used in files and the API, optional help text, and these settings:
 
-- **Required.** An entry can always be saved unfinished. Missing fields are pointed out, and must be filled in before anything is marked sent
-- **Varies by language.** Only for types with Languages. Title and body do. Date and category usually don't, so they are entered once
+- **Required.** An entry can always be saved unfinished. Missing fields are pointed out, again before anything is marked sent, but never stop it
+- **Varies by language.** Only for types with Languages. Extra fields have it too. Title and body do. Date and category usually don't, so they are entered once
 - **Shared with websites.** Whether a website may receive it. On at first for types with Sending, except email and phone. Off for all others. When something you send links to a type with nothing shared, such as a post's author, PocketOrganizer asks which fields to share
 - **Running.** New values are added with a date, and the old ones stay (section 6)
 - **Default value**
@@ -241,6 +243,16 @@ Any entry can have dated notes, like a logbook: "12 May: met at the conference, 
 - Each has a date, who wrote it, and text. The date starts as now and can be changed, for something that happened last week.
 - A note can link to other entries, and then shows up on them too. One note about a meeting appears on both people who were there. Nobody sees a note that was written in something they can't see.
 - Notes have simple formatting and can include files.
+
+### Files
+
+A file belongs to the entries that use it, in a field, a text or a note. There is no library to look after.
+
+- **Who can open it.** Anyone who can see an entry that uses it. Until something does, only the person who added it.
+- **What it shows.** Each file has a description, for people who can't see or hear it. A picture in a text has its own words, because the same picture can mean something else there.
+- **Where it is used.** Every file lists that, and says so before it is deleted for good.
+- **Cleaning up.** A file that nothing uses any more is deleted after 30 days, so taking one out by mistake can be undone.
+- **What is refused.** Programs, scripts, web pages, SVG and documents with macros, and any file whose content doesn't fit its name. Kinds that PocketOrganizer doesn't know can be kept, but only downloaded.
 
 ### Running fields
 
@@ -304,7 +316,7 @@ Search looks through everything you can see: fields, formatted text, extra field
 
 ### Saved views
 
-A view keeps the filters, sorting, grouping, columns and layout under a name, such as "Speakers we haven't contacted". Layouts are table and calendar. A photo gallery and a board with a column per stage come later.
+A view keeps the filters, sorting, grouping, columns and layout under a name, such as "Speakers we haven't contacted". The layout is a table. A photo gallery and a board with a column per stage come later.
 
 Views are yours alone until you share them. A shared view only ever shows each person what they are allowed to see.
 
@@ -317,7 +329,7 @@ Views are yours alone until you share them. A shared view only ever shows each p
 
 A type with Calendar switched on names which of its dates to show. Each can have an end and a place, and can repeat every year, for birthdays.
 
-The calendar screen shows these dates along with planned releases, coloured by type.
+The calendar is light on purpose. On the home screen it is a small month, with what comes next below it. Opened to its full size, it shows the names of things on each day, coloured by type, along with planned releases and past sends. Weeks divided into hours, moving things by dragging, invitations and reminders are left to calendar apps.
 
 ### Getting dates into your own calendar
 
@@ -346,7 +358,7 @@ Each type says which channels it normally goes to, and each entry shows a grid. 
 
 Each cell is a release. It can hold:
 
-- A planned date and time
+- A planned day, with a time if you want one
 - A hold
 - Optional text written for that channel. Without it, the channel uses the main text
 - Its sends
@@ -414,19 +426,34 @@ With a single brand:
 
 ### Screens
 
-1. **Home:** this week's dates, what was changed recently, and what still needs to go out. A part with nothing in it, or that you can't see, doesn't appear
+1. **Home:** widgets you choose (see below)
 2. **List:** one type, with its views, filters and search. Types with Sending show the grid condensed into each row
-3. **Calendar:** dates from your types, planned releases and past sends
+3. **Calendar:** the one from the home screen, at its full size
 4. **Entry:** fields, the log, and what links to it. Types with Languages show them side by side, and types with Sending show the grid
 5. **Settings:** types, languages, channels, people, look, API tokens, webhooks, import and export
 
 Types are listed in the sidebar, each with its own icon. Someone who only tracks contacts never sees the words "channel" or "language".
 
+### Home
+
+The home screen is made of widgets. Each person arranges their own.
+
+| Widget | Shows |
+|---|---|
+| **List** | The first few entries of a type or a saved view, such as "Animals not weighed this month" |
+| **Calendar** | A small month and what comes next. Opens to its full size |
+| **To send** | Planned releases, with those that are due at the top |
+| **Recent changes** | What was changed lately, and by whom |
+
+- It starts with widgets that suit what is there, so nobody has to set it up.
+- Widgets can be added, removed, moved, and made half or full width. On a phone they are one below the other.
+- A widget shows only what you can see. One that can't have anything in it, such as "To send" without Sending, isn't offered.
+
 ### Writing
 
 - Formatted text as you type, with a toolbar and a "/" menu for adding things
 - Headings, bold, italic, links, lists, checklists, quotes, images, tables, code and dividers
-- Drag to reorder blocks, drop images straight in
+- Drag to reorder blocks, drop images and other files straight in. The editor asks what each picture shows, for people who can't see it
 - Paste from Google Docs or Word without the mess
 - Link words to an address or to another entry, which then shows where it is linked from. In the database such a link holds the entry's permanent ID, so renaming the entry never breaks it
 - Notes in the log have simple formatting too
@@ -609,7 +636,10 @@ Tokens are shown once, stored only as a hash, and can be revoked at any time. Cr
 | `/entries/{id}/releases/{language}/{channel}/sends` | Record a send, or read the history |
 | `/views` | List, save, change and delete views, and read the entries in one |
 | `/sends` | Everything sent, by date, channel, type or language |
-| `/files` | Upload and fetch files |
+| `/files` | Upload a file |
+| `/files/{id}` | What it is and where it is used, or change its name and description |
+| `/files/{id}/content` | The file itself, or a part of it |
+| `/files/{id}/delete-for-good` | Delete it everywhere it is used |
 | `/languages`, `/channels` | Read and change the lists |
 | `/import`, `/export` | Markdown in and out, including the import preview |
 
@@ -870,7 +900,7 @@ The interface text goes through a translation layer from the start. Version 1 sh
 | `sends` | Release, when, who or what, link, note, exact copy of what was sent |
 | `links` | Links between entries, from fields and text, in both directions |
 | `revisions` | Earlier copies of entries |
-| `files`, `file_uses` | Name, type, size, location, and which entries use each file |
+| `files`, `file_uses`, `log_files` | Name, type, size, description, and which entries and notes use each file |
 | `tokens` | Name, types, access level, hash, expiry, last used |
 | `webhooks` | Address, events, limits, signing key |
 | `events`, `deliveries` | Messages to send, and the result of each attempt |
@@ -886,7 +916,7 @@ Field values are stored as JSON keyed by the field's permanent ID. That lets use
 
 **Phase 1: keep track of anything.** The detailed plan is in [docs/phase-1.md](docs/phase-1.md). Two of the riskiest parts are already measured: failed saves undo everything, and filtering by any field is fast. It starts by proving the third, that imported content survives the editor. Then container, a simple backup command, setup, sign-in, people and permissions, types, entries, running notes and fields, extra fields, links, the editor, uploads, history, and saved views. Ends with a check: starting from Blank, people can define several unrelated types, such as songs, craft projects and animals, in a few minutes each. Works as a single brand, with brands and languages already in the database and tests.
 
-**Phase 2: dates and sending.** The calendar screen, languages, channels, the grid, sends and holds.
+**Phase 2: dates and sending.** A first draft of the plan is in [docs/phase-2.md](docs/phase-2.md). Languages, translations for any text, channels, the grid, sends and holds, and a light calendar.
 
 **Phase 3: in and out.** Calendar links, API tokens and reference, webhooks, channels read by a website, Markdown export, import with preview, suggested types, guide for AI agents.
 
@@ -910,7 +940,10 @@ Field values are stored as JSON keyed by the field's permanent ID. That lets use
 | Running notes and fields | On any entry |
 | Extra fields | On any entry, without changing its type |
 | Filtering, sorting, grouping | By any field, at any time, saved as views. Nothing to set up |
-| Calendar | One way, from PocketOrganizer to your calendar |
+| Home screen | Widgets that each person arranges: lists of their things, a light calendar and more |
+| Calendar | A light one, as a widget that opens to a full month. Dates can also go to your own calendar app, one way |
+| Translations | Any text can have them: fields, notes, files, and the names of types, fields and options |
+| Missing required fields | A warning when something is marked as sent, not a stop |
 | Backend | Our own, built into the app. No dependency on a backend platform |
 | Language and framework | Node.js with React. Not Next.js |
 | Database | SQLite in version 1. PostgreSQL next, with swapping in both directions |

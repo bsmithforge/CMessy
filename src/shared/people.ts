@@ -40,8 +40,16 @@ export interface NewLink {
 export type Session =
   | { state: 'setup' }
   | { state: 'signed_out'; place: string }
-  /** Times are shown in this time zone, unless one has its own. */
-  | { state: 'signed_in'; place: string; timeZone: string; person: User; access: Access }
+  | {
+      state: 'signed_in'
+      place: string
+      /** Times are shown in this time zone, unless one has its own. */
+      timeZone: string
+      person: User
+      access: Access
+      /** The most that one file can have, in bytes. */
+      mostUpload: number
+    }
 
 /** What a link is for. Looking at it never uses it up. */
 export type LinkPurpose =

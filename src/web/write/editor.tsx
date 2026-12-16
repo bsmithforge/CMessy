@@ -5,11 +5,16 @@ import type { EditorView } from '@tiptap/pm/view'
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Linked } from '../../shared/entries.ts'
+import { shownAs } from '../../shared/files.ts'
 import { openText, saveText } from '../../shared/text/blocks.ts'
 import type { InputAttributes } from '../entry/input.tsx'
+import { UploadList } from '../files/field.tsx'
+import { useMayUpload, useUploads } from '../files/upload.ts'
 import { extensionsFor } from './extensions.ts'
+import { forgetPlace, keepPlaces, placeFile } from './files.ts'
 import { Handle } from './handle.tsx'
 import { LinkBox, LinkInfo } from './link-box.tsx'
+import { PictureInfo, Undescribed } from './picture.tsx'
 import { type OnKey, Slash } from './slash.tsx'
 import { Toolbar } from './toolbar.tsx'
 
@@ -24,6 +29,8 @@ interface Props {
   /** For a short note, with fewer buttons and no blocks to move around. */
   simple?: boolean
   placeholder?: string
+  /** Says when a file is still on its way. */
+  onBusy?: ((busy: boolean) => void) | undefined
 }
 
 export default function Editor({
@@ -35,6 +42,7 @@ export default function Editor({
   self,
   simple = false,
   placeholder,
+  onBusy,
 }: Props) {
   const { t } = useTranslation()
   const box = useRef<HTMLDivElement>(null)
@@ -43,15 +51,18 @@ export default function Editor({
   const [pictures, setPictures] = useState(0)
   const [isLinking, setLinking] = useState(false)
   const onKey: OnKey = useRef(undefined)
-  const latest = useRef(onChange)
+  const latest = useRef({ onChange, addFiles: (_files: File[], _at?: number) => {} })
   useLayoutEffect(() => {
-    latest.current = onChange
+    latest.current = { onChange, addFiles }
   })
 
   const [{ editor, text }] = useState(() => {
     const editor = new Base({
       element: null,
-      extensions: extensionsFor(t, placeholder ?? t('write.placeholder'), setPictures),
+      extensions: extensionsFor(t, placeholder ?? t('write.placeholder'), {
+        onPictures: setPictures,
+        onFiles: (files, at) => latest.current.addFiles(files, at),
+      }),
       content: openText(value).doc,
       // Pasted Markdown is read as a whole. Anything else that is pasted only gets links.
       enablePasteRules: ['link'],
@@ -65,10 +76,29 @@ export default function Editor({
     editor.on('update', () => {
       if (text.isOpening) return
       text.isRead = false
-      latest.current(read)
+      latest.current.onChange(read)
     })
     return { editor, text }
   })
+
+  const mayUpload = useMayUpload()
+  const chooser = useRef<HTMLInputElement>(null)
+  /** Pictures that were just added, to ask what they show. */
+  const [added, setAdded] = useState<string[]>([])
+  const { uploads, isBusy, add, retry, cancel } = useUploads((file, key) => {
+    placeFile(editor, key, file)
+    if (shownAs(file.type) === 'picture') setAdded(all => [...all, file.id])
+  })
+  useEffect(() => onBusy?.(isBusy), [isBusy, onBusy])
+  const addFiles = (files: File[], at?: number) => {
+    if (!mayUpload) return
+    const keys = add(files)
+    keepPlaces(
+      editor,
+      files.map(({ name }, i) => ({ key: keys[i]!, name })),
+      at,
+    )
+  }
 
   useEffect(() => {
     editor.mount(element.current!)
@@ -157,6 +187,7 @@ export default function Editor({
   )
   const isReady = !editor.isDestroyed
   const link = () => setLinking(true)
+  const file = mayUpload ? () => chooser.current?.click() : undefined
   const links = { editor, linked, onPicked, self }
   return (
     <div
@@ -164,20 +195,47 @@ export default function Editor({
       className="rounded-lg border border-input bg-card focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 data-invalid:border-destructive"
     >
       <div className={`overflow-hidden rounded-t-lg ${simple ? '' : 'sticky top-13 z-10 md:top-0'}`}>
-        <Toolbar editor={editor} simple={simple} onLink={link} />
+        <Toolbar editor={editor} simple={simple} onLink={link} onFile={file} />
       </div>
       <div ref={box} className="relative">
         <div ref={element} />
         {isReady && !simple && <Handle editor={editor} box={box} />}
       </div>
-      {isReady && !simple && <Slash editor={editor} onKey={onKey} onLink={link} />}
+      {isReady && !simple && <Slash editor={editor} onKey={onKey} onLink={link} onFile={file} />}
       {isReady && !isLinking && <LinkInfo editor={editor} linked={linked} onChange={link} />}
       {isLinking && <LinkBox {...links} onClose={() => setLinking(false)} />}
+      {isReady && <PictureInfo editor={editor} />}
+      <input
+        ref={chooser}
+        type="file"
+        hidden
+        multiple
+        onChange={({ target }) => {
+          addFiles([...(target.files ?? [])])
+          target.value = ''
+        }}
+      />
+      {uploads.length > 0 && (
+        <div className="p-2">
+          <UploadList
+            uploads={uploads}
+            onRetry={retry}
+            onCancel={key => {
+              cancel(key)
+              forgetPlace(editor, key)
+              editor.commands.focus()
+            }}
+          />
+        </div>
+      )}
+      {isReady && added.length > 0 && (
+        <Undescribed editor={editor} ids={added} onSkip={id => setAdded(all => all.filter(each => each !== id))} />
+      )}
       <p id={hint} hidden>
         {t('write.leaveHint')}
       </p>
       <p role="status" className="px-2.5 pb-2 text-sm text-muted-foreground empty:hidden">
-        {pictures > 0 && t('write.picturesLater', { count: pictures })}
+        {pictures > 0 && t('write.picturesLeft', { count: pictures })}
       </p>
     </div>
   )

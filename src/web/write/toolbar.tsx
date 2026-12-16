@@ -8,6 +8,7 @@ import {
   ItalicIcon,
   LinkIcon,
   type LucideIcon,
+  PaperclipIcon,
   PlusIcon,
   RedoIcon,
   StrikethroughIcon,
@@ -33,9 +34,11 @@ interface Props {
   /** Only what a short note needs. */
   simple: boolean
   onLink: () => void
+  /** Missing where files can't be added. */
+  onFile: (() => void) | undefined
 }
 
-export function Toolbar({ editor, simple, onLink }: Props) {
+export function Toolbar({ editor, simple, onLink, onFile }: Props) {
   const { t } = useTranslation()
   const inTable = editor.isActive('table')
   const inCode = editor.isActive('codeBlock')
@@ -118,6 +121,7 @@ export function Toolbar({ editor, simple, onLink }: Props) {
       {block('bullets')}
       {block('numbers')}
       {block('checks')}
+      {simple && onFile && <Press icon={PaperclipIcon} label={t('write.file')} onClick={onFile} />}
       {!simple && (
         <>
           <Line />
@@ -125,6 +129,11 @@ export function Toolbar({ editor, simple, onLink }: Props) {
             <TableMenu editor={editor} />
           ) : (
             <Choose editor={editor} trigger={<PlusIcon />} label={t('write.add')}>
+              {onFile && (
+                <DropdownMenuItem onClick={onFile}>
+                  <FileLabel />
+                </DropdownMenuItem>
+              )}
               {(['table', 'divider', 'quote', 'code'] as const).map(name => (
                 <DropdownMenuItem key={name} onClick={() => blocks[name].run(editor)}>
                   <BlockLabel name={name} />
@@ -153,6 +162,16 @@ export function Toolbar({ editor, simple, onLink }: Props) {
 }
 
 const Line = () => <Base.Separator className="mx-1 h-5 w-px bg-border max-sm:hidden" />
+
+export function FileLabel() {
+  const { t } = useTranslation()
+  return (
+    <>
+      <PaperclipIcon className="text-muted-foreground" />
+      {t('write.file')}
+    </>
+  )
+}
 
 export function BlockLabel({ name }: { name: BlockName }) {
   const { t } = useTranslation()

@@ -2,6 +2,7 @@
 // and sizes by itself. This puts right what would otherwise come out wrong, mostly from Word and Google Docs:
 // lists that aren't lists, bold that isn't bold, and tables with more in a cell than Markdown can hold.
 
+import { linkedFile } from '../../shared/text/links.ts'
 import { addressFrom } from './address.ts'
 
 const all = (root: ParentNode, selector: string) => [...root.querySelectorAll<HTMLElement>(selector)]
@@ -10,7 +11,7 @@ const styleOf = (element: Element) => element.getAttribute('style') ?? ''
 const unwrap = (element: Element) => element.replaceWith(...element.childNodes)
 const blocks = 'p, div, ul, ol, li, table, blockquote, pre, h1, h2, h3, h4, h5, h6'
 
-/** Also gives the number of pictures that were left out. */
+/** Also gives the number of pictures that were left out. Those that are here already stay. */
 export function tidyPasted(html: string): { html: string; pictures: number } {
   const { body } = new DOMParser().parseFromString(html, 'text/html')
   // What was copied here is in order already.
@@ -23,8 +24,13 @@ export function tidyPasted(html: string): { html: string; pictures: number } {
     tidyLists(body)
     tidyBlocks(body)
   }
-  const pictures = isOurs ? [] : all(body, 'img')
-  for (const each of pictures) each.remove()
+  const pictures = all(body, 'img').filter(each => {
+    const address = addressFrom(each.getAttribute('src') ?? '')
+    const isHere = address && linkedFile(address)
+    if (isHere) each.setAttribute('src', address)
+    else if (!isOurs) each.remove()
+    return !isHere && !isOurs
+  })
   tidyLinks(body)
   if (!isOurs) {
     for (const each of all(body, 'table')) tidyTable(each)

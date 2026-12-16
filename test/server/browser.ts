@@ -1,18 +1,38 @@
 // Uses the API the way a browser does, keeping cookies between requests.
 
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { Hono } from 'hono'
+import { afterAll } from 'vitest'
 import { prepareSetup } from '../../src/server/actions/setup.ts'
 import type { Database } from '../../src/server/data/database.ts'
+import { places } from '../../src/server/data/folder.ts'
 import { createSessions } from '../../src/server/data/sign-in.ts'
+import { folderStorage } from '../../src/server/data/storage.ts'
 import { createApp } from '../../src/server/routes/app.ts'
 import type { Tools } from '../../src/server/tools.ts'
 import { startingAccess } from '../../src/shared/access.ts'
 
-export const toolsFor = (db: Database, address = ''): Tools => ({
-  db,
-  sessions: createSessions(db, 's'.repeat(32), address),
-  address,
-})
+const root = mkdtempSync(join(tmpdir(), 'pocketorganizer-files-'))
+afterAll(() => rmSync(root, { recursive: true, force: true }))
+
+const folders = new WeakMap<Tools, string>()
+/** Where the files of these tools are kept. */
+export const folderOf = (tools: Tools) => folders.get(tools)!
+
+export function toolsFor(db: Database, address = ''): Tools {
+  const folder = mkdtempSync(join(root, 'data-'))
+  const tools = {
+    db,
+    sessions: createSessions(db, 's'.repeat(32), address),
+    address,
+    files: folderStorage(places(folder)),
+    mostUpload: 1024 * 1024,
+  }
+  folders.set(tools, folder)
+  return tools
+}
 
 export function openBrowser(app: Hono, from = '10.0.0.1') {
   const cookies = new Map<string, string>()

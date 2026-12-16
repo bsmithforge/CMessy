@@ -7,6 +7,7 @@ import type { Linked } from '../../shared/entries.ts'
 import { localTime, type Moment, momentAt } from '../../shared/fields/date.ts'
 import { isEmpty, rules } from '../../shared/fields/index.ts'
 import type { Field } from '../../shared/types.ts'
+import { FileField } from '../files/field.tsx'
 import { Button } from '../parts/button.tsx'
 import { Input } from '../parts/input.tsx'
 import { Select } from '../parts/select.tsx'
@@ -37,6 +38,8 @@ export interface InputProps {
   onPicked: (picked: Linked) => void
   /** The entry this is in, once it was saved. */
   self: string | undefined
+  /** Says when a file is still on its way. */
+  onBusy?: ((busy: boolean) => void) | undefined
   /** What to say when choosing an entry isn't about linking to it. */
   linkWords?: { button: string; search: string }
 }
@@ -126,7 +129,15 @@ export function ValueInput(props: InputProps) {
         </Suspense>
       )
     case 'file':
-      return <p className="text-sm text-muted-foreground">{t('entry.filesLater')}</p>
+      return (
+        <FileField
+          many={field.many ?? false}
+          value={Array.isArray(value) ? value : []}
+          onChange={onChange}
+          onBusy={props.onBusy}
+          attributes={attributes}
+        />
+      )
     default:
       return <Typed {...props} />
   }

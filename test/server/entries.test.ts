@@ -631,7 +631,7 @@ onBothEngines('the trash', db => {
   })
 
   test('is emptied of what has been there for 30 days', async () => {
-    const { owner } = await setUpInstall(db())
+    const { owner, tools } = await setUpInstall(db())
     const type = await makeType(owner)
     const [old, recent, never] = [
       await add(owner, type, { name: 'Old' }),
@@ -646,7 +646,7 @@ onBothEngines('the trash', db => {
       const trashed_at = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString()
       await db().updateTable('entries').set({ trashed_at }).where('id', '=', entry.id).execute()
     }
-    await emptyTrash.run(db(), {})
+    await emptyTrash(tools.files).run(db(), {})
     const left = await db().selectFrom('entries').select('id').orderBy('id').execute()
     expect(left.map(each => each.id)).toEqual([recent.id, never.id])
     expect((await actions(db())).at(-1)).toBe('entry_deleted')

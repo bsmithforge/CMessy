@@ -6,12 +6,14 @@ import { network } from '../../src/server/routes/visitor.ts'
 import { startingAccess } from '../../src/shared/access.ts'
 import { openBrowser, password, setUpInstall, toolsFor } from './browser.ts'
 import { onBothEngines } from './engines.ts'
+import { upload } from './file-tools.ts'
 
 const access = startingAccess.viewer
 const type = { name: 'Thing', plural: 'Things', icon: 'star', color: 'blue', private: false }
 const fields = [
   { name: 'Name', kind: 'text', title: true },
   { name: 'Size', kind: 'text', hidden: true },
+  { name: 'Photos', kind: 'file', many: true },
 ]
 
 /**
@@ -71,6 +73,12 @@ const addresses: Record<string, ['open' | 'own' | 'people' | 'types' | 'edit' | 
   'DELETE /entries/:id/log/:item': ['edit'],
   'POST /entries/:id/log/:item/restore': ['edit'],
   'POST /entries/:id/log/:item/delete-for-good': ['purge'],
+  // Anyone who can change at least one type may add one. What each can open is for the tests of files.
+  'POST /files?name=a.txt': ['edit'],
+  'GET /files/:id': ['own'],
+  'GET /files/:id/content': ['own'],
+  'PATCH /files/:id': ['edit', { name: 'Other' }],
+  'POST /files/:id/delete-for-good': ['purge'],
 }
 
 onBothEngines('every address', db => {
@@ -96,6 +104,9 @@ onBothEngines('every address', db => {
     const thing = (await owner.ask('POST', '/types', { ...type, fields })).json
     const entry = (await owner.ask('POST', '/entries', { type: thing.id, values: { name: 'One' } })).json
     const item = (await owner.ask('POST', `/entries/${entry.id}/log`, { text: 'One' })).json
+    // Something that the helpers of these tests can read as a reply, when it is sent.
+    const file = await upload({ app }, owner, 'one.json', '{}')
+    await owner.ask('PATCH', `/entries/${entry.id}`, { marker: entry.marker, values: { photos: [file.id] } })
     const view = (await owner.ask('POST', '/views', { type: thing.id, name: 'Mine' })).json
     const al = await add('Al')
     const invitation = (await owner.ask('POST', '/invitations', { email: 'a@example.com', access })).json
@@ -107,6 +118,7 @@ onBothEngines('every address', db => {
       (await owner.ask('GET', `/entries/${entry.id}`)).json,
       (await owner.ask('GET', `/entries/${entry.id}/log`)).json,
       (await owner.ask('GET', '/views')).json,
+      (await owner.ask('GET', `/files/${file.id}`)).json,
     ]
     const before = await everything()
 
@@ -118,6 +130,7 @@ onBothEngines('every address', db => {
         invitations: invitation.id,
         types: thing.id,
         entries: entry.id,
+        files: file.id,
         views: view.id,
       } as Record<string, string>
       const path = pattern

@@ -1,6 +1,7 @@
 // The log of an entry: its notes and the values of its running fields, newest first.
 
 import type { Linked, Trace } from './entries.ts'
+import type { FileInfo } from './files.ts'
 
 export interface Said {
   /** When it was so: a moment, or only a day such as 2026-12-15. */
@@ -34,6 +35,8 @@ export interface Log {
   next: string | null
   /** Everything that the items link to. */
   linked: Linked[]
+  /** Every file in them. */
+  files: FileInfo[]
 }
 
 export const mostInLog = { text: 10_000, links: 50 }

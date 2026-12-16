@@ -12,6 +12,7 @@ import { levelFor, needs, notFound, type Person } from '../access.ts'
 import { type Action, record } from '../data/activity.ts'
 import { save } from '../data/database.ts'
 import { changeEntry, forget, nameEntries, type StoredEntry, touchEntry } from '../data/entries.ts'
+import { describeFiles } from '../data/files.ts'
 import {
   addItems,
   changeItem,
@@ -19,6 +20,7 @@ import {
   findItem,
   findOnce,
   newestOf,
+  nothing,
   readLog,
   type Saying,
   type StoredEarlier,
@@ -30,6 +32,7 @@ import type { StoredType } from '../data/types.ts'
 import type { Tools } from '../tools.ts'
 import { linkValue, openEntry, seenTypes, startsSession } from './entries.ts'
 import { checkLinks, checkOne, linksInText } from './entry-check.ts'
+import { checkFiles, filesInText, removeUnused } from './files.ts'
 import { type Page, readPage, writePlace, wrongPlace } from './page.ts'
 
 type Db = Tools['db']
@@ -91,16 +94,29 @@ async function showItems(db: Db, person: Person, type: StoredType, entry: Stored
   const correctors = [...new Set(items.flatMap(each => each.earlier.map(one => one.by)))]
   const names = new Map((await namesOf(db, correctors)).map(each => [each.id, each.name]))
   const fields = fieldsOf(type, entry)
+  // Whoever sees an item may open its files, also those it only had before.
+  const files = await describeFiles(
+    db,
+    items.flatMap(each => [...each.files, ...each.earlier.flatMap(one => one.files ?? [])]),
+  )
 
   const show = (item: StoredItem): LogItem => {
     const field = item.entry === entry.id ? fields.find(each => each.id === item.field) : undefined
-    const say = ({ at, day, value, text, links }: Saying): Said => {
+    const say = ({
+      at,
+      day,
+      value,
+      text,
+      links,
+      files: has = [],
+    }: Omit<Saying, 'files'> & { files?: string[] }): Said => {
       // Something that was deleted for good may still be mentioned by what a note said before.
       const to = linkValue(
         links.filter(id => known.some(each => each.id === id)),
         seen,
       )
-      const said = field?.kind === 'link' ? to : value
+      const there = has.filter(id => files.some(each => each.id === id))
+      const said = field?.kind === 'link' ? to : field?.kind === 'file' ? (there.length ? there : undefined) : value
       return { at: day ?? at, ...(said === undefined ? {} : { value: said }), text, links: field ? [] : (to ?? []) }
     }
     const { id, marker, added, removed, earlier } = item
@@ -118,7 +134,7 @@ async function showItems(db: Db, person: Person, type: StoredType, entry: Stored
       ...(item.entry === entry.id ? {} : { from: seen.find(each => each.id === item.entry)! }),
     }
   }
-  return { items: items.map(show), linked: seen }
+  return { items: items.map(show), linked: seen, files }
 }
 
 export interface SayingInput {
@@ -184,7 +200,7 @@ export const addToLog = (
       })
     if (field && !('value' in input))
       throw new Refused({ code: 'required', field: 'value', message: 'What is its value? Send null if it is empty.' })
-    const start: Saying = { at: now, day: null, text: '', links: [] }
+    const start: Saying = { at: now, day: null, text: '', links: [], files: [] }
     const said = await check(db, person, { entry, field, now }, input, start)
     const item = { ...said, entry: id, field, by: person.id, on: now, once }
     const [made] = await addItems(db, person.brand.id, [item])
@@ -204,8 +220,8 @@ export const correctItem = (
     const { item, field } = await find(db, person, type, entry, itemId)
     if (item.removed) throw notFound()
     if (item.marker !== marker) throw changed()
-    const { at, day, value, text, links } = item
-    const before: Saying = { at, day, ...(value === undefined ? {} : { value }), text, links }
+    const { at, day, value, text, links, files } = item
+    const before: Saying = { at, day, ...(value === undefined ? {} : { value }), text, links, files }
     const after = await check(db, person, { entry, field, now }, input, before)
     if (same(after, before)) return itemId
     const all: StoredEarlier[] = [{ ...before, by: person.id, on: now }, ...item.earlier]
@@ -235,6 +251,7 @@ export async function deleteItemForGood(tools: Tools, person: Person, id: string
     await deleteItem(db, person.brand.id, itemId)
     await note(db, person, 'log_deleted', entry)
   })
+  await removeUnused(tools.db, tools.files)
   await forget(tools.db)
 }
 
@@ -281,6 +298,8 @@ async function check(
   } else {
     if (input.links) wrong('unknown_name', 'links', 'Only a note can link to other entries.')
     if ('value' in input && field.kind === 'link') await toEntries(input.value, 'value', field)
+    else if ('value' in input && field.kind === 'file')
+      next.files = await checkFiles(db, person, field, input.value, message => wrong('invalid_value', 'value', message))
     else if ('value' in input) {
       const value = isEmpty(input.value) ? undefined : checkOne(field, input.value, zone, before.value)
       if (!isEmpty(input.value) && value === undefined)
@@ -301,6 +320,7 @@ async function check(
     const isSame = links.length === before.links.length && links.every(each => before.links.includes(each))
     next.links = isSame ? before.links : links
   }
+  if (!field && text !== before.text) next.files = await filesInText(db, person, text)
   return next
 }
 
@@ -322,7 +342,7 @@ function momentOf(given: string, zone: string, now: string): Pick<Saying, 'at' |
 /** Gives an entry the newest value of a running field, which is what lists and everything else go by. */
 async function showNewest(db: Db, person: Person, type: StoredType, entry: StoredEntry, field: Field) {
   if (!field.running) return
-  const { value, links } = (await newestOf(db, { entry: entry.id }, field.id)).get(entry.id) ?? { links: [] }
+  const { value, links, files } = (await newestOf(db, { entry: entry.id }, field.id)).get(entry.id) ?? nothing
   const isExtra = entry.extra.some(each => each.id === field.id)
   const shared = { ...entry.shared }
   if (value === undefined || isExtra) delete shared[field.id]
@@ -332,9 +352,11 @@ async function showNewest(db: Db, person: Person, type: StoredType, entry: Store
     const { value: _, ...same } = each
     return value === undefined ? same : { ...same, value }
   })
-  if (same([shared, extra, links], [entry.shared, entry.extra, entry.links[field.id] ?? []])) return
+  const had = [entry.shared, entry.extra, entry.links[field.id] ?? [], entry.files[field.id] ?? []]
+  if (same([shared, extra, links, files], had)) return
   const { key, keyFollows, own } = entry
-  const writing = { key, keyFollows, shared, own, extra, texts: {}, links: { [field.id]: links } }
+  const only = { links: { [field.id]: links }, files: { [field.id]: files } }
+  const writing = { key, keyFollows, shared, own, extra, texts: {}, ...only }
   const raises = { shared: true, own: false }
   if (!(await changeEntry(db, person.brand.id, type.fields, entry, writing, { raises }))) throw changed()
 }

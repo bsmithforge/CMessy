@@ -1,15 +1,53 @@
 // A backup is a folder with the same layout as the data folder, so restoring one is
 // little more than putting it back.
 
-import { constants, cpSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs'
+import {
+  constants,
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+} from 'node:fs'
 import { join, resolve } from 'node:path'
-import { checkVersion, connect } from './data/database.ts'
+import { checkVersion, connect, save } from './data/database.ts'
+import { forgetMissingFiles } from './data/files.ts'
 import { claimFolder, newName, places } from './data/folder.ts'
 import { copySqliteFile, NodeSqliteDialect, openSqlite } from './data/sqlite.ts'
+import { placeOfFile } from './data/storage.ts'
 import { CannotRun } from './problem.ts'
 
 /** Copies whole folders, sharing the space on disks that can. */
 const copy = (from: string, to: string) => cpSync(from, to, { recursive: true, mode: constants.COPYFILE_FICLONE })
+
+/** The same for uploads, some of which can be deleted meanwhile. */
+function copyFiles(from: string, to: string) {
+  mkdirSync(to)
+  for (const name of readdirSync(from)) {
+    const each = join(from, name)
+    try {
+      if (statSync(each).isDirectory()) copyFiles(each, join(to, name))
+      else copyFileSync(each, join(to, name), constants.COPYFILE_FICLONE)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || existsSync(each)) throw error
+    }
+  }
+}
+
+/** A file that was deleted for good meanwhile is still in the copied database, but nobody can open it. */
+async function forgetDeleted({ database, files }: ReturnType<typeof places>) {
+  const db = connect(new NodeSqliteDialect(openSqlite(database)))
+  try {
+    // One from before an update may not know of files yet. Nothing else is running then.
+    if ((await checkVersion(db)) === 'current')
+      await save(db, db => forgetMissingFiles(db, id => existsSync(placeOfFile(files, id))))
+  } finally {
+    await db.destroy()
+  }
+}
 
 /** Backs up everything, also while the app is running. Returns the new folder. */
 export async function makeBackup(folder: string): Promise<string> {
@@ -22,8 +60,9 @@ export async function makeBackup(folder: string): Promise<string> {
   try {
     // The database goes first. Files are added before the entries that use them, so none can be missing.
     await copySqliteFile(place.database, places(partial).database)
-    for (const part of ['files', 'secret'] as const)
-      if (existsSync(place[part])) copy(place[part], places(partial)[part])
+    if (existsSync(place.secret)) copy(place.secret, places(partial).secret)
+    if (existsSync(place.files)) copyFiles(place.files, places(partial).files)
+    await forgetDeleted(places(partial))
     renameSync(partial, done)
   } catch (error) {
     rmSync(partial, { recursive: true, force: true })

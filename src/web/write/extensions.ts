@@ -7,9 +7,14 @@ import { Fragment, type MarkType, type Node, Slice } from '@tiptap/pm/model'
 import { type EditorState, Plugin, TextSelection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import type { TFunction } from 'i18next'
+import { contentOf } from '../../shared/files.ts'
 import { openText } from '../../shared/text/blocks.ts'
-import { linkedEntry, safeAddress } from '../../shared/text/links.ts'
+import { linkedEntry, linkedFile, safeAddress } from '../../shared/text/links.ts'
 import { textExtensions } from '../../shared/text/schema.ts'
+import { findFile, onFileDeleted } from '../api.ts'
+import { roomFor } from '../files/room.ts'
+import { filesFrom } from '../files/upload.ts'
+import { Places } from './files.ts'
 import { nameImage, nameLocked, wordsOfTag } from './names.ts'
 import { looksLikeMarkdown, tidyPasted } from './paste.ts'
 
@@ -39,6 +44,23 @@ function lockedPiece(t: TFunction, { attrs: { source, reason } }: Node) {
   return piece
 }
 
+/** A picture that is here is shown. Others are only named, because showing them would tell their website who reads this. */
+function picture(t: TFunction, { attrs: { src, alt } }: Node) {
+  const id = linkedFile(String(src ?? ''))
+  if (!id) return still('span', 'chip', nameImage(t, { alt, url: src }))
+  const image = document.createElement('img')
+  image.src = contentOf(id)
+  image.alt = alt ?? ''
+  image.draggable = false
+  Object.assign(image.style, roomFor(findFile(id) ?? {}, '36rem'))
+  const box = still('span', 'picture', image)
+  image.addEventListener('error', () => {
+    const words = image.alt ? t('files.goneNamed', { name: image.alt }) : t('files.gone')
+    box.replaceChildren(still('span', 'chip', words))
+  })
+  return box
+}
+
 /** Typing *words* or **words**. Not for "2 * 3 * 4", where the signs mean something else. */
 const typed = (sign: string) => {
   const [one, all] = [`\\${sign[0]}`, sign.replace(/./g, '\\$&')]
@@ -48,7 +70,7 @@ const signs: Record<string, string[]> = { bold: ['**', '__'], italic: ['*', '_']
 
 /** Only says what can be linked to. What can be opened is decided where the link is shown. */
 const isAllowedUri: LinkOptions['isAllowedUri'] = (address, { defaultValidate }) =>
-  Boolean(linkedEntry(address)) || defaultValidate(address)
+  Boolean(linkedEntry(address) ?? linkedFile(address)) || defaultValidate(address)
 
 /** The shared extensions, with how each part looks and behaves here. */
 const onPage = (t: TFunction): Extensions =>
@@ -84,9 +106,24 @@ const onPage = (t: TFunction): Extensions =>
         return each.extend({
           addNodeView:
             () =>
-            ({ node: { attrs } }: { node: Node }) => ({
-              dom: still('span', 'chip', nameImage(t, { alt: attrs.alt, url: attrs.src })),
-            }),
+            ({ node }: { node: Node }) => {
+              const dom = picture(t, node)
+              const own = linkedFile(String(node.attrs.src ?? ''))
+              const destroy = onFileDeleted(id => {
+                if (id === own) dom.querySelector('img')?.dispatchEvent(new Event('error'))
+              })
+              return {
+                dom,
+                destroy,
+                // Only saying something else about it doesn't load it again.
+                update(next: Node) {
+                  const image = dom.querySelector('img')
+                  if (next.type !== node.type || next.attrs.src !== node.attrs.src || !image) return false
+                  image.alt = next.attrs.alt ?? ''
+                  return true
+                },
+              }
+            },
         })
       case 'link':
         return each.configure({ isAllowedUri }).extend({
@@ -99,8 +136,8 @@ const onPage = (t: TFunction): Extensions =>
           }),
           parseHTML: () => [{ tag: 'a[href]' }, { tag: 'a[data-address]' }],
           renderHTML: ({ HTMLAttributes: { href, title } }: { HTMLAttributes: Record<string, string> }) => {
-            const entry = linkedEntry(href ?? '')
-            const address = entry ? `/entries/${entry}` : safeAddress(href ?? '')
+            const [entry, file] = [linkedEntry(href ?? ''), linkedFile(href ?? '')]
+            const address = entry ? `/entries/${entry}` : file ? contentOf(file) : safeAddress(href ?? '')
             return [
               'a',
               { 'data-address': href, ...(address ? { href: address } : {}), ...(title ? { title } : {}) },
@@ -179,15 +216,24 @@ function fromMarkdown(text: string, { schema }: EditorState) {
   return Slice.maxOpen(Fragment.from(nodes), false)
 }
 
-const Paste = Extension.create<{ onPictures: (count: number) => void }>({
+interface PasteOptions {
+  /** How many pictures had to be left out. */
+  onPictures: (count: number) => void
+  onFiles: (files: File[], at?: number) => void
+}
+
+const Paste = Extension.create<PasteOptions>({
   name: 'pasting',
   priority: 1000,
   addProseMirrorPlugins() {
-    const { onPictures } = this.options
-    const files = (data: DataTransfer | null) =>
-      [...(data?.types ?? [])].includes('Files') && !data?.getData('text/html') && !data?.getData('text/plain')
-        ? (data?.files.length ?? 0)
-        : 0
+    const { onPictures, onFiles } = this.options
+    /** Copied words can come with a picture of how they looked. Then the words are what was meant. */
+    const files = (data: DataTransfer | null) => {
+      const found = filesFrom(data)
+      const html = found.length && data?.getData('text/html')
+      const { body } = new DOMParser().parseFromString(html || '', 'text/html')
+      return body.textContent.trim() || (!html && data?.getData('text/plain')) ? [] : found
+    }
     return [
       new Plugin({
         appendTransaction: (changes, _, state) => (changes.some(each => each.docChanged) ? tidy(state) : null),
@@ -203,20 +249,25 @@ const Paste = Extension.create<{ onPictures: (count: number) => void }>({
             return !isPlain && looksLikeMarkdown(text) ? fromMarkdown(text, state) : fromLines(text, state)
           },
           handlePaste: (view, event, slice) => {
-            const count = files(event.clipboardData)
-            if (count) onPictures(count)
-            if (count || !inCell(view.state)) return Boolean(count)
+            const found = files(event.clipboardData)
+            if (found.length) {
+              onPictures(0)
+              onFiles(found)
+              return true
+            }
+            if (!inCell(view.state)) return false
             if (slice.content.firstChild?.type.name.startsWith('table')) return false
             const line = new Slice(oneLine(slice, view.state), 0, 0)
             view.dispatch(view.state.tr.replaceSelection(line).scrollIntoView())
             return true
           },
-          handleDrop: (_, event) => {
-            // The browser would leave the page to open the file.
-            const count = files(event.dataTransfer)
-            if (!count) return false
-            onPictures(count)
+          handleDrop: (view, event) => {
+            // Something from this text that is only moved.
+            const found = view.dragging ? [] : files(event.dataTransfer)
+            if (!found.length) return false
             event.preventDefault()
+            onPictures(0)
+            onFiles(found, view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos)
             return true
           },
         },
@@ -277,10 +328,11 @@ const Keys = Extension.create({
   },
 })
 
-export const extensionsFor = (t: TFunction, placeholder: string, onPictures: (count: number) => void): Extensions => [
+export const extensionsFor = (t: TFunction, placeholder: string, options: PasteOptions): Extensions => [
   ...onPage(t),
   Placeholder.configure({ placeholder }),
   Selection,
-  Paste.configure({ onPictures }),
+  Paste.configure(options),
+  Places,
   Keys,
 ]

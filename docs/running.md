@@ -1,6 +1,6 @@
 # Running PocketOrganizer
 
-PocketOrganizer is still being built, so there is no published image yet. You can set it up and invite people, but not keep track of anything. These steps work today and will stay the same.
+PocketOrganizer is still being built, so there is no published image yet. These steps work today and will stay the same.
 
 ## Start
 
@@ -32,6 +32,7 @@ All of them are optional. Put them in a file called `.env` beside `compose.yaml`
 | `APP_SECRET` | Made on first start and kept in the data folder | Protects sign-ins and stored keys. At least 32 characters. Changing it signs everyone out |
 | `SETUP_CODE` | Made on first start and shown in the log | Claims a new install. At least 8 characters |
 | `TRUSTED_PROXIES` | `0` | How many proxies stand in front of PocketOrganizer |
+| `MAX_UPLOAD_MB` | `25` | The largest file that can be added, up to 2000 |
 
 If a setting is wrong, PocketOrganizer doesn't start, and the log lists every problem.
 
@@ -41,6 +42,8 @@ Passwords need HTTPS anywhere but your own computer. Container hosts provide it.
 
 - `APP_URL` to the public address, starting with `https://`. Links use it, and sign-ins are then only ever sent over HTTPS.
 - `TRUSTED_PROXIES` to `1`, or to the number of proxies if there are more. PocketOrganizer limits how often each visitor can get a password wrong. Without this setting, everyone behind the proxy shares one limit. Don't set it if there is no proxy, because visitors could then avoid the limit.
+
+Many proxies refuse large uploads by themselves. nginx stops at 1 MB, until you raise its `client_max_body_size` to at least `MAX_UPLOAD_MB`.
 
 ## When someone can't sign in
 

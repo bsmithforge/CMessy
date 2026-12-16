@@ -6,9 +6,11 @@ import { needs, type Person } from '../access.ts'
 import { type Action, record } from '../data/activity.ts'
 import { type Database, save } from '../data/database.ts'
 import { deleteEntry, forget, setTrashed, trashedBefore } from '../data/entries.ts'
+import type { Storage } from '../data/storage.ts'
 import type { JobKind } from '../jobs.ts'
 import type { Tools } from '../tools.ts'
 import { openEntry } from './entries.ts'
+import { removeUnused } from './files.ts'
 
 /** Runs one change to an entry that has to be in the trash, or has to be out of it. */
 async function change(
@@ -39,14 +41,15 @@ export const trash = ({ db }: Tools, person: Person, id: string) =>
 export const restore = ({ db }: Tools, person: Person, id: string) =>
   change(db, person, id, { action: 'entry_restored', trashed: true }, db => setTrashed(db, person.brand.id, id, null))
 
-export async function deleteForGood({ db }: Tools, person: Person, id: string) {
+export async function deleteForGood({ db, files }: Tools, person: Person, id: string) {
   needs(person, 'purge')
   await change(db, person, id, { action: 'entry_deleted', trashed: true }, db => deleteEntry(db, person.brand.id, id))
+  await removeUnused(db, files)
   await forget(db)
 }
 
 /** Deletes what has been in the trash for long enough. */
-export const emptyTrash: JobKind = {
+export const emptyTrash = (files: Storage): JobKind => ({
   every: 60 * 60 * 1000,
   async run(db) {
     const moment = new Date(Date.now() - daysInTrash * 24 * 60 * 60 * 1000).toISOString()
@@ -59,7 +62,8 @@ export const emptyTrash: JobKind = {
           await record(db, { action: 'entry_deleted', brand, subject: id })
         }
       })
+      await removeUnused(db, files)
       await forget(db)
     }
   },
-}
+})

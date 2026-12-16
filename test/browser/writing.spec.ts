@@ -230,7 +230,7 @@ test('text from Word on the web comes out clean', async ({ page }) => {
 test('text from Google Docs comes out clean', async ({ page }) => {
   const id = await write(page)
   await paste(page, { html: sample.google })
-  await expect(page.getByText('1 picture was left out.')).toBeVisible()
+  await expect(page.getByText('1 picture was left out, because it is on another website')).toBeVisible()
   const words = 'Feed **twice** a *day*, see [the hay page](https://example.com/hay)'
   await expectSaved(page, id, `# Goats in winter\n\n${words}\n\n${list}`)
 })

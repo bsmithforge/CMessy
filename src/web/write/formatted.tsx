@@ -6,7 +6,8 @@ import { Fragment, memo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Linked } from '../../shared/entries.ts'
 import { parseMarkdown } from '../../shared/text/convert.ts'
-import { linkedEntry, safeAddress } from '../../shared/text/links.ts'
+import { linkedEntry, linkedFile, safeAddress } from '../../shared/text/links.ts'
+import { FileLink, PictureInText } from '../files/in-text.tsx'
 import { nameImage, nameLocked, nameTag } from './names.ts'
 
 interface Props {
@@ -29,21 +30,42 @@ export const Formatted = memo(function Formatted({ text, linked = [] }: Props) {
   const words = (node: Nodes): string =>
     'children' in node ? node.children.map(words).join('') : 'value' in node ? node.value : ''
 
-  const link = (address: string | undefined, children: Nodes[]) => {
+  // Nothing to press fits inside something else to press.
+  let inLink = false
+  const picture = (alt: string | null | undefined, url = '') => {
+    const id = linkedFile(url)
+    if (!id) return <span className="chip">{nameImage(t, { alt, url })}</span>
+    return <PictureInText id={id} alt={alt ?? ''} isStill={inLink} />
+  }
+
+  const link = (address: string | undefined, children: Nodes[], isAlone = false): ReactNode => {
+    const file = linkedFile(address ?? '')
+    if (file)
+      return (
+        <FileLink id={file} isAlone={isAlone}>
+          {insideLink(children)}
+        </FileLink>
+      )
     const id = linkedEntry(address ?? '')
     if (id && linked.some(each => each.id === id))
       return (
         <Link to="/entries/$id" params={{ id }}>
-          {all(children)}
+          {insideLink(children)}
         </Link>
       )
     const href = safeAddress(address ?? '')
     if (!href) return all(children)
     return (
       <a href={href} target="_blank" rel="noreferrer">
-        {all(children)}
+        {insideLink(children)}
       </a>
     )
+  }
+  const insideLink = (children: Nodes[]) => {
+    inLink = true
+    const shown = all(children)
+    inLink = false
+    return shown
   }
 
   const show = (node: Nodes): ReactNode => {
@@ -65,13 +87,17 @@ export const Formatted = memo(function Formatted({ text, linked = [] }: Props) {
       case 'linkReference':
         return link(addresses.get(node.identifier)?.url, node.children)
       case 'image':
-        return <span className="chip">{nameImage(t, node)}</span>
+        return picture(node.alt, node.url)
       case 'imageReference':
-        return <span className="chip">{nameImage(t, { ...addresses.get(node.identifier), alt: node.alt })}</span>
+        return picture(node.alt, addresses.get(node.identifier)?.url)
       case 'footnoteReference':
         return <sup>{node.label ?? node.identifier}</sup>
-      case 'paragraph':
+      case 'paragraph': {
+        // Sound and video can be played where they stand by themselves.
+        const [only, ...others] = node.children
+        if (only?.type === 'link' && !others.length && linkedFile(only.url)) return link(only.url, only.children, true)
         return <p>{inline(node.children)}</p>
+      }
       case 'heading': {
         const Heading = `h${node.depth}` as 'h1'
         return <Heading>{inline(node.children)}</Heading>

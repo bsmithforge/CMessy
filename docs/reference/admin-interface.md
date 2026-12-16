@@ -4,7 +4,7 @@ What people see, and the habits that keep it consistent.
 
 ## Layout
 
-A sidebar lists the content types, then the calendar, files, people and settings. A top bar shows where you are and how to go up a level. The dashboard shows counts, recent changes and what is scheduled.
+A sidebar lists the content types, then the calendar, files, people and settings. A top bar shows where you are and how to go up a level. The dashboard shows counts, recent changes and what is scheduled. [Calendar and dashboard](calendar-and-dashboard.md) has the details.
 
 Two changes came from watching it being used:
 
@@ -51,7 +51,7 @@ The admin can have its own name, logo and favicon. Colours can't be changed ther
 
 **Different on purpose**
 
-- Our home screen shows what's coming up and what needs attention, not how many posts there are.
+- Our home screen is made of widgets that each person arranges, such as lists of their things, not totals.
 - An entry centres on its fields and log. The grid of languages and channels appears only for types that are sent.
 - Views can be saved, with their own filters, grouping and columns.
 - Branding is in settings and includes colours and the sign-in page.

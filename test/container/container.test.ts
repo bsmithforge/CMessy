@@ -3,6 +3,7 @@
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -13,9 +14,10 @@ const root = new URL('../../', import.meta.url).pathname
 const project = `pocketorganizer-test-${randomUUID().slice(0, 8)}`
 const copies = mkdtempSync(join(tmpdir(), 'pocketorganizer-container-'))
 const port = 3919
+const setupCode = 'TEST-CODE-1'
 
 async function docker(...args: string[]) {
-  const env = { ...process.env, PORT: String(port) }
+  const env = { ...process.env, PORT: String(port), SETUP_CODE: setupCode, MAX_UPLOAD_MB: '1' }
   const { stdout, stderr } = await run('docker', args, { cwd: root, env, maxBuffer: 1e8 })
   return (stdout + stderr).trim()
 }
@@ -31,6 +33,23 @@ async function ready() {
 }
 
 /** The secret is made once for each install, so it shows which data is in use. */
+/** Talks to the app the way a browser does, and keeps its sign-in. */
+let cookie = ''
+async function api(method: string, path: string, body?: BodyInit, type = 'application/json') {
+  const answer = await fetch(`http://localhost:${port}/api/v1${path}`, {
+    method,
+    body,
+    headers: { cookie, ...(body ? { 'content-type': type } : {}) },
+  })
+  const set = answer.headers.getSetCookie().map(each => each.split(';')[0]!)
+  if (set.length) cookie = set.join('; ')
+  return answer
+}
+const sent = (method: string, path: string, value: object) => api(method, path, JSON.stringify(value))
+const contentOf = async (id: string) => Buffer.from(await (await api('GET', `/files/${id}/content`)).arrayBuffer())
+const photo = Buffer.from('not really a photo, but some text that a file can hold')
+let kept = ''
+
 const secret = () => compose('exec', '-T', 'pocketorganizer', 'cat', '/data/secret')
 
 beforeAll(async () => {
@@ -90,6 +109,50 @@ test('stops cleanly, and survives being killed', async () => {
   expect(await secret()).toBe(before)
 })
 
+test('keeps an uploaded file over a restart, and follows MAX_UPLOAD_MB', async () => {
+  const account = { name: 'Sam', email: 'sam@example.com', password: 'a long password' }
+  const made = await sent('POST', '/setup', { ...account, code: setupCode, place: 'Harbour', timeZone: 'Europe/Paris' })
+  expect(made.status).toBe(204)
+  const fields = [
+    { name: 'Name', kind: 'text', title: true },
+    { name: 'Files', kind: 'file', many: true },
+  ]
+  const type = await (
+    await sent('POST', '/types', { name: 'Box', plural: 'Boxes', icon: 'star', color: 'green', private: false, fields })
+  ).json()
+
+  // 1 MB is the limit here, so something just over it is refused.
+  // The refusal comes from the length alone, before any bytes are sent, as a browser would see it.
+  const big = await new Promise<{ status?: number; body: string }>((resolve, reject) => {
+    const asking = request(
+      { port, path: '/api/v1/files?name=big.txt', method: 'POST', headers: { cookie, 'content-length': '2097152' } },
+      answer => {
+        let body = ''
+        answer.on('data', each => {
+          body += each
+        })
+        answer.on('end', () => resolve({ status: answer.statusCode, body }))
+      },
+    )
+    asking.on('error', reject)
+    asking.flushHeaders()
+  })
+  expect(big.status).toBe(413)
+  expect(big.body).toContain('too_large')
+  const small = await api('POST', '/files?name=photo.txt', photo, 'text/plain')
+  expect(small.status).toBe(201)
+  kept = ((await small.json()) as { id: string }).id
+
+  // A file that nothing uses is cleared away later, so it goes into an entry.
+  const entry = await sent('POST', '/entries', { type: type.id, values: { name: 'One', files: [kept] } })
+  expect(entry.status).toBe(201)
+  expect(await contentOf(kept)).toEqual(photo)
+
+  await compose('restart')
+  await ready()
+  expect(await contentOf(kept)).toEqual(photo)
+})
+
 test('a backup brings everything back after the container and its volume are gone', async () => {
   const before = await secret()
   const name = /backups\/(\S+)/.exec(await compose('exec', '-T', 'pocketorganizer', 'pocketorganizer', 'backup'))![1]!
@@ -108,6 +171,7 @@ test('a backup brings everything back after the container and its volume are gon
   await compose('up', '-d')
   await ready()
   expect(await secret()).toBe(before)
+  expect(await contentOf(kept)).toEqual(photo)
 })
 
 test('restores into an empty volume', async () => {
@@ -119,6 +183,7 @@ test('restores into an empty volume', async () => {
   await compose('up', '-d')
   await ready()
   expect(await secret()).toBe(before)
+  expect(await contentOf(kept)).toEqual(photo)
 })
 
 test('refuses a damaged database, and says why', async () => {

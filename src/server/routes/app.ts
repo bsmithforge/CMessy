@@ -10,6 +10,7 @@ import { notFound, whoIs } from '../access.ts'
 import { say } from '../problem.ts'
 import type { Tools } from '../tools.ts'
 import { entryRoutes } from './entries.ts'
+import { fileRoutes, lockFiles } from './files.ts'
 import { logRoutes } from './log.ts'
 import { keep, openRoutes } from './open.ts'
 import { peopleRoutes, type SignedIn } from './people.ts'
@@ -19,14 +20,15 @@ import { sameSite } from './visitor.ts'
 
 const answer = (c: Context, ...errors: [Problem, ...Problem[]]) => c.json({ errors }, errorCodes[errors[0].code])
 
+const limitBody = bodyLimit({
+  maxSize: 1024 * 1024,
+  onError: c => answer(c, { code: 'too_large', most: 1, message: 'The request is larger than 1 MB.' }),
+})
+
 export function createApp(tools: Tools, webFolder: string, proxies = 0) {
   const api = new Hono<SignedIn>()
-    .use(
-      bodyLimit({
-        maxSize: 1024 * 1024,
-        onError: c => answer(c, { code: 'too_large', message: 'The request is larger than 1 MB.' }),
-      }),
-    )
+    // Files have a limit of their own.
+    .use((c, next) => (c.req.method === 'POST' && c.req.path === '/api/v1/files' ? next() : limitBody(c, next)))
     .use(sameSite(tools.address))
     .use(async (c, next) => {
       c.header('Cache-Control', 'no-store')
@@ -46,14 +48,19 @@ export function createApp(tools: Tools, webFolder: string, proxies = 0) {
     .route('/', entryRoutes(tools))
     .route('/', logRoutes(tools))
     .route('/', viewRoutes(tools))
+    .route('/', fileRoutes(tools))
 
   const app = new Hono()
   app.onError((error, c) => {
     if (error instanceof Refused) return answer(c, ...(error.problems as [Problem]))
+    // Someone stopped an upload, or lost the connection. Nobody is left to hear the answer.
+    if (error.message === 'aborted' && 'code' in error && error.code === 'ECONNRESET') return c.body(null, 400)
     // Not only its stack, which some errors leave empty.
     say(`${c.req.method} ${c.req.path} failed: ${inspect(error)}`)
     return answer(c, { code: 'unexpected', message: 'Something went wrong. The details are in the server log.' })
   })
+  // Before the others, because the last to finish has the last word.
+  app.use('/api/v1/files/:id/content', lockFiles)
   app.use(
     secureHeaders({
       contentSecurityPolicy: {

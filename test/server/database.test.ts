@@ -12,6 +12,7 @@ import { inWords } from '../../src/shared/fields/index.ts'
 import type { Field } from '../../src/shared/types.ts'
 import { setUpInstall } from './browser.ts'
 import { onBothEngines } from './engines.ts'
+import { upload } from './file-tools.ts'
 
 const put = (db: Database, name: string, value: unknown = {}) =>
   db
@@ -150,7 +151,9 @@ onBothEngines('notes written before they were formatted text', db => {
       .where('id', '=', ids[1]!)
       .execute()
     const migration = db().withTables<{ kysely_migration: { name: string } }>().deleteFrom('kysely_migration')
-    await migration.where('name', '=', '0007-notes').execute()
+    // Files came after notes, so an install from before notes has none of what they added.
+    for (const table of ['log_files', 'file_uses', 'files'] as const) await db().schema.dropTable(table).execute()
+    await migration.where('name', 'in', ['0007-notes', '0008-files']).execute()
     const before = await rows()
     await update(db())
 
@@ -168,5 +171,76 @@ onBothEngines('notes written before they were formatted text', db => {
     )
     await update(db())
     expect(await rows()).toEqual(after)
+  })
+})
+
+test.each([
+  ['SQLite', () => new NodeSqliteDialect(new DatabaseSync(':memory:'))],
+  ['PostgreSQL', () => new PGliteDialect({ pglite: new PGlite() })],
+])('an install that was made with the last version before files is updated by this one (%s)', async (_, dialect) => {
+  const db = connect(dialect())
+  await new Migrator({ db, provider: { getMigrations: async () => migrations } }).migrateTo('0007-notes')
+  const { owner, app } = await setUpInstall(db)
+  expect(await checkVersion(db)).toBe('old')
+  await update(db)
+  expect(await checkVersion(db)).toBe('current')
+  const goat = { name: 'Goat', plural: 'Goats', icon: 'star', color: 'green', private: false }
+  const fields = [{ name: 'Name', kind: 'text', title: true }]
+  const { json: type } = await owner.ask('POST', '/types', { ...goat, fields })
+  const { json: entry } = await owner.ask('POST', '/entries', { type: type.id, values: { name: 'Juniper' } })
+  expect((await owner.ask('POST', `/entries/${entry.id}/log`, { text: 'Hello' })).status).toBe(201)
+  expect((await upload({ app }, owner, 'a.txt', 'hello')).name).toBe('a.txt')
+  await db.destroy()
+})
+
+onBothEngines('an install from before there were files', db => {
+  test('has what it had, and can use files from then on', async () => {
+    const { owner, app } = await setUpInstall(db())
+    const goat = { name: 'Goat', plural: 'Goats', icon: 'star', color: 'green', private: false }
+    const fields = [
+      { name: 'Name', kind: 'text', title: true },
+      { name: 'Weight', kind: 'number', running: true },
+      { name: 'Photos', kind: 'file', many: true },
+    ]
+    const { json: type } = await owner.ask('POST', '/types', { ...goat, fields })
+    const { json: entry } = await owner.ask('POST', '/entries', { type: type.id, values: { name: 'Juniper' } })
+    const log = `/entries/${entry.id}/log`
+    const note = (await owner.ask('POST', log, { text: 'first' })).json
+    const fixed = (await owner.ask('PATCH', `${log}/${note.id}`, { marker: note.marker, text: 'second' })).json
+    await owner.ask('POST', log, { field: 'weight', value: 5 })
+
+    // Back to how it was: no tables for files, and a correction that was kept before notes could have files.
+    for (const table of ['log_files', 'file_uses', 'files'] as const) await db().schema.dropTable(table).execute()
+    // Take the correction as it is kept (what the log shows has other names), without its files.
+    const kept = await db().selectFrom('log').select('earlier').where('id', '=', note.id).executeTakeFirstOrThrow()
+    const old = (typeof kept.earlier === 'string' ? JSON.parse(kept.earlier) : kept.earlier).map(
+      ({ files: _, ...each }: { files?: string[] }) => each,
+    )
+    await db()
+      .updateTable('log')
+      .set({ earlier: JSON.stringify(old) })
+      .where('id', '=', note.id)
+      .execute()
+    const migration = db().withTables<{ kysely_migration: { name: string } }>().deleteFrom('kysely_migration')
+    await migration.where('name', '=', '0008-files').execute()
+    await update(db())
+
+    const now = (await owner.ask('GET', log)).json
+    expect(now.files).toEqual([])
+    expect(now.items.map((each: { text: string }) => each.text)).toEqual(['', 'second'])
+    expect(now.items[1].earlier).toHaveLength(1)
+    const after = (await owner.ask('GET', `/entries/${entry.id}`)).json
+    expect(after.files).toEqual([])
+    expect((await owner.ask('PATCH', `${log}/${note.id}`, { marker: fixed.marker, text: 'third' })).status).toBe(200)
+
+    const file = await upload({ app }, owner, 'a.txt', 'hello')
+    const used = await owner.ask('PATCH', `/entries/${entry.id}`, {
+      marker: after.marker,
+      values: { photos: [file.id] },
+    })
+    expect(used.status).toBe(200)
+    expect(used.json.files.map((each: { id: string }) => each.id)).toEqual([file.id])
+    await update(db())
+    expect((await owner.ask('GET', `/files/${file.id}`)).status).toBe(200)
   })
 })

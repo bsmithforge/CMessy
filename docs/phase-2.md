@@ -1,0 +1,248 @@
+# Phase 2 plan: dates and sending
+
+**Draft, 16 December 2026.** Nothing here is built, and phase 1 comes first.
+
+This turns the parts of [SPEC.md](../SPEC.md) about languages, sending and dates into steps we can build. Like [phase 1](phase-1.md), it says what comes first, in what order, and how we know each part is finished.
+
+## The goal
+
+Someone who publishes in two languages can see at a glance what went out where, what is planned, and what is still missing. Someone who tracks birthdays or events sees them on a calendar. Someone who needs neither notices nothing new.
+
+**The calendar is one part among others, not the centre of the app.** It starts as a small widget on the home screen and opens to a full month. Anyone who lives by their calendar can send the dates to Google, Apple or Outlook in phase 3.
+
+**Included**
+
+- The three switches for each type: Languages, Sending and Calendar
+- Writing one entry in several languages, side by side
+- Translations for any other text, such as the names of types, fields and options
+- Channels, the grid, planned dates, holds, and text written for one channel
+- A record of every send, with an exact copy
+- A light calendar, as a widget on the home screen that opens to a full month
+- A widget for planned posts, with those that are due at the top
+- Filtering by missing languages and by what was sent
+- Duplicating an entry, and changing several at once
+
+**Not yet**
+
+| Left out | Arrives in |
+|---|---|
+| Websites that read from PocketOrganizer, and sends recorded by themselves | Phase 3 |
+| Webhooks, so that other tools can post something when it is due | Phase 3 |
+| Calendar links for Google, Apple and Outlook, and calendar files | Phase 3 |
+| A list shown as a calendar | Later, if people ask for it |
+| Reminders by email | Later |
+
+In phase 2, PocketOrganizer keeps the plan and the record, and **a person does the posting**. When a planned time passes, the cell says it is due. Nothing goes out by itself.
+
+## Keeping it light
+
+Most of this phase adds little to memory or to what people download. The risk is more code to look after, and more on screen. Five rules:
+
+1. **One way to translate.** Every kind of text uses the same code to store, find and show its translations. Separate ways for notes, names and fields would be the heaviest thing we could build here.
+2. **A short, fixed set of widgets,** half or full width. No free-form grid, no add-ons, and no settings beyond what each one shows. Each loads by itself.
+3. **No package for the calendar or for dates.** Browsers know months, weekdays and time zones in every language.
+4. **Measure before building.** Finding one month of dates among 10,000 entries is tried first, on both engines, with dates that repeat every year. If it is too slow, dates get a small table of their own.
+5. **The first page stays small.** Its scripts may be up to 275 KB compressed, which a test checks from step 11 of phase 1 on. Writing in several languages, the grid and the full calendar load only when someone opens them.
+
+What we learned from another app's calendar and home screen is in [Calendar and dashboard](reference/calendar-and-dashboard.md).
+
+## What is ready
+
+| Part | Today |
+|---|---|
+| Values | Those that vary by language are already stored apart from those that don't, with a marker for each language |
+| Fields | Each already knows whether it varies by language. The setting isn't shown yet |
+| Formatted text, search text, links and file uses | Each row already names its language |
+| The brand | Already has a time zone and a default language |
+| Dates | A date with a time keeps its own time zone. A plain day never shifts |
+
+All reading and writing still uses one language, called `main`. Changing that touches saving, lists, search and history, so it is the riskiest part, and comes first.
+
+**History, in step 10 of phase 1, should be built with this in mind.** Each copy needs to name its language, and the values that all languages share need copies of their own. Adding that later would mean rebuilding every copy.
+
+## Gaps in the spec, and what we suggest
+
+### Languages
+
+- **Switching Languages on** turns the text that exists into the default language. Switching it off shows only the default language and keeps the rest. Nothing is ever deleted by a switch.
+- **Which title a list shows.** The one in the default language. If that is missing, the first language that has one, with its name beside it. A list can be switched to another language.
+- **Search looks in every language,** and says which one it found.
+- **Any text can have translations, and none has to.** Where one is missing, the default language is shown.
+
+  | Text | How it is translated |
+  |---|---|
+  | Fields of an entry, including extra ones | Each field has a setting. Formatted and long text start with it on |
+  | Names and help of types, fields and options | Beside the original, in the type builder |
+  | Names of channels and views | Beside the original |
+  | What a file shows, and its name | Beside the original |
+  | Notes, remarks and running values | A translation can be added to any of them |
+  | Tags | Set the field to vary by language, and each language has its own |
+
+- **Names can be translated as soon as there is a second language,** also for types that have Languages switched off.
+- **Choices are stored by ID already,** so translating "News" touches no entry.
+- **Starting a translation.** A new language starts empty, with the other text beside it. One button copies that text over to write on top of.
+- **Removing a language** hides it and keeps its text, as with fields. Deleting it for good is a second step.
+- **Changing the default language** moves no text. It only changes what is shown first.
+
+### The label in a cell
+
+The spec says it is worked out, but not how. The first line that applies wins:
+
+| Label | When |
+|---|---|
+| Not going | Someone said so, and it was never sent |
+| Due since 16 Dec | The planned time has passed |
+| Planned 16 Dec | The planned time is ahead |
+| Changed since sent | What would go out differs from the last copy |
+| Sent 12 Dec | It was sent. "Sent twice, last 13 Dec" after more than one |
+| No text yet | The entry has nothing in this language |
+| To do | Everything else |
+
+- **A hold is added to the label,** as in "Planned 18 Dec, on hold". Something on hold is never called due.
+- **Marking something as sent clears its planned time.** Undo brings it back.
+- **A plan is a day.** A time can be added, but nobody has to choose one.
+- **A missing required field is a warning, not a stop.** It says what is missing, and can be passed, because the record should say what really went out. The send remembers what was missing.
+
+### What an exact copy holds
+
+- All fields of that entry marked as **Shared**, in that language, with the channel's own text if it has one.
+- For entries it links to, such as an author, their name and shared fields as they were that day.
+- Its files. They stay for as long as the send does.
+
+**Changed since sent** compares exactly that. Changing a private remark, or the log, doesn't set it off.
+
+The setting is called "Shared with websites" in the spec. We suggest **Shared**, because it also decides what is copied, and what someone sees of a linked entry they can't open.
+
+### Who can send
+
+Planning, holding and recording need the permission for it, and the View level for that type. Someone can therefore post things without being able to rewrite them. Text for a channel is writing, so it needs the Edit level.
+
+### The calendar
+
+Light on purpose, in two sizes of the same thing:
+
+- **On the home screen,** a widget with a small month. Days with something on them are marked, and choosing one shows what is on it. Below the month is what comes next.
+- **Opened to its full size,** a month with the names of things in it, coloured by type, and a list of days beside it. On a phone it is only the list, because a month of small squares can't be read there.
+
+What it shows:
+
+- Each type with Calendar switched on says which of its dates count. Each can have an end and a place, and can repeat every year.
+- Planned posts and past sends as well. Anything can be hidden.
+- A birthday on 29 February shows on 28 February in other years.
+- Plain days stay where they are. A time is shown as the reader's clock has it, and names its own time zone if that is different.
+- Only what you can see, as everywhere else. Hidden entries aren't counted either.
+
+A full day says "+3 more", and one request covers about two months at most.
+
+What it leaves to calendar apps: weeks divided into hours, dragging things to another day, invitations and reminders. Choosing something opens its entry, where its date can be changed.
+
+### Several at once
+
+Changing a field, moving to the trash, and marking as sent can be done for up to 100 chosen entries. It checks each entry's permission and version marker, then says which ones didn't change and why. Only fields that every chosen entry has can be changed.
+
+## Database
+
+| Table | Change |
+|---|---|
+| `languages` | New. Name, code, order, removed |
+| `channels` | New. Name, icon, order, the languages it takes, formatted or plain text, removed |
+| `types` | The three switches, usual channels, and which of its dates count |
+| `releases` | New. Entry, language, channel, going or not, planned day and perhaps a time, hold, the channel's own text, marker |
+| `sends` | New. Release, when, who, link, note, the exact copy |
+| `send_files` | New. The files in each copy |
+| `types`, `channels`, `views`, `files`, `log` | Translations of their text, beside the original |
+
+- **The label is never stored.** Lists work it out in the query, so it can't be out of date.
+- **A fingerprint of what would go out** is stored with each language and release. Comparing it with that of the last send shows what changed without reading any text.
+- **Channels that have sends can be removed, but not deleted for good,** because the record needs their name.
+
+## Build order
+
+### 1. Languages
+
+The list of languages in the settings, the switch for each type, and the setting for each field, extra ones included. Saving, links, files, search text and history for each language. The first speed test with two languages.
+
+**Done when** switching Languages on and off again leaves every entry exactly as it was, and two people can save different languages of one entry at the same time.
+
+### 2. Writing in two languages
+
+Side by side on a wide screen, one at a time on a phone. Starting a translation, and seeing which languages are missing. Translating everything else in the table above.
+
+**Done when** someone can translate a post without leaving the page, every field shows whether all languages share it, and a list reads well in both languages, down to its options.
+
+### 3. Lists and search in several languages
+
+Choosing the language of a list, titles that fall back, filtering by a missing language, and search across all of them.
+
+**Done when** "posts without French" is right, and lists stay within the same time limits as before.
+
+### 4. Channels and the grid
+
+Channels in the settings, the usual ones for each type, the grid on an entry, planned days, holds, and text for one channel.
+
+**Done when** every label in the table above appears when it should, and a type without Sending shows none of it.
+
+### 5. Sends
+
+Mark as sent, with undo. The exact copy with its files, sending again, correcting and removing. Copy for posting. The Shared setting.
+
+**Done when** an old send still shows exactly what went out, after the entry, its pictures and its author have all changed.
+
+### 6. Sending in lists
+
+The grid in each row, and filtering, sorting and grouping by it.
+
+**Done when** "planned this week on LinkedIn, in French" takes a few clicks, and can be saved as a view.
+
+### 7. Calendar
+
+The speed of finding dates comes first, as in rule 4 of [Keeping it light](#keeping-it-light). Then the switch, choosing dates with an end and a place, dates that repeat every year, the widget and its full size, and the widget for planned posts.
+
+**Done when** a birthday, an event of three days and a planned post show on the right days in both sizes, also for someone in another time zone.
+
+### 8. Several at once
+
+Duplicating an entry, and changing several from a list. A copy has no log, no history and no sends.
+
+**Done when** changing 100 entries either works or says exactly which ones didn't.
+
+### 9. Finish
+
+Templates with the new switches, phone layout, keyboard and screen reader checks, the guide, and updating an install from phase 1.
+
+**Done when** the final check below passes.
+
+## Tests
+
+As in phase 1, with these added:
+
+- **Updating:** an install from phase 1 opens with every value, note, link and earlier copy unchanged.
+- **API reference:** every new address is in it, with its shapes.
+- **Leaks:** hidden types stay hidden in the calendar, the grid, sends and their files.
+- **Time:** days with a change of clocks, 29 February, and people in different time zones.
+- **Speed:** 10,000 posts in two languages with four channels. Lists under 150 ms, and a month of the calendar under 150 ms.
+- **Browser:** two more journeys. Translate, plan, hold and send a post; find a birthday on the calendar.
+
+## Final check
+
+Phase 2 is finished when someone can do all of this using only the interface:
+
+1. Write a post in English and French, and see that French is missing until it is written.
+2. Plan it for two channels, put one on hold, and mark the other as sent.
+3. Change the text, and see which channels have the older one.
+4. Open the send and find exactly what went out, picture included.
+5. See a birthday, an event and a planned post in the calendar on the home screen, and open it to a full month.
+6. Open a type that uses none of this, and find nothing new in the way.
+
+## Decided
+
+On 16 December 2026:
+
+| Question | Decision |
+|---|---|
+| Languages and sending first, or dates? | Languages first |
+| Does a missing required field stop a send? | No. It is a warning |
+| Can option names and other text be translated? | Yes, any text, from the start of this phase |
+| How do you see what is due? | On the home screen, the calendar and the grid. No reminders by email |
+| A calendar screen? | Yes, a light one. It is a widget on the home screen that opens to a full month |
+| What is the home screen? | Widgets: lists of your things, the calendar, and whatever else is useful. It starts in step 11 of phase 1 |

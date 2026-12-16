@@ -8,6 +8,7 @@ import * as entries from './0004-entries.ts'
 import * as views from './0005-views.ts'
 import * as log from './0006-log.ts'
 import * as notes from './0007-notes.ts'
+import * as files from './0008-files.ts'
 
 export const migrations: Record<string, Migration> = {
   '0001-start': start,
@@ -17,4 +18,5 @@ export const migrations: Record<string, Migration> = {
   '0005-views': views,
   '0006-log': log,
   '0007-notes': notes,
+  '0008-files': files,
 }

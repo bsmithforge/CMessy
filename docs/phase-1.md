@@ -19,7 +19,7 @@ One person starts PocketOrganizer in a container, defines a few unrelated kinds 
 
 | Left out | Arrives in |
 |---|---|
-| The Languages, Sending and Calendar switches, and the calendar layout for views | Phase 2 |
+| The Languages, Sending and Calendar switches, and the calendar | Phase 2 |
 | API tokens, webhooks, Markdown import and export, calendar links | Phase 3 |
 | A second brand, full white labelling, restoring backups in one command | Phase 4 |
 
@@ -153,8 +153,9 @@ Every table except the shared ones carries its brand. Links between tables inclu
 | `words` | Entry, language, field, its text without capitals, accents or formatting |
 | `log` | Entry, date, who, note or value, field, value, text |
 | `links` | From entry, where in it, to entry, order |
-| `files` | Name, type, size, hash, dimensions, location |
-| `file_uses` | File, entry, where in it |
+| `files` | Name, type, size, hash, dimensions, description, who and when, when it will be deleted if nothing uses it. The file itself is in the data folder, under its ID |
+| `file_uses` | File, entry, where in it, order |
+| `log_files` | The same for items in the log, and whether only an earlier version of one has it |
 | `revisions` | Entry, language, a full copy, who, when the session began and ended |
 | `views` | Type, owner, shared, name, its shape (JSON: filters, sorting, grouping, columns), marker |
 | `activity` | When, who, what they did, to what, details |
@@ -196,6 +197,7 @@ A filter is a list of conditions joined by "all" or "any". Views, the list scree
 | Choice, tags | Any of, none of |
 | Toggle | Yes, no |
 | Link | Any of, none of |
+| Image or file | Only whether there is one |
 | Added by, changed by | Any of, none of |
 | Log | No note, or no value for a field, in a number of days |
 
@@ -351,7 +353,7 @@ Left for later steps:
 
 - **Step 7:** conditions about the log, and searching through it.
 - **Step 9:** filtering by files.
-- **Phase 2:** the calendar layout, and filtering by missing languages and releases.
+- **Phase 2:** filtering by missing languages and releases.
 - **Phase 3:** a short way to write a filter in an address, as in the spec's examples. The interface sends a whole shape.
 
 ### 7. Running notes and fields (done)
@@ -414,26 +416,66 @@ Decisions made along the way:
 
 Left for later steps:
 
-- **Step 9:** pictures. Until then, pasted ones are left out, and the editor says so.
+- **Step 9:** pictures. Until then, pasted ones are left out, and the editor says so. Done.
 - **Phase 3:** links to entries in exported files. An ID means nothing outside this install.
 
-### 9. Files
+### 9. Files (done)
 
 Upload, content checks, image descriptions, viewing, playing audio and video, and where each file is used.
 
 **Done when** a file can't be opened by someone without access to an entry that uses it, and a disguised or unsafe file is refused.
 
+**Result:** both hold. Many ways to open a file without access were tried, such as writing its ID in a text, a note or a field, and each got the same answer as for a file that doesn't exist. On both engines, 888 tests of the rules pass, with 76 in a real browser and 9 of the container. 43 rules were broken on purpose, one at a time. The tests notice all but one, and for that one a second check does the same work.
+
+The browser tests ran in Chrome only, and pictures were dropped and pasted by a script, not by hand. Firefox, Safari and a real phone haven't been tried.
+
+The speed test now has files on 6,000 of the 10,000 entries. Measured on 16 December 2026, on the same laptop:
+
+| | SQLite | PostgreSQL | Limit |
+|---|---|---|---|
+| Slowest list | 85 ms | 93 ms | 150 ms |
+| Slowest search | 156 ms | 167 ms | 600 ms |
+
+Decisions made along the way:
+
+- **A file can be opened by whoever can see something that uses it.** While nothing does, only by the person who added it or the one who took it out last. Everyone else gets the same answer as for a file that doesn't exist.
+- **Using a file gives others access to it, so it takes access to use one.** Writing down the ID of someone else's file does nothing.
+- **Where a file is used is stored in one transaction with the save,** like links. Nothing has to be repaired or searched for later.
+- **A file that nothing uses is deleted after 30 days.** Deleting an entry for good deletes its files at once, unless something else uses them.
+- **Only what can be harmful is refused.** A list of allowed kinds would have kept out the files of whatever someone makes: patterns, scores, 3D models. A kind that isn't known is only ever offered as a download.
+- **Pictures, sound and video with the wrong ending get the right one,** because phones and websites often mix them up. Any other difference between name and content is refused.
+- **Files are served from the same address as everything else,** under a policy that lets nothing in them run or load anything. The server checks access each time a browser asks.
+- **In a text, a picture is `![words](file:<ID>)` and any other file `[name](file:<ID>)`.** A picture from another website is still only named, because showing it would tell that website who reads the text.
+- **A file in a text gets a paragraph of its own.** It can be moved into a sentence afterwards.
+- **Nothing is made smaller.** Lists therefore don't show pictures yet.
+
+Left for later steps:
+
+- **Step 10:** earlier copies of an entry have to keep their files.
+- **Step 11:** a test for the size of the first load, with a limit of 275 KB of scripts. It is 258 KB now. It still holds the whole Markdown converter, about 38 KB, only because checking the filters in an address needs the rules for formatted text.
+- **Later versions:** small versions of pictures, which would let lists show them, and putting the files of a field in another order.
+
 ### 10. History
 
-Opening, describing and restoring earlier copies, with the limit of 50.
+Opening, describing and restoring earlier copies, with the limit of 50. Each copy names its language, and the values that all languages share have copies of their own, so that [phase 2](phase-2.md) can add languages without rebuilding any.
 
 **Done when** each copy says what changed in plain words, and restoring one never loses the current text.
 
 ### 11. Finish
 
-Home screen, name, logo and colour, the activity log, showing who else has an entry open, clean-up jobs, phone layout, keyboard and screen reader checks, and a short guide.
+A home screen made of widgets, name, logo and colour, the activity log, showing who else has an entry open, clean-up jobs, phone layout, keyboard and screen reader checks, and a short guide. Also the API reference, described below.
 
 **Done when** the final check below passes.
+
+**The home screen** starts with two widgets: a list, showing a type or a saved view, and recent changes. Each person can add, remove and move them, and it begins with ones that suit what is there. The calendar joins them in phase 2. Each kind of widget is one file, as with kinds of fields, so that adding one touches nothing else.
+
+**A reference that can't fall behind.** The list of addresses at the end of this page is kept by hand, so it will become wrong sooner or later. It is replaced by one made from the code:
+
+- **One source.** Each address gets a sentence about what it does, beside its route. What it accepts comes from the same Zod shapes that check each request, and who may use it from the list that the access test goes through. What it answers with needs shapes too, which don't exist yet.
+- **Made from that:** an OpenAPI description at `/api/v1/openapi.json`, for tools, and `docs/api.md`, for people and AI agents.
+- **Kept right by tests.** One fails when an address has no description, or when `docs/api.md` isn't what the code would make now. Another compares real answers from the other tests with the shapes.
+- **It starts here and not in phase 3,** because describing about 50 addresses now is little work, and every later step then adds its own. It is marked as "may still change" until API tokens arrive.
+- **Not included yet:** a page to try requests on, and a description for each install with its own types. Those come with tokens in phase 3.
 
 Permissions are tested in every step from 3 onwards, not left to the end.
 
@@ -481,6 +523,8 @@ The interface uses these. They may still change until API tokens arrive in phase
 | `/entries/{id}/history` | Earlier copies, and restoring one |
 | `/views` | Saved views |
 | `/search` | Search across types |
-| `/files` | Upload, open, where used |
+| `/files`, `/files/{id}` | Upload, where it is used, change its name and description |
+| `/files/{id}/content` | Opening it, whole or in part |
+| `/files/{id}/delete-for-good` | Deleting it everywhere it is used |
 | `/activity` | What happened |
 | `/health` | Whether the app and its database are working |

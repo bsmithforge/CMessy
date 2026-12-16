@@ -15,6 +15,8 @@ export interface Settings {
   setupCode: string
   /** How many proxies stand in front of the app. */
   proxies: number
+  /** The most that one file can have, in megabytes. */
+  mostUpload: number
 }
 
 export function readSettings(env: NodeJS.ProcessEnv): Settings {
@@ -50,6 +52,14 @@ export function readSettings(env: NodeJS.ProcessEnv): Settings {
         '0',
         value => /^\d$/.test(value),
         'must be the number of proxies in front of PocketOrganizer, usually 1.',
+      ),
+    ),
+    mostUpload: Number(
+      read(
+        'MAX_UPLOAD_MB',
+        '25',
+        value => /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 2000,
+        'must be a number of megabytes from 1 to 2000, such as 100.',
       ),
     ),
   }

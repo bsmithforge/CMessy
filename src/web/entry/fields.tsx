@@ -56,7 +56,7 @@ export function EntryField({ field, form, autoFocus }: { field: Field; form: For
   const label = (
     <FieldLabel id={`${id}-label`} htmlFor={id}>
       {field.name}
-      {field.required && isEmpty(value) && field.kind !== 'file' && (
+      {field.required && isEmpty(value) && (
         <span className="font-normal text-muted-foreground">{t('entry.needed')}</span>
       )}
     </FieldLabel>
@@ -103,7 +103,7 @@ function RunningField({ field, form }: { field: Field; form: FormState }) {
     <Row data-part={field.id}>
       <FieldLabel id={`${id}-label`} htmlFor={id}>
         {field.name}
-        {field.required && isEmpty(form.newest(field.id).value) && field.kind !== 'file' && (
+        {field.required && isEmpty(form.newest(field.id).value) && (
           <span className="font-normal text-muted-foreground">{t('entry.needed')}</span>
         )}
       </FieldLabel>
