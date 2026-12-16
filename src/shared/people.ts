@@ -16,6 +16,8 @@ export interface Member extends User {
   marker: number
   /** When their link for a new password runs out, if one is waiting. */
   passwordLink?: string
+  /** Whether you may change or remove them. Not yourself, nor anyone with access that you lack. */
+  canChange: boolean
 }
 
 export interface Invitation {
@@ -24,6 +26,8 @@ export interface Invitation {
   access: Access
   expires: string
   madeBy: { id: string; name: string }
+  /** Whether you may replace or cancel it. */
+  canChange: boolean
 }
 
 /** A link that was just made. It can't be shown again, because only its hash is kept. */

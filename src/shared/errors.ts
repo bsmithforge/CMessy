@@ -6,6 +6,7 @@ export const errorCodes = {
   invalid_value: 400,
   required: 400,
   too_short: 400,
+  too_many_options: 400,
   unknown_name: 400,
   wrong_code: 400,
   wrong_password: 400,
@@ -20,6 +21,8 @@ export const errorCodes = {
   already_member: 409,
   already_invited: 409,
   changed: 409,
+  not_empty: 409,
+  not_hidden: 409,
   link_ended: 410,
   too_large: 413,
   too_many_tries: 429,
@@ -37,6 +40,7 @@ export interface Problem {
   field?: string
   /** Numbers the message mentions, for anyone who writes their own message from the code. */
   least?: number
+  most?: number
   minutes?: number
 }
 

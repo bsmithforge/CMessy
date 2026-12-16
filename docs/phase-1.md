@@ -95,6 +95,7 @@ src/
   web/
     screens/        one file per screen
     parts/          buttons, fields, menus and so on
+    builder/        where people define types
     editor/         formatted text
     text/           every word in the interface, for translation
     look.css        every colour, all from one brand colour
@@ -117,7 +118,6 @@ A kind of field is one file that says how to check a value, sort it, filter it, 
 | For | Choice |
 |---|---|
 | Screens, loading data, tables | TanStack Router, Query and Table |
-| Dragging, with keyboard support | dnd-kit |
 | Translation | i18next |
 | Tests | Vitest, and Playwright for the browser |
 | PostgreSQL in tests | PGlite, which runs inside Node. A real PostgreSQL server also runs in CI, since PGlite allows only one connection |
@@ -142,10 +142,9 @@ Every table except the shared ones carries its brand. Links between tables inclu
 | Table | Holds |
 |---|---|
 | `brands` | Name, time zone, default language. The key, logo and colour come with the steps that use them |
-| `members` | Person, starting role, usual access to types, permissions, marker |
-| `type_access` | A member's level for one type |
+| `members` | Person, starting role, usual access to types, levels for single types, permissions, marker |
 | `invitations` | Permissions to give, hash of the link, who made it, expires, used, cancelled |
-| `types` | Key, names, icon, colour, private, title field, fields (JSON), switches, guidance, marker |
+| `types` | Key, names, icon, colour, private, fields (JSON), switches, guidance, marker |
 | `entries` | Type, key, values (JSON), sort copy (JSON), extra fields (JSON), marker, who and when, trashed |
 | `versions` | Entry, language, values (JSON), sort copy (JSON), search text, marker |
 | `texts` | Entry, language, field, the formatted text |
@@ -259,15 +258,34 @@ Decisions made along the way:
 
 Left for later steps:
 
-- **Step 4:** a level for each type, and private types.
 - **Step 11:** clearing out sessions and links that have run out.
 - **Later phases:** permissions for sending, import and tokens arrive with those features. The install administrator arrives with the second brand in phase 4. Other Owners must not be able to reset that person's password.
 
-### 4. Types and fields
+### 4. Types and fields (done)
 
 The type builder, every kind of field, open and private types, hiding and removing fields, changing a field's kind with a preview, and the templates.
 
 **Done when** someone can build a type from Blank without help, and renaming a field or an option changes no entries.
+
+**Result:** renaming changes nothing that is stored, which a test checks on both engines. The builder works with a mouse, by keyboard and on a phone, and the new rules were broken on purpose to confirm that tests notice. Whether someone can use it without help still needs a person who hasn't seen it before.
+
+Decisions made along the way:
+
+- **Changing a kind never loses anything.** The preview counts what fits, what loses something and what doesn't fit, with examples. The originals of the last two stay in a removed field, such as "Year (before)".
+- **Removing and deleting are two steps.** A field is removed first, which keeps its values. Deleting them for good then needs its own permission.
+- **Removing an option keeps it on entries that use it.** It disappears completely only if none do.
+- **A level for one type is stored with the rest of a person's access,** not in a table of its own. Both are read and checked together.
+- **Hidden types aren't shown anywhere.** Where a link can point to one, it says only "Types you can't see", and saving keeps it. One thing can still be noticed: short names are unique, so someone adding a type can find that a name is taken.
+- **Whoever makes a private type can always edit it,** along with the Owners.
+- **The screen for who can sign in is called Members.** The Person template makes a type called People, and two of them in one menu was confusing.
+- **Dragging is our own small piece of code.** The library we had planned has had no release since 2024, and its replacement hasn't reached version 1.
+- **The tables for entries came early,** because changing a kind has to convert what is in them.
+
+Left for later steps:
+
+- **Step 5:** the live preview of the form beside the fields, since it needs the real form.
+- **Step 7:** the setting that turns a field into a running one.
+- **Phase 2:** "varies by language" and "shared with websites".
 
 ### 5. Entries
 

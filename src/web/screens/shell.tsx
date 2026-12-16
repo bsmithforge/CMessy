@@ -1,17 +1,19 @@
 // What surrounds every screen for someone who is signed in.
 
 import { Dialog as Drawer } from '@base-ui/react/dialog'
-import { Link, Outlet, useRouterState } from '@tanstack/react-router'
-import { HouseIcon, LogOutIcon, MenuIcon, UserIcon, UsersIcon } from 'lucide-react'
+import { createLink, Link, Outlet, useRouterState } from '@tanstack/react-router'
+import { cn } from 'cn'
+import { ArrowLeftIcon, HouseIcon, LogOutIcon, MenuIcon, PlusIcon, UserIcon, UsersIcon } from 'lucide-react'
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { can } from '../../shared/access.ts'
 import type { Session } from '../../shared/people.ts'
-import { refreshSession, send, useSession } from '../api.ts'
+import { refreshSession, send, useSession, useTypes } from '../api.ts'
 import { Button } from '../parts/button.tsx'
 import { Unreachable, useTitle } from '../parts/entrance.tsx'
 import { Mark } from '../parts/mark.tsx'
 import { ThemeMenu } from '../parts/theme-menu.tsx'
+import { TypeIcon } from '../parts/type-icon.tsx'
 import { Setup } from './setup.tsx'
 import { SignIn } from './sign-in.tsx'
 
@@ -81,8 +83,9 @@ function Inside() {
 function Menu() {
   const { t } = useTranslation()
   const { place, person, access } = useMe()
+  const { data: types = [] } = useTypes()
   const item =
-    'flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-accent aria-[current=page]:font-medium [&_svg]:size-4 [&_svg]:text-muted-foreground'
+    'flex h-8 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-accent aria-[current=page]:font-medium [&_svg]:size-4 [&_svg]:text-muted-foreground'
   return (
     <nav aria-label={t('menu.label')} className="flex h-full flex-col gap-1 overflow-y-auto p-3">
       <div className="mb-3 flex items-center gap-2.5 px-2 py-1.5">
@@ -95,10 +98,23 @@ function Menu() {
         <HouseIcon />
         {t('menu.home')}
       </Link>
+      {types.map(type => (
+        <Link key={type.id} to="/t/$key" params={{ key: type.key }} className={item}>
+          <TypeIcon {...type} className="-mx-0.5 size-5 rounded" />
+          <span className="truncate">{type.plural}</span>
+        </Link>
+      ))}
+      {can(access, 'types') && (
+        <Link to="/types/new" className={`${item} text-muted-foreground`}>
+          <PlusIcon />
+          {t('menu.addType')}
+        </Link>
+      )}
+      <hr className="my-2" />
       {can(access, 'people') && (
-        <Link to="/people" className={item}>
+        <Link to="/members" className={item}>
           <UsersIcon />
-          {t('menu.people')}
+          {t('menu.members')}
         </Link>
       )}
       <div className="mt-auto flex flex-col gap-1 border-t pt-3">
@@ -118,14 +134,24 @@ function Menu() {
   )
 }
 
+/** Leads to the screen this one belongs to. */
+export const Back = createLink(({ children, className, ...props }: React.ComponentProps<'a'>) => (
+  <a {...props} className={cn('flex items-center gap-1.5 self-start text-sm text-link hover:underline', className)}>
+    <ArrowLeftIcon className="size-4 rtl:rotate-180" />
+    {children}
+  </a>
+))
+
 /** The top of a screen, which also names the browser tab. */
 export function Page({
   title,
+  icon,
   before,
   actions,
   children,
 }: {
   title: string
+  icon?: ReactNode
   before?: ReactNode
   actions?: ReactNode
   children: ReactNode
@@ -137,7 +163,10 @@ export function Page({
       <div className="flex flex-col gap-3">
         {before}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="min-w-0 text-2xl font-semibold tracking-tight break-words">{title}</h1>
+          <div className="flex min-w-0 items-center gap-3">
+            {icon}
+            <h1 className="min-w-0 text-2xl font-semibold tracking-tight break-words">{title}</h1>
+          </div>
           {actions}
         </div>
       </div>

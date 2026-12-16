@@ -2,7 +2,7 @@
 
 One tidy home for whatever you need to keep track of. You define the kinds of things that exist and what to record about each, whether that's contacts, events, blog posts, songs or craft projects. Small, self-hosted and open source.
 
-**Status: early development.** You can set it up, sign in and invite people, but not keep track of anything yet. The full design is in [SPEC.md](SPEC.md), and the first version is being built in the order set out in [docs/phase-1.md](docs/phase-1.md).
+**Status: early development.** You can set it up, invite people, and define what you want to keep track of. Adding entries comes next. The full design is in [SPEC.md](SPEC.md), and the first version is being built in the order set out in [docs/phase-1.md](docs/phase-1.md).
 
 ## What it will do
 

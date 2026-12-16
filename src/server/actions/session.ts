@@ -2,7 +2,7 @@
 
 import { Refused } from '../../shared/errors.ts'
 import type { Session } from '../../shared/people.ts'
-import type { Visit } from '../access.ts'
+import { showAccess, type Visit } from '../access.ts'
 import { record } from '../data/activity.ts'
 import { brandsOf, firstBrand } from '../data/people.ts'
 import { endSessions } from '../data/sign-in.ts'
@@ -13,7 +13,7 @@ import { tryPassword } from './tries.ts'
 export async function describeSession({ db }: Tools, { person }: Visit): Promise<Session> {
   if (person) {
     const { id, name, email, access, brand } = person
-    return { state: 'signed_in', place: brand.name, person: { id, name, email }, access }
+    return { state: 'signed_in', place: brand.name, person: { id, name, email }, access: showAccess(person, access) }
   }
   const brand = await firstBrand(db)
   return brand ? { state: 'signed_out', place: brand.name } : { state: 'setup' }

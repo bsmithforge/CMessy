@@ -11,6 +11,7 @@ import { say } from '../problem.ts'
 import type { Tools } from '../tools.ts'
 import { keep, openRoutes } from './open.ts'
 import { peopleRoutes, type SignedIn } from './people.ts'
+import { typeRoutes } from './types.ts'
 import { sameSite } from './visitor.ts'
 
 const answer = (c: Context, ...errors: [Problem, ...Problem[]]) => c.json({ errors }, errorCodes[errors[0].code])
@@ -38,6 +39,7 @@ export function createApp(tools: Tools, webFolder: string, proxies = 0) {
       await next()
     })
     .route('/', peopleRoutes(tools, proxies))
+    .route('/', typeRoutes(tools))
 
   const app = new Hono()
   app.onError((error, c) => {

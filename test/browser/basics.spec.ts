@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { openAsOwner } from './people.ts'
+import { addType, openAsOwner } from './people.ts'
 
 const background = () => getComputedStyle(document.body).backgroundColor
 
@@ -46,7 +46,20 @@ const words = () => {
 
 test('every word is translated', async ({ page }) => {
   // What people typed themselves stays as it is.
-  const typed = ['Harbour', 'Sam Lee', 'sam@example.com']
+  const typed = [
+    'Harbour',
+    'Sam Lee',
+    'sam@example.com',
+    'Knots',
+    'Knot',
+    'knot',
+    'person',
+    'Title',
+    'title',
+    'Mood',
+    'Calm',
+    'Old',
+  ]
   const check = async (what: string) => {
     const plain = (await page.evaluate(words)).filter(each => !/^⟦.*⟧/s.test(each) && !typed.includes(each))
     expect(plain, what).toEqual([])
@@ -66,15 +79,43 @@ test('every word is translated', async ({ page }) => {
   await open('/join#nothing')
 
   await openAsOwner(page)
-  for (const path of ['/', '/people', '/account', '/nothing']) await open(path)
-  await page.goto('/people?lang=test')
+  for (const path of ['/', '/members', '/types/new', '/account', '/nothing']) await open(path)
+  await page.goto('/members?lang=test')
   await page.getByRole('main').getByRole('link').first().click()
   await expect(page.getByRole('radio').first()).toBeVisible()
   await check('one person')
-  await page.goto('/people?lang=test')
+  await page.goto('/members?lang=test')
   await page.getByRole('main').getByRole('button').first().click()
   await expect(page.getByRole('dialog')).toBeVisible()
   await check('inviting someone')
+
+  const { id, key } = await addType(page, {
+    name: 'Knot',
+    plural: 'Knots',
+    private: true,
+    fields: [
+      { name: 'Title', kind: 'text', title: true },
+      { name: 'Mood', kind: 'choice', options: [{ name: 'Calm' }] },
+      { name: 'Old', kind: 'number', hidden: true },
+    ],
+  })
+  for (const path of ['/', `/t/${key}`]) {
+    await page.goto(`${path}?lang=test`)
+    await expect(page.getByRole('main').getByText('Knots')).toBeVisible()
+    await check(path)
+  }
+  await page.goto(`/types/${id}?lang=test`)
+  await page.locator('[data-field] [aria-expanded]').nth(1).click()
+  await check('changing a type')
+  await page.getByRole('main').getByRole('button').first().click()
+  await expect(page.getByRole('radio', { checked: true }).first()).toBeVisible()
+  await check('choosing an icon')
+  await page.request.delete(`/api/v1/types/${id}`)
+
+  await page.goto('/types/new?from=person&lang=test')
+  await page.getByRole('main').locator('[aria-haspopup=menu]').click()
+  await expect(page.getByRole('menu')).toBeVisible()
+  await check('a new type, and the kinds of fields')
 })
 
 test('text can be read whatever the brand colour', async ({ page }) => {
@@ -130,4 +171,33 @@ test('text can be read whatever the brand colour', async ({ page }) => {
       )
       expect(low, `${brand || 'our own colour'}, ${dark ? 'dark' : 'light'}`).toEqual([])
     }
+})
+
+test('the icon of a type can be seen in every colour', async ({ page }) => {
+  await openAsOwner(page)
+  await page.goto('/types/new?from=blank')
+  await page.getByRole('main').getByRole('button').first().click()
+  await expect(page.getByRole('radio', { name: 'Pink' })).toBeVisible()
+  for (const dark of [false, true]) {
+    const contrast = await page.evaluate(dark => {
+      document.documentElement.classList.toggle('dark', dark)
+      const canvas = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!
+      const brightness = (color: string) => {
+        canvas.fillStyle = color
+        canvas.fillRect(0, 0, 1, 1)
+        const [r, g, b] = [...canvas.getImageData(0, 0, 1, 1).data].map(each => {
+          const part = each / 255
+          return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4
+        }) as [number, number, number]
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+      }
+      return [...document.querySelectorAll('[role=radio][data-tone]')].map(each => {
+        const { color, backgroundColor } = getComputedStyle(each)
+        const [low, high] = [brightness(color), brightness(backgroundColor)].sort((a, b) => a - b) as [number, number]
+        return (high + 0.05) / (low + 0.05)
+      })
+    }, dark)
+    expect(contrast).toHaveLength(10)
+    expect(Math.min(...contrast)).toBeGreaterThan(4.5)
+  }
 })

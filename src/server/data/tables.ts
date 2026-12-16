@@ -2,6 +2,7 @@
 
 import type { ColumnType, Generated } from 'kysely'
 import type { Access, Role } from '../../shared/access.ts'
+import type { StoredField } from './types.ts'
 
 /** Stored as text in SQLite and jsonb in PostgreSQL. Read it with readJson. */
 export type Json<T> = ColumnType<string | T, string, string>
@@ -76,6 +77,46 @@ export interface Tables {
     ended: 'used' | 'cancelled' | null
     ended_at: string | null
   }
+  types: {
+    id: string
+    brand_id: string
+    key: string
+    name: string
+    plural: string
+    icon: string
+    color: string
+    private: number
+    fields: Json<StoredField[]>
+    guidance: string
+    marker: number
+    created_by: string
+    created_at: string
+  }
+  entries: {
+    id: string
+    brand_id: string
+    type_id: string
+    key: string
+    /** By field ID. An empty value isn't stored at all. */
+    values: Json<Record<string, unknown>>
+    sort: Json<Record<string, string>>
+    marker: number
+    created_by: string
+    created_at: string
+    changed_by: string
+    changed_at: string
+    trashed_at: string | null
+  }
+  versions: {
+    brand_id: string
+    entry_id: string
+    language: string
+    values: Json<Record<string, unknown>>
+    sort: Json<Record<string, string>>
+    marker: number
+  }
+  texts: { entry_id: string; language: string; field_id: string; text: string }
+
   activity: {
     id: string
     brand_id: string | null

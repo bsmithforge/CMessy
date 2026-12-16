@@ -1,14 +1,14 @@
 // One person: what they may do, helping them back in, and removing them.
 
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Link, useNavigate, useParams } from '@tanstack/react-router'
-import { ArrowLeftIcon } from 'lucide-react'
+import { useNavigate, useParams } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Access, covers } from '../../shared/access.ts'
+import type { Access } from '../../shared/access.ts'
 import { Refused } from '../../shared/errors.ts'
 import type { Member, NewLink } from '../../shared/people.ts'
-import { ask, queries, send } from '../api.ts'
+import type { EntryType } from '../../shared/types.ts'
+import { ask, queries, send, useTypes } from '../api.ts'
 import { AccessEditor } from '../parts/access-editor.tsx'
 import { Button } from '../parts/button.tsx'
 import { CopyLink } from '../parts/copy-link.tsx'
@@ -24,32 +24,24 @@ import {
 } from '../parts/dialog.tsx'
 import { ProblemText } from '../parts/form.tsx'
 import { useWhen } from './people.tsx'
-import { NotFound, Page, useMe } from './shell.tsx'
+import { Back, NotFound, Page, useMe } from './shell.tsx'
 
 export function PersonScreen() {
   const { t } = useTranslation()
-  const { id } = useParams({ from: '/inside/people/$id' })
+  const { id } = useParams({ from: '/inside/members/$id' })
   const me = useMe()
   const { data: member, error } = useQuery({
     queryKey: ['people', 'one', id],
     queryFn: () => ask<Member>(`/members/${id}`),
   })
+  const types = useTypes()
   if (error instanceof Refused && error.problems[0]?.code === 'not_found') return <NotFound />
-  if (!member) return <ProblemText error={error} />
+  if (!member || !types.data) return <ProblemText error={error ?? types.error} />
 
-  const { name, email, access, marker } = member
+  const { name, email, marker, canChange } = member
   const isMe = id === me.person.id
-  const canChange = !isMe && covers(me.access, access)
   return (
-    <Page
-      title={name}
-      before={
-        <Link to="/people" className="flex items-center gap-1.5 self-start text-sm text-link hover:underline">
-          <ArrowLeftIcon className="size-4 rtl:rotate-180" />
-          {t('person.back')}
-        </Link>
-      }
-    >
+    <Page title={name} before={<Back to="/members">{t('person.back')}</Back>}>
       <p className="-mt-6 text-muted-foreground">{email}</p>
       {!canChange && (
         <p className="rounded-lg bg-muted px-4 py-3 text-sm">
@@ -59,7 +51,7 @@ export function PersonScreen() {
       <section className="flex flex-col gap-4">
         <h2 className="text-lg font-medium">{t('person.access')}</h2>
         {/* A new marker means someone changed it, so the choices start again from what is true now. */}
-        <AccessForm key={marker} member={member} mine={me.access} disabled={!canChange} />
+        <AccessForm key={marker} member={member} mine={me.access} types={types.data} disabled={!canChange} />
       </section>
       {canChange && (
         <>
@@ -73,7 +65,17 @@ export function PersonScreen() {
 
 const refresh = () => queries.invalidateQueries({ queryKey: ['people'] })
 
-function AccessForm({ member, mine, disabled }: { member: Member; mine: Access; disabled: boolean }) {
+function AccessForm({
+  member,
+  mine,
+  types,
+  disabled,
+}: {
+  member: Member
+  mine: Access
+  types: EntryType[]
+  disabled: boolean
+}) {
   const { t } = useTranslation()
   const { id, access, marker } = member
   const [chosen, setChosen] = useState(access)
@@ -84,7 +86,13 @@ function AccessForm({ member, mine, disabled }: { member: Member; mine: Access; 
   const changed = JSON.stringify(chosen) !== JSON.stringify(access)
   return (
     <>
-      <AccessEditor mine={mine} value={chosen} onChange={setChosen} disabled={disabled || save.isPending} />
+      <AccessEditor
+        mine={mine}
+        types={types}
+        value={chosen}
+        onChange={setChosen}
+        disabled={disabled || save.isPending}
+      />
       <ProblemText error={save.error} />
       {changed && (
         <div className="sticky bottom-4 flex gap-2 rounded-xl border bg-card p-3 shadow-lg">
@@ -147,7 +155,7 @@ function Remove({ member: { id, name } }: { member: Member }) {
   const remove = useMutation({
     mutationFn: () => send('DELETE', `/members/${id}`),
     onSuccess: async () => {
-      await navigate({ to: '/people' })
+      await navigate({ to: '/members' })
       await refresh()
     },
   })

@@ -15,32 +15,51 @@ export type Role = (typeof roles)[number]
 export interface Access {
   /** Where this person's access started from. Only "owner" means something by itself. */
   role: Role
+  /** For every open type. Private types ignore it. */
   usual: Level
   permissions: Permission[]
+  /** Types where this person's level isn't the usual one, by ID. */
+  types: Record<string, Level>
 }
 
-const everything: Omit<Access, 'role'> = { usual: 'edit', permissions: [...permissions] }
+/** The part of a type that decides who can see it. */
+export interface Openness {
+  id: string
+  private: boolean
+}
+
+const everything: Omit<Access, 'role'> = { usual: 'edit', permissions: [...permissions], types: {} }
 
 /** What each role starts with. Anything can then be changed for one person. */
 export const startingAccess: Record<Role, Access> = {
   owner: { role: 'owner', ...everything },
   admin: { role: 'admin', ...everything },
-  editor: { role: 'editor', usual: 'edit', permissions: [] },
-  viewer: { role: 'viewer', usual: 'view', permissions: [] },
+  editor: { role: 'editor', usual: 'edit', permissions: [], types: {} },
+  viewer: { role: 'viewer', usual: 'view', permissions: [], types: {} },
 }
 
 /** Puts access in one standard form. An Owner always has everything. */
-export const tidyAccess = (access: Access): Access =>
-  access.role === 'owner'
+export const tidyAccess = ({ role, usual, permissions: own, types = {} }: Access): Access =>
+  role === 'owner'
     ? startingAccess.owner
-    : { ...access, permissions: permissions.filter(each => access.permissions.includes(each)) }
+    : { role, usual, permissions: permissions.filter(each => own.includes(each)), types }
 
 export const can = (access: Access, permission: Permission) =>
   access.role === 'owner' || access.permissions.includes(permission)
 
-/** Whether one person has everything another has. Nobody can give, or change, more than they have. */
-export const covers = (mine: Access, theirs: Access) =>
+/** What someone can do with the entries of one type. */
+export const levelOn = (access: Access, type: Openness): Level =>
+  access.role === 'owner' ? 'edit' : (access.types[type.id] ?? (type.private ? 'none' : access.usual))
+
+export const atLeast = (mine: Level, needed: Level) => levels.indexOf(mine) >= levels.indexOf(needed)
+
+/**
+ * Whether one person has everything another has, given every type there is.
+ * Nobody can give, or change, more than they have.
+ */
+export const covers = (mine: Access, theirs: Access, types: Openness[]) =>
   mine.role === 'owner' ||
   (theirs.role !== 'owner' &&
-    levels.indexOf(mine.usual) >= levels.indexOf(theirs.usual) &&
-    theirs.permissions.every(each => can(mine, each)))
+    atLeast(mine.usual, theirs.usual) &&
+    theirs.permissions.every(each => can(mine, each)) &&
+    types.every(type => atLeast(levelOn(mine, type), levelOn(theirs, type))))

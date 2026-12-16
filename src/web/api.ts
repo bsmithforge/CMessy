@@ -2,7 +2,8 @@
 
 import { MutationCache, QueryCache, QueryClient, useQuery } from '@tanstack/react-query'
 import { type Problem, Refused } from '../shared/errors.ts'
-import type { Session } from '../shared/people.ts'
+import type { List, Session } from '../shared/people.ts'
+import type { EntryType } from '../shared/types.ts'
 
 export async function ask<T>(path: string, options?: RequestInit): Promise<T> {
   const answer = await fetch(`/api/v1${path}`, options)
@@ -36,6 +37,20 @@ export const queries = new QueryClient({
 })
 
 export const useSession = () => useQuery({ queryKey: ['session'], queryFn: () => ask<Session>('/session') })
+
+/** Every type this person can see, by name. */
+export const useTypes = () =>
+  useQuery({
+    queryKey: ['types'],
+    queryFn: () => ask<List<EntryType>>('/types'),
+    select: ({ items }) => items.toSorted((a, b) => a.plural.localeCompare(b.plural, undefined, { numeric: true })),
+  })
+
+/** After someone changed types, which can also change what they may do with them. */
+export async function refreshAccess() {
+  const session = ask<Session>('/session').then(session => queries.setQueryData(['session'], session))
+  await Promise.all([session, queries.invalidateQueries({ queryKey: ['types'] })])
+}
 
 /** Finds out again who is signed in, and forgets everything the person before could see. */
 export async function refreshSession() {

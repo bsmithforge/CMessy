@@ -15,10 +15,10 @@ const problemsIn = (error: unknown): Problem[] =>
   error instanceof Refused ? error.problems : error ? [{ code: 'not_ready', message: '' }] : []
 
 /** Our own words for a problem. The server's are only for one we don't know. */
-export function problemText(t: TFunction, { code, field, message, least, minutes }: Problem) {
+export function problemText(t: TFunction, { code, field, message, least, most, minutes }: Problem) {
   // The names are put together here, so their spelling can't be checked in advance.
   const names = [`problems.${code}_${field}`, `problems.${code}`] as unknown as 'problems.unexpected'
-  return t(names, { defaultValue: message, least, count: minutes ?? 0 })
+  return t(names, { defaultValue: message, least, most, count: minutes ?? 0 })
 }
 
 /** Shows why something failed, when it isn't about one field. */

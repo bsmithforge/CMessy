@@ -1,0 +1,58 @@
+import { expect, test } from 'vitest'
+import { type Draft, moved, newField, newOption, pluralOf, toSend, withKind } from '../../src/web/builder/draft.ts'
+
+const draft = (fields: Draft['fields']): Draft => ({
+  key: ' ',
+  name: 'Song',
+  plural: 'Songs',
+  icon: 'music',
+  color: 'blue',
+  private: false,
+  guidance: '',
+  fields,
+})
+const sent = (...fields: Draft['fields']) => toSend(draft(fields)).fields
+
+test('temporary IDs and empty settings are not sent', () => {
+  const [calm, loud, blank] = [newOption('Calm'), newOption('Loud'), newOption(' ')]
+  const saved = { id: 'abc', name: 'Odd', hidden: true }
+  expect(toSend(draft([]))).not.toHaveProperty('key')
+  expect(
+    sent(
+      newField('number', { name: 'Size', unit: ' kg ', default: '13,1' }),
+      newField('number', { name: 'Size', default: 'many' }),
+      newField('choice', { name: 'Mood', options: [calm, loud, blank, saved], default: loud.id }),
+      newField('choices', { name: 'Moods', options: [calm, saved], default: [calm.id, 'abc'] }),
+      newField('toggle', { id: 'kept', key: 'on', name: 'On', default: false }),
+    ).map(({ help, required, inList, hidden, title, ...rest }) => rest),
+  ).toEqual([
+    { name: 'Size', kind: 'number', unit: 'kg', default: 13.1 },
+    { name: 'Size', kind: 'number', default: 'many' },
+    {
+      name: 'Mood',
+      kind: 'choice',
+      options: [{ name: 'Calm', hidden: false }, { name: 'Loud', hidden: false }, saved],
+      default: 'Loud',
+    },
+    { name: 'Moods', kind: 'choices', options: [{ name: 'Calm', hidden: false }, saved], default: ['Calm', 'abc'] },
+    { id: 'kept', key: 'on', name: 'On', kind: 'toggle' },
+  ])
+})
+
+test('a field can become another kind before it is saved', () => {
+  const options = [newOption('Calm')]
+  const choice = newField('choice', { name: 'Mood', options, default: options[0]!.id })
+  expect(withKind(choice, 'choices')).toEqual({ ...choice, kind: 'choices', default: undefined })
+  expect(withKind(choice, 'number')).not.toHaveProperty('options')
+  expect(withKind(choice, 'link')).toMatchObject({ kind: 'link', to: [], many: false })
+})
+
+test('items move to where they are put', () => {
+  expect(moved(['a', 'b', 'c', 'd'], 0, 2)).toEqual(['b', 'c', 'a', 'd'])
+  expect(moved(['a', 'b', 'c', 'd'], 3, 0)).toEqual(['d', 'a', 'b', 'c'])
+})
+
+test('plurals are guessed', () => {
+  const names = ['Song', 'Story', 'Day', 'Box', 'Dish ', 'Bus', '歌', '']
+  expect(names.map(pluralOf)).toEqual(['Songs', 'Stories', 'Days', 'Boxes', 'Dishes', 'Buses', '歌', ''])
+})

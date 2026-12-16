@@ -49,6 +49,56 @@
   --input: oklch(from var(--brand) 0.42 min(c, 0.02) h);
 }
 
+/* The colours a type can have. Text in --tone can be read on --tone-soft. */
+[data-tone] {
+  --tone: oklch(0.47 var(--tone-c) var(--tone-h));
+  --tone-soft: oklch(0.93 calc(var(--tone-c) * 0.3) var(--tone-h));
+}
+.dark [data-tone] {
+  --tone: oklch(0.82 calc(var(--tone-c) * 0.8) var(--tone-h));
+  --tone-soft: oklch(0.33 calc(var(--tone-c) * 0.45) var(--tone-h));
+}
+[data-tone="gray"] {
+  --tone-h: 250;
+  --tone-c: 0.01;
+}
+[data-tone="red"] {
+  --tone-h: 25;
+  --tone-c: 0.15;
+}
+[data-tone="orange"] {
+  --tone-h: 50;
+  --tone-c: 0.13;
+}
+[data-tone="yellow"] {
+  --tone-h: 88;
+  --tone-c: 0.11;
+}
+[data-tone="green"] {
+  --tone-h: 148;
+  --tone-c: 0.12;
+}
+[data-tone="teal"] {
+  --tone-h: 188;
+  --tone-c: 0.09;
+}
+[data-tone="blue"] {
+  --tone-h: 245;
+  --tone-c: 0.13;
+}
+[data-tone="indigo"] {
+  --tone-h: 275;
+  --tone-c: 0.15;
+}
+[data-tone="purple"] {
+  --tone-h: 308;
+  --tone-c: 0.15;
+}
+[data-tone="pink"] {
+  --tone-h: 355;
+  --tone-c: 0.15;
+}
+
 @theme inline {
   --font-heading: "Bricolage Grotesque Variable", ui-sans-serif, system-ui, sans-serif;
   --color-background: var(--background);

@@ -9,7 +9,7 @@ import { openBrowser, password, setUpInstall, toolsFor } from './browser.ts'
 import { onBothEngines } from './engines.ts'
 
 const { owner: ownerAccess, admin, editor, viewer } = startingAccess
-const peopleOnly: Access = { role: 'viewer', usual: 'view', permissions: ['people'] }
+const peopleOnly: Access = { role: 'viewer', usual: 'view', permissions: ['people'], types: {} }
 const inDays = (days: number) =>
   vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + days * 24 * 60 * 60 * 1000 - 60_000 })
 afterEach(() => {
@@ -154,7 +154,7 @@ onBothEngines('signing in', db => {
 onBothEngines('invitations', db => {
   test('give exactly the access that was chosen, and work once', async () => {
     const { app, owner, inLink } = await setUpInstall(db())
-    const access: Access = { role: 'editor', usual: 'none', permissions: ['types'] }
+    const access: Access = { role: 'editor', usual: 'none', permissions: ['types'], types: {} }
     const { json, status } = await owner.ask('POST', '/invitations', { email: 'Jo@Example.com', access })
     expect([status, json.link]).toEqual([201, expect.stringMatching(/^\/join#[\w-]{32}$/)])
     const token = inLink(json)
@@ -211,6 +211,7 @@ onBothEngines('invitations', db => {
         access: editor,
         expires: second.expires,
         madeBy: { id: expect.any(String), name: 'Sam' },
+        canChange: true,
       },
     ])
     expect((await owner.ask('DELETE', `/invitations/${second.id}`)).status).toBe(204)
@@ -293,7 +294,7 @@ onBothEngines('what people may do', db => {
     const jo = await add('Jo', admin)
     expect((await jo.ask('GET', '/members')).status).toBe(200)
     const change = await owner.ask('PATCH', `/members/${jo.id}`, { access: viewer, marker: 1 })
-    expect(change.json).toEqual({ id: jo.id, name: 'Jo', email: jo.email, access: viewer, marker: 2 })
+    expect(change.json).toEqual({ id: jo.id, name: 'Jo', email: jo.email, access: viewer, marker: 2, canChange: true })
     expect((await jo.ask('GET', '/members')).codes).toEqual(['not_allowed'])
     const late = await owner.ask('PATCH', `/members/${jo.id}`, { access: editor, marker: 1 })
     expect([late.status, late.codes]).toEqual([409, ['changed']])
@@ -419,6 +420,7 @@ onBothEngines('passwords and accounts', db => {
       email: jo.email,
       access: viewer,
       marker: 1,
+      canChange: true,
     })
   })
 

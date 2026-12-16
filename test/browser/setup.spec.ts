@@ -13,7 +13,7 @@ test('sets up a new install, and signs out and in again', async ({ page }) => {
       problems.push(message.text())
   })
 
-  await page.goto('/people')
+  await page.goto('/members')
   await expect(page).toHaveTitle('Set this up')
   await page.getByRole('button', { name: 'Create account' }).click()
   await expect(page.getByText('This is needed.')).toHaveCount(3)
@@ -35,13 +35,13 @@ test('sets up a new install, and signs out and in again', async ({ page }) => {
   await page.keyboard.press('Enter')
 
   // Lands on the screen that was asked for at the start.
-  await expect(page.getByRole('heading', { name: 'People' })).toBeVisible()
-  await expect(page).toHaveTitle('People · Harbour')
+  await expect(page.getByRole('heading', { name: 'Members' })).toBeVisible()
+  await expect(page).toHaveTitle('Members · Harbour')
   await page.getByRole('button', { name: 'Sign out' }).click()
   await page.getByLabel('Email').fill(owner.email)
   await page.getByLabel('Password', { exact: true }).fill(owner.password)
   await page.getByRole('button', { name: 'Sign in' }).click()
-  await expect(page.getByRole('heading', { name: 'People' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Members' })).toBeVisible()
 
   expect(problems).toEqual([])
   expect([...new Set(asked)], 'nothing outside the app is contacted').toEqual([new URL(page.url()).origin])

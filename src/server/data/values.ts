@@ -1,0 +1,122 @@
+// The values of one field, across every entry of its type.
+
+import { type RawBuilder, sql } from 'kysely'
+import { rules } from '../../shared/fields/index.ts'
+import { isPostgres } from './column-types.ts'
+import type { Database } from './database.ts'
+import type { StoredField } from './types.ts'
+
+export interface FieldValue {
+  entry: string
+  language: string
+  value: unknown
+}
+
+/** For types without languages, and for values that all languages share. */
+export const mainLanguage = 'main'
+
+type Place = 'entries' | 'versions' | 'texts'
+const placeOf = ({ kind, perLanguage }: StoredField): Place =>
+  kind === 'rich_text' ? 'texts' : perLanguage ? 'versions' : 'entries'
+
+const entriesOf = (db: Database, type: string) => db.selectFrom('entries').select('id').where('type_id', '=', type)
+
+/** Reads every value of a field, also from entries in the trash. Empty ones are left out. */
+export async function readField(db: Database, type: string, field: StoredField): Promise<FieldValue[]> {
+  const place = placeOf(field)
+  if (place === 'texts')
+    return db
+      .selectFrom('texts')
+      .select(['entry_id as entry', 'language', 'text as value'])
+      .where('field_id', '=', field.id)
+      .where('entry_id', 'in', entriesOf(db, type))
+      .orderBy('entry_id')
+      .execute()
+  // As text, because one of the databases would otherwise give back text without its quotes.
+  const value = sql<string | null>`cast(${sql.ref('values')} -> ${sql.lit(field.id)} as text)`.as('value')
+  const rows =
+    place === 'versions'
+      ? await db
+          .selectFrom('versions')
+          .select(['entry_id as entry', 'language', value])
+          .where('entry_id', 'in', entriesOf(db, type))
+          .orderBy('entry_id')
+          .execute()
+      : (
+          await db
+            .selectFrom('entries')
+            .select(['id as entry', value])
+            .where('type_id', '=', type)
+            .orderBy('id')
+            .execute()
+        ).map(each => ({ ...each, language: mainLanguage }))
+  return rows.filter(each => each.value !== null).map(each => ({ ...each, value: JSON.parse(each.value!) }))
+}
+
+/** Removes every value of a field. */
+export async function clearField(db: Database, type: string, field: StoredField) {
+  const place = placeOf(field)
+  if (place === 'texts') {
+    await db.deleteFrom('texts').where('field_id', '=', field.id).where('entry_id', 'in', entriesOf(db, type)).execute()
+    return
+  }
+  const without = (column: string): RawBuilder<string> =>
+    isPostgres(db)
+      ? sql`${sql.ref(column)} - ${sql.lit(field.id)}`
+      : sql`json_remove(${sql.ref(column)}, ${sql.lit(`$."${field.id}"`)})`
+  const change = { values: without('values'), sort: without('sort') }
+  if (place === 'versions')
+    await db.updateTable('versions').set(change).where('entry_id', 'in', entriesOf(db, type)).execute()
+  else await db.updateTable('entries').set(change).where('type_id', '=', type).execute()
+}
+
+/** Stores values for a field that has none yet. Raises each marker, so that nobody saves over them unseen. */
+export async function writeField(db: Database, field: StoredField, values: FieldValue[]) {
+  const place = placeOf(field)
+  for (const { entry, language, value } of values) {
+    if (place === 'texts') {
+      await db
+        .insertInto('texts')
+        .values({ entry_id: entry, language, field_id: field.id, text: value as string })
+        .execute()
+      await db
+        .updateTable('versions')
+        .set(({ eb }) => ({ marker: eb('marker', '+', 1) }))
+        .where('entry_id', '=', entry)
+        .where('language', '=', language)
+        .execute()
+      continue
+    }
+    const sort = rules[field.kind].sort?.(value)
+    const add = (column: string, added: unknown): RawBuilder<string> =>
+      isPostgres(db)
+        ? sql`${sql.ref(column)} || ${JSON.stringify({ [field.id]: added })}::jsonb`
+        : sql`json_set(${sql.ref(column)}, ${sql.lit(`$."${field.id}"`)}, json(${JSON.stringify(added)}))`
+    const change = {
+      values: add('values', value),
+      ...(sort === undefined ? {} : { sort: add('sort', sort) }),
+      marker: sql<number>`marker + 1`,
+    }
+    if (place === 'versions')
+      await db
+        .updateTable('versions')
+        .set(change)
+        .where('entry_id', '=', entry)
+        .where('language', '=', language)
+        .execute()
+    else await db.updateTable('entries').set(change).where('id', '=', entry).execute()
+  }
+}
+
+/** What entries are called, for showing a few of them. */
+export async function titlesOf(db: Database, type: string, fields: StoredField[]): Promise<Map<string, string>> {
+  const title = fields.find(each => each.title)!
+  const found = await readField(db, type, title)
+  return new Map(found.map(each => [each.entry, each.value as string]))
+}
+
+/** The options of a choice that at least one entry uses. */
+export async function usedOptions(db: Database, type: string, field: StoredField): Promise<Set<string>> {
+  const found = await readField(db, type, field)
+  return new Set(found.flatMap(each => each.value as string | string[]))
+}

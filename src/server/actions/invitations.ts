@@ -1,24 +1,35 @@
 // Asking people to join. An invitation is a link that someone copies and sends themselves.
 
-import type { Access } from '../../shared/access.ts'
+import { type Access, covers } from '../../shared/access.ts'
 import { Refused } from '../../shared/errors.ts'
 import type { Invitation, NewLink } from '../../shared/people.ts'
-import { needs, needsToCover, notFound, type Person } from '../access.ts'
+import { fillAccess, needs, needsToCover, notFound, type Person, showAccess } from '../access.ts'
 import { record } from '../data/activity.ts'
 import { save } from '../data/database.ts'
-import { addInvitation, endInvitation, findInvitation, listInvitations } from '../data/links.ts'
+import { addInvitation, endInvitation, findInvitation, listInvitations, type StoredInvitation } from '../data/links.ts'
 import { findMember, findUser } from '../data/people.ts'
 import type { Tools } from '../tools.ts'
 
 type Db = Tools['db']
 
-export function waitingInvitations({ db }: Tools, person: Person, after: string, limit: number) {
+export async function waitingInvitations(
+  { db }: Tools,
+  person: Person,
+  after: string,
+  limit: number,
+): Promise<Invitation[]> {
   needs(person, 'people')
-  return listInvitations(db, person.brand.id, after, limit)
+  const found = await listInvitations(db, person.brand.id, after, limit)
+  return found.map(each => ({
+    ...each,
+    access: showAccess(person, each.access),
+    canChange: covers(person.access, each.access, person.types),
+  }))
 }
 
-export async function invite({ db, address }: Tools, person: Person, email: string, access: Access) {
+export async function invite({ db, address }: Tools, person: Person, email: string, chosen: Access) {
   needs(person, 'people')
+  const access = fillAccess(person, chosen)
   needsToCover(person, access)
   return save(db, async db => {
     const user = await findUser(db, { email })
@@ -57,14 +68,14 @@ export async function replaceInvitation({ db, address }: Tools, person: Person, 
   })
 }
 
-async function find(db: Db, person: Person, id: string): Promise<Invitation> {
+async function find(db: Db, person: Person, id: string): Promise<StoredInvitation> {
   const invitation = await findInvitation(db, person.brand.id, { id })
   if (!invitation) throw notFound()
   needsToCover(person, invitation.access)
   return invitation
 }
 
-export async function cancel(db: Db, person: Person, { id }: Invitation) {
+export async function cancel(db: Db, person: Person, { id }: StoredInvitation) {
   await endInvitation(db, id, 'cancelled')
   await record(db, { action: 'invitation_cancelled', brand: person.brand.id, user: person.id, subject: id })
 }

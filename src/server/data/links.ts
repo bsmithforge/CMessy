@@ -16,6 +16,8 @@ function newToken() {
   return { token, hash: hashOf(token), expires: inSevenDays() }
 }
 
+export type StoredInvitation = Omit<Invitation, 'canChange'>
+
 /** Invitations that were neither used nor cancelled. They may have run out. */
 const waiting = (db: Database) =>
   db
@@ -26,7 +28,7 @@ const waiting = (db: Database) =>
     .where('invitations.ended', 'is', null)
 
 type Row = Awaited<ReturnType<ReturnType<typeof waiting>['executeTakeFirstOrThrow']>>
-const readInvitation = (row: Row): Invitation => ({
+const readInvitation = (row: Row): StoredInvitation => ({
   id: row.id,
   email: row.email,
   access: tidyAccess(readJson(row.access)),

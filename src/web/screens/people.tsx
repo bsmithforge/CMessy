@@ -5,8 +5,9 @@ import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { can, covers, startingAccess } from '../../shared/access.ts'
 import type { Invitation, List, Member, NewLink } from '../../shared/people.ts'
-import { ask, queries, send } from '../api.ts'
-import { AccessEditor, RoleName } from '../parts/access-editor.tsx'
+import type { EntryType } from '../../shared/types.ts'
+import { ask, queries, send, useTypes } from '../api.ts'
+import { AccessEditor, RoleName, within } from '../parts/access-editor.tsx'
 import { Button } from '../parts/button.tsx'
 import { CopyLink } from '../parts/copy-link.tsx'
 import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle } from '../parts/dialog.tsx'
@@ -38,6 +39,7 @@ export function People() {
   const { t } = useTranslation()
   const { person, access } = useMe()
   const [inviting, setInviting] = useState(false)
+  const { data: types } = useTypes()
   const members = useList<Member>('/members')
   const invitations = useList<Invitation>('/invitations')
 
@@ -62,7 +64,7 @@ export function People() {
         {members.items?.map(each => (
           <li key={each.id}>
             <Link
-              to="/people/$id"
+              to="/members/$id"
               params={{ id: each.id }}
               className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 outline-none hover:bg-muted/60 focus-visible:bg-muted"
             >
@@ -91,7 +93,7 @@ export function People() {
       )}
       <Dialog open={inviting} onOpenChange={setInviting}>
         <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-xl">
-          <Invite />
+          {types && <Invite types={types} />}
         </DialogContent>
       </Dialog>
     </Page>
@@ -130,8 +132,7 @@ function Section({
 function Waiting({ invitation }: { invitation: Invitation }) {
   const { t } = useTranslation()
   const when = useWhen()
-  const mine = useMe().access
-  const { id, email, access, expires, madeBy } = invitation
+  const { id, email, access, expires, madeBy, canChange } = invitation
   const refresh = () => queries.invalidateQueries({ queryKey: ['people', '/invitations'] })
   const [link, setLink] = useState<NewLink>()
   const replace = useMutation({
@@ -157,7 +158,7 @@ function Waiting({ invitation }: { invitation: Invitation }) {
         <span className="text-sm">
           <RoleName access={access} />
         </span>
-        {covers(mine, access) && (
+        {canChange && (
           <span className="flex gap-2">
             <Button variant="outline" size="sm" disabled={busy} onClick={() => replace.mutate()}>
               {t('invitations.replace')}
@@ -192,15 +193,14 @@ function MadeLink({ email, link }: { email: string; link: string }) {
   )
 }
 
-function Invite() {
+function Invite({ types }: { types: EntryType[] }) {
   const { t } = useTranslation()
   const mine = useMe().access
   const [access, setAccess] = useState(
     () =>
-      [startingAccess.editor, startingAccess.viewer].find(each => covers(mine, each)) ?? {
-        ...startingAccess.viewer,
-        usual: 'none' as const,
-      },
+      [startingAccess.editor, startingAccess.viewer]
+        .map(each => within(mine, each, types))
+        .find(each => covers(mine, each, types)) ?? { ...startingAccess.viewer, usual: 'none' as const },
   )
   const [made, setMade] = useState<{ email: string; link: string }>()
   if (made) return <MadeLink {...made} />
@@ -227,7 +227,7 @@ function Invite() {
           autoComplete="off"
           autoFocus
         />
-        <AccessEditor mine={mine} value={access} onChange={setAccess} />
+        <AccessEditor mine={mine} types={types} value={access} onChange={setAccess} />
       </Form>
     </>
   )

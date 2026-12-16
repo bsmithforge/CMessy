@@ -1,0 +1,188 @@
+// Defining what can be kept track of.
+
+import { type Access, atLeast, can, type Level, levelOn } from '../../shared/access.ts'
+import { type Problem, Refused } from '../../shared/errors.ts'
+import { freeKey, isKey, makeKey, plain } from '../../shared/keys.ts'
+import type { EntryType } from '../../shared/types.ts'
+import { levelFor, needs, notFound, type Person } from '../access.ts'
+import { record } from '../data/activity.ts'
+import { save } from '../data/database.ts'
+import { changeMember, findMember } from '../data/people.ts'
+import {
+  addType,
+  changeType,
+  countEntries,
+  hasEntries,
+  listTypes,
+  removeType,
+  type StoredField,
+  type StoredType,
+} from '../data/types.ts'
+import { usedOptions } from '../data/values.ts'
+import type { Tools } from '../tools.ts'
+import { checkFields, type FieldInput } from './field-check.ts'
+
+type Db = Tools['db']
+
+export interface TypeInput {
+  key?: string | undefined
+  name: string
+  plural: string
+  icon: string
+  color: string
+  private: boolean
+  guidance: string
+  fields: FieldInput[]
+}
+
+/** Every type this person can see. */
+export async function visibleTypes({ db }: Tools, person: Person): Promise<EntryType[]> {
+  const counts = await countEntries(db, person.brand.id)
+  return (await listTypes(db, person.brand.id))
+    .filter(each => levelFor(person, each.id) !== 'none')
+    .map(each => show(person, each, counts.get(each.id)))
+}
+
+export async function oneType({ db }: Pick<Tools, 'db'>, person: Person, id: string): Promise<EntryType> {
+  const type = await findType(db, person, id, 'view')
+  return show(person, type, (await countEntries(db, person.brand.id)).get(id))
+}
+
+/** Finds a type this person can see. Needing more than they have says so, since they know that it exists. */
+export async function findType(db: Db, person: Person, id: string, needed: Level): Promise<StoredType> {
+  const level = levelFor(person, id)
+  const [type] = level === 'none' ? [] : await listTypes(db, person.brand.id, id)
+  if (!type) throw notFound()
+  if (!atLeast(level, needed))
+    throw new Refused({ code: 'not_allowed', message: 'You can look at this, but not change it.' })
+  return type
+}
+
+/** A type as this person may see it. */
+function show(person: Person, { fields, ...type }: StoredType, entries = 0): EntryType {
+  const toTypes = (to: string[]) => {
+    const seen = to.filter(each => levelFor(person, each) !== 'none')
+    // Hidden ones are mentioned, or they would get lost when the type is saved again.
+    return seen.length < to.length ? [...seen, 'other'] : seen
+  }
+  return {
+    ...type,
+    level: levelFor(person, type.id),
+    entries,
+    fields: fields
+      .filter(each => !each.hidden || can(person.access, 'types'))
+      .map(({ perLanguage: _, ...each }) => (each.to ? { ...each, to: toTypes(each.to) } : each)),
+  }
+}
+
+const circumstances = (db: Db, person: Person, type?: StoredType) => ({
+  before: type?.fields ?? [],
+  types: person.types.map(each => each.id).filter(each => levelFor(person, each) !== 'none'),
+  usedOptions: (field: StoredField) => usedOptions(db, type!.id, field),
+  zone: person.brand.timeZone,
+})
+
+/** Checks what isn't about fields. The key is made from the name unless it was chosen. */
+function checkNames(person: Person, input: Partial<TypeInput>, others: StoredType[]) {
+  const problems: Problem[] = []
+  const { key, plural } = input
+  const taken = others.map(each => each.key)
+  if (key !== undefined && !isKey(key))
+    problems.push({
+      code: 'invalid_value',
+      field: 'key',
+      message: 'A key has small letters, digits, - and _, and starts with a letter.',
+    })
+  else if (key !== undefined && taken.includes(key))
+    problems.push({ code: 'already_exists', field: 'key', message: 'Another type has this key.' })
+  const same = others.some(each => levelFor(person, each.id) !== 'none' && plain(each.plural) === plain(plural ?? ''))
+  if (same)
+    problems.push({ code: 'already_exists', field: 'plural', message: 'There is already a type with this name.' })
+  return problems
+}
+
+const refuse = (problems: Problem[]) => {
+  if (problems.length) throw new Refused(...(problems as [Problem]))
+}
+
+export async function makeType({ db }: Tools, person: Person, input: TypeInput): Promise<EntryType> {
+  needs(person, 'types')
+  return save(db, async db => {
+    const others = await listTypes(db, person.brand.id)
+    const { fields, problems } = await checkFields(input.fields, circumstances(db, person))
+    refuse([...checkNames(person, input, others), ...problems])
+    const taken = others.map(each => each.key)
+    const key = input.key ?? freeKey(makeKey(input.name, '-').replace(/^[\d-]+/, '') || 'type', taken, '-')
+    const id = await addType(db, person.brand.id, { ...input, key, fields }, person.id)
+    const now = await keepAccess(db, person, { id, private: input.private })
+    await record(db, { action: 'type_added', brand: person.brand.id, user: person.id, subject: id })
+    return oneType({ db }, now, id)
+  })
+}
+
+export async function editType(
+  { db }: Tools,
+  person: Person,
+  id: string,
+  { marker, ...change }: Partial<TypeInput> & { marker: number },
+): Promise<EntryType> {
+  needs(person, 'types')
+  return save(db, async db => {
+    const before = await findType(db, person, id, 'edit')
+    const others = (await listTypes(db, person.brand.id)).filter(each => each.id !== id)
+    const checked = change.fields
+      ? await checkFields(change.fields, circumstances(db, person, before))
+      : { fields: before.fields, problems: [] }
+    // Links that point to this type can't say "self", because that is only for a new one.
+    const fields = checked.fields.map(each =>
+      each.to ? { ...each, to: each.to.map(to => (to === 'self' ? id : to)) } : each,
+    )
+    refuse([...checkNames(person, change, others), ...checked.problems])
+    const given = Object.fromEntries(Object.entries(change).filter(([, value]) => value !== undefined))
+    const after: StoredType = { ...before, ...given, fields, marker }
+    await saveType(db, person, after)
+    const now = await keepAccess(db, person, after)
+    const changed = Object.keys(given)
+    await record(db, {
+      action: 'type_changed',
+      brand: person.brand.id,
+      user: person.id,
+      subject: id,
+      details: { changed },
+    })
+    return oneType({ db }, now, id)
+  })
+}
+
+/** Stores a changed type, unless someone else changed it since it was read. */
+export async function saveType(db: Db, person: Person, type: StoredType) {
+  if (!(await changeType(db, person.brand.id, type)))
+    throw new Refused({ code: 'changed', message: 'Someone else has just changed this type. Look again first.' })
+}
+
+/** Whoever makes a type, or makes one private, can still use it afterwards. */
+async function keepAccess(db: Db, person: Person, type: { id: string; private: boolean }): Promise<Person> {
+  const types = [...person.types.filter(each => each.id !== type.id), { id: type.id, private: type.private }]
+  if (levelOn(person.access, type) === 'edit') return { ...person, types }
+  const member = (await findMember(db, person.brand.id, person.id))!
+  const access: Access = { ...member.access, types: { ...member.access.types, [type.id]: 'edit' } }
+  if (!(await changeMember(db, person.brand.id, person.id, access, member.marker)))
+    throw new Refused({ code: 'changed', message: 'Your own access has just changed. Try again.' })
+  return { ...person, types, access }
+}
+
+export async function deleteType({ db }: Tools, person: Person, id: string) {
+  needs(person, 'types')
+  await save(db, async db => {
+    await findType(db, person, id, 'edit')
+    if (await hasEntries(db, id))
+      throw new Refused({ code: 'not_empty', message: 'This type still has entries. Delete those for good first.' })
+    await removeType(db, person.brand.id, id)
+    for (const type of await listTypes(db, person.brand.id)) {
+      if (!type.fields.some(each => each.to?.includes(id))) continue
+      const fields = type.fields.map(each => (each.to ? { ...each, to: each.to.filter(to => to !== id) } : each))
+      await saveType(db, person, { ...type, fields })
+    }
+    await record(db, { action: 'type_removed', brand: person.brand.id, user: person.id, subject: id })
+  })
+}

@@ -1,0 +1,89 @@
+// Types, and the fields each one has.
+
+import type { Openness } from '../../shared/access.ts'
+import type { EntryType, Field } from '../../shared/types.ts'
+import type { Database } from './database.ts'
+import { newId } from './ids.ts'
+import { readJson } from './tables.ts'
+
+export interface StoredField extends Field {
+  /** Whether each language has its own value. Decides where values are kept, and is shown once languages are. */
+  perLanguage: boolean
+}
+
+export interface StoredType extends Omit<EntryType, 'fields' | 'level' | 'entries'> {
+  fields: StoredField[]
+}
+
+/** Every type in a brand, with only what decides who can see it. */
+export async function typesIn(db: Database, brand: string): Promise<Openness[]> {
+  const rows = await db
+    .selectFrom('types')
+    .select(['id', 'private'])
+    .where('brand_id', '=', brand)
+    .orderBy('id')
+    .execute()
+  return rows.map(each => ({ id: each.id, private: each.private === 1 }))
+}
+
+export async function listTypes(db: Database, brand: string, id?: string): Promise<StoredType[]> {
+  const rows = await db
+    .selectFrom('types')
+    .select(['id', 'key', 'name', 'plural', 'icon', 'color', 'private', 'fields', 'guidance', 'marker'])
+    .where('brand_id', '=', brand)
+    .$if(id !== undefined, query => query.where('id', '=', id!))
+    .orderBy('id')
+    .execute()
+  return rows.map(each => ({ ...each, private: each.private === 1, fields: readJson(each.fields) }))
+}
+
+/** How many entries each type has, apart from those in the trash. */
+export async function countEntries(db: Database, brand: string): Promise<Map<string, number>> {
+  const rows = await db
+    .selectFrom('entries')
+    .select(({ fn }) => ['type_id', fn.countAll<number | string>().as('count')])
+    .where('brand_id', '=', brand)
+    .where('trashed_at', 'is', null)
+    .groupBy('type_id')
+    .execute()
+  return new Map(rows.map(each => [each.type_id, Number(each.count)]))
+}
+
+/** Whether a type has any entries at all, also in the trash. */
+export const hasEntries = async (db: Database, type: string) =>
+  (await db.selectFrom('entries').select('id').where('type_id', '=', type).limit(1).executeTakeFirst()) !== undefined
+
+export async function addType(db: Database, brand: string, type: Omit<StoredType, 'id' | 'marker'>, madeBy: string) {
+  const id = newId()
+  await db
+    .insertInto('types')
+    .values({
+      ...type,
+      id,
+      brand_id: brand,
+      private: type.private ? 1 : 0,
+      // A type can link to itself before it has an ID.
+      fields: JSON.stringify(type.fields).replaceAll('"self"', JSON.stringify(id)),
+      marker: 1,
+      created_by: madeBy,
+      created_at: new Date().toISOString(),
+    })
+    .execute()
+  return id
+}
+
+/** Returns false when someone else changed the type first. */
+export async function changeType(db: Database, brand: string, { id, marker, fields, ...type }: StoredType) {
+  const { numUpdatedRows } = await db
+    .updateTable('types')
+    .set({ ...type, private: type.private ? 1 : 0, fields: JSON.stringify(fields), marker: marker + 1 })
+    .where('brand_id', '=', brand)
+    .where('id', '=', id)
+    .where('marker', '=', marker)
+    .executeTakeFirst()
+  return numUpdatedRows > 0n
+}
+
+export async function removeType(db: Database, brand: string, id: string) {
+  await db.deleteFrom('types').where('brand_id', '=', brand).where('id', '=', id).execute()
+}

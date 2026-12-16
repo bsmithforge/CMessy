@@ -15,5 +15,13 @@ export async function openAsOwner(page: Page) {
   await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible()
 }
 
+/** Adds a type without using the builder. */
+export async function addType(page: Page, input: object) {
+  const look = { icon: 'star', color: 'blue', private: false }
+  const answer = await page.request.post('/api/v1/types', { data: { ...look, ...input } })
+  expect(answer.status(), await answer.text()).toBe(201)
+  return answer.json()
+}
+
 /** Someone else, on their own device. */
 export const otherPerson = async (browser: Browser) => (await browser.newContext()).newPage()

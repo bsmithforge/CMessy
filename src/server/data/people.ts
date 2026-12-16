@@ -7,6 +7,8 @@ import type { Database } from './database.ts'
 import { newId } from './ids.ts'
 import { readJson } from './tables.ts'
 
+export type StoredMember = Omit<Member, 'canChange' | 'passwordLink'>
+
 /** Adds an account. The password arrives already hashed. */
 export async function addUser(db: Database, { name, email, hash }: { name: string; email: string; hash: string }) {
   const id = newId()
@@ -38,12 +40,18 @@ export async function changeUser(db: Database, id: string, change: { name?: stri
     .execute()
 }
 
+export interface Brand {
+  id: string
+  name: string
+  timeZone: string
+}
+
 /** The brands someone belongs to, oldest first. */
-export async function brandsOf(db: Database, user: string): Promise<{ id: string; name: string }[]> {
+export async function brandsOf(db: Database, user: string): Promise<Brand[]> {
   return db
     .selectFrom('members')
     .innerJoin('brands', 'brands.id', 'members.brand_id')
-    .select(['brands.id', 'brands.name'])
+    .select(['brands.id', 'brands.name', 'brands.time_zone as timeZone'])
     .where('members.user_id', '=', user)
     .orderBy('brands.id')
     .execute()
@@ -56,17 +64,17 @@ const members = (db: Database, brand: string) =>
     .select(['users.id', 'users.name', 'users.email', 'members.access', 'members.marker'])
     .where('members.brand_id', '=', brand)
 
-const readMember = (row: User & { access: string | Access; marker: number }): Member => ({
+const readMember = (row: User & { access: string | Access; marker: number }): StoredMember => ({
   ...row,
   access: tidyAccess(readJson(row.access)),
 })
 
-export async function findMember(db: Database, brand: string, user: string): Promise<Member | undefined> {
+export async function findMember(db: Database, brand: string, user: string): Promise<StoredMember | undefined> {
   const row = await members(db, brand).where('users.id', '=', user).executeTakeFirst()
   return row && readMember(row)
 }
 
-export async function listMembers(db: Database, brand: string, after: string, limit: number): Promise<Member[]> {
+export async function listMembers(db: Database, brand: string, after: string, limit: number): Promise<StoredMember[]> {
   const rows = await members(db, brand).where('users.id', '>', after).orderBy('users.id').limit(limit).execute()
   return rows.map(readMember)
 }

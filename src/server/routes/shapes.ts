@@ -20,6 +20,8 @@ export const access = z.strictObject({
   role: z.enum(roles),
   usual: z.enum(levels),
   permissions: z.array(z.enum(permissions)),
+  // Always needed, so that leaving it out can't give someone back what was taken from them.
+  types: z.record(z.string(), z.enum(levels)),
 })
 
 /** Lists come 50 at a time. */

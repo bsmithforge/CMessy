@@ -226,8 +226,8 @@ Most types start from Blank: name it, add fields, done. A few templates save tim
 | Template | Fields |
 |---|---|
 | Blank | Title |
-| Person (private) | Name, organisation, role, email, phone, photo, bio, websites, birthday |
-| Event | Name, description, start, end, location, link, speakers (people), cover image |
+| Person (private) | Name, organisation, role, email, phone, photo, bio, website, birthday |
+| Event | Name, description, start, end, location, website, speakers (people), cover image |
 | Blog post | Title, slug, summary, body, category, tags, author (person), date, cover image |
 
 Templates are ordinary type files (section 10), so people can share their own without touching the code.
@@ -783,7 +783,7 @@ Each is on or off for each person. These are the starting points:
 | Import, export and calendar links | Yes | Yes | Yes | |
 | Delete for good | Yes | Yes | | |
 | Change types, languages, channels | Yes | Yes | | |
-| Manage people | Yes | Yes | | |
+| Manage members | Yes | Yes | | |
 | Manage look and settings | Yes | Yes | | |
 | Manage API tokens and webhooks | Yes | Yes | | |
 | Transfer or delete the brand | Yes | | | |
@@ -826,7 +826,7 @@ The interface text goes through a translation layer from the start. Version 1 sh
 |---|---|
 | `users`, `sessions`, `accounts`, `verifications`, `password_links`, `rate_limits` | Sign-in |
 | `brands` | Name, key, look, time zone, default language |
-| `members`, `invitations` | Who belongs to which brand, their starting role, usual access and permissions |
+| `members`, `invitations` | Who belongs to which brand, their starting role, usual access, levels for single types, and permissions |
 | `install_settings` | Sign-in page look, email server |
 | `jobs` | Scheduled work |
 
@@ -835,7 +835,6 @@ The interface text goes through a translation layer from the start. Version 1 sh
 | Table | Holds |
 |---|---|
 | `types` | Name, key, switches, open or private, field definitions (JSON), guidance |
-| `type_access` | A person's level for one type, where it differs from their usual one |
 | `languages`, `channels` | The lists, and whether a website reads a channel |
 | `entries` | Type, key, creator, values that don't vary by language (JSON), extra fields (JSON), deleted date |
 | `versions` | Entry, language, values that vary by language (JSON), searchable text |

@@ -15,6 +15,11 @@ export type Action =
   | 'person_removed'
   | 'password_link_made'
   | 'password_link_cancelled'
+  | 'type_added'
+  | 'type_changed'
+  | 'type_removed'
+  | 'field_converted'
+  | 'field_deleted'
 
 export interface Activity {
   action: Action

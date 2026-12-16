@@ -4,11 +4,11 @@ import { openAsOwner, otherPerson } from './people.ts'
 test.beforeEach(({ page }) => openAsOwner(page))
 
 test('invites someone, who gets the chosen access and no more', async ({ page, browser }) => {
-  await page.getByRole('link', { name: 'Invite people' }).click()
+  await page.getByRole('link', { name: 'Members' }).click()
   await page.getByRole('button', { name: 'Invite someone' }).click()
   await page.getByLabel('Their email').fill('jo@example.com')
   await page.getByRole('radio', { name: 'Viewer' }).click()
-  await page.getByRole('switch', { name: 'Manage people' }).click()
+  await page.getByRole('switch', { name: 'Manage members' }).click()
   await page.getByRole('button', { name: 'Make a link' }).click()
   const link = await page.getByLabel('Invitation link').inputValue()
   await page.getByRole('button', { name: 'Done' }).click()
@@ -23,7 +23,7 @@ test('invites someone, who gets the chosen access and no more', async ({ page, b
   await jo.getByRole('button', { name: 'Join' }).click()
   await expect(jo.getByRole('heading', { name: 'Home' })).toBeVisible()
 
-  await jo.getByRole('link', { name: 'People', exact: true }).click()
+  await jo.getByRole('link', { name: 'Members' }).click()
   await jo.getByRole('button', { name: 'Invite someone' }).click()
   await expect(jo.getByRole('radio', { name: 'Admin' })).toBeDisabled()
   await expect(jo.getByRole('switch', { name: 'Change types' })).toBeDisabled()
@@ -36,11 +36,11 @@ test('invites someone, who gets the chosen access and no more', async ({ page, b
   // The owner changes Jo's access, helps with a password, and removes them.
   await page.reload()
   await page.getByRole('link', { name: 'Jo Park' }).click()
-  await page.getByRole('switch', { name: 'Manage people' }).click()
+  await page.getByRole('switch', { name: 'Manage members' }).click()
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0)
   await jo.reload()
-  await expect(jo.getByRole('link', { name: 'People', exact: true })).toHaveCount(0)
+  await expect(jo.getByRole('link', { name: 'Members' })).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Make a link' }).click()
   const reset = await page.getByLabel('Link for a new password').inputValue()
@@ -54,14 +54,14 @@ test('invites someone, who gets the chosen access and no more', async ({ page, b
 
   await page.getByRole('button', { name: 'Remove Jo Park' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Remove Jo Park' }).click()
-  await expect(page.getByRole('heading', { name: 'People' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Members' })).toBeVisible()
   await expect(page.getByText('Jo Park')).toHaveCount(0)
   await phone.reload()
   await expect(phone.getByRole('heading', { name: 'Sign in' })).toBeVisible()
 })
 
 test('a replaced or used link says so, and a link for someone else asks first', async ({ page, browser }) => {
-  await page.goto('/people')
+  await page.goto('/members')
   await page.getByRole('button', { name: 'Invite someone' }).click()
   await page.getByLabel('Their email').fill('al@example.com')
   await page.getByRole('button', { name: 'Make a link' }).click()
@@ -78,7 +78,7 @@ test('a replaced or used link says so, and a link for someone else asks first', 
   await expect(al.getByRole('heading', { name: 'This link no longer works' })).toBeVisible()
   await page.goto(second)
   await expect(page.getByRole('heading', { name: "You're signed in as Sam Lee" })).toBeVisible()
-  await page.goto('/people')
+  await page.goto('/members')
   await row.getByRole('button', { name: 'Cancel invitation' }).click()
   await expect(page.getByText('al@example.com')).toHaveCount(0)
 })
@@ -101,10 +101,10 @@ test('changes a name, and needs the password for anything more', async ({ page }
 test('works on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 700 })
   await page.getByRole('button', { name: 'Open menu' }).click()
-  await page.getByRole('link', { name: 'People', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'People' })).toBeVisible()
+  await page.getByRole('link', { name: 'Members' }).click()
+  await expect(page.getByRole('heading', { name: 'Members' })).toBeVisible()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  for (const path of ['/', '/people', '/account', '/nothing']) {
+  for (const path of ['/', '/members', '/types/new', '/types/new?from=event', '/account', '/nothing']) {
     await page.goto(path)
     await page.getByRole('heading', { level: 1 }).waitFor()
     const tooWide = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
