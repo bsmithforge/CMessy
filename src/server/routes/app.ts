@@ -9,6 +9,7 @@ import { errorCodes, type Problem, Refused } from '../../shared/errors.ts'
 import { notFound, whoIs } from '../access.ts'
 import { say } from '../problem.ts'
 import type { Tools } from '../tools.ts'
+import { entryRoutes } from './entries.ts'
 import { keep, openRoutes } from './open.ts'
 import { peopleRoutes, type SignedIn } from './people.ts'
 import { typeRoutes } from './types.ts'
@@ -40,6 +41,7 @@ export function createApp(tools: Tools, webFolder: string, proxies = 0) {
     })
     .route('/', peopleRoutes(tools, proxies))
     .route('/', typeRoutes(tools))
+    .route('/', entryRoutes(tools))
 
   const app = new Hono()
   app.onError((error, c) => {

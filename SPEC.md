@@ -431,17 +431,17 @@ In testing, the editor's standard converter silently dropped embeds, HTML, comme
 
 ### Two people at once
 
-Languages save separately, so an author and a translator don't collide. If someone else has the same text open, you see who. If both save, the second person chooses which to keep, and the other stays in the history.
+Languages save separately, so an author and a translator don't collide. If someone else has the same text open, you see who. If they change different fields, both changes are kept. If they change the same one, the second person chooses, and the other version stays in the history.
 
 ### Deleting
 
 Deleted entries go to a trash for 30 days, including those deleted through the API. While there, nothing about them is sent, announced as due or given to a website. Restoring one brings back its text, log and history but clears its planned times, so it can't go out by surprise.
 
-**Delete for good** skips the wait. It removes the entry with its log, history, sends and any files nothing else uses. The activity log keeps only that something was deleted. This is how you honour someone's request to be forgotten, and CMessy points out what it can't reach: earlier backups, and details that already went out with something else, such as an author's name on a post.
+**Delete for good**, in the trash, skips the wait. It removes the entry with its log, history, sends and any files nothing else uses. The activity log keeps only that something was deleted. This is how you honour someone's request to be forgotten, and CMessy points out what it can't reach: earlier backups, and details that already went out with something else, such as an author's name on a post.
 
 ### Building types
 
-Adding a field is picking a kind from a menu and naming it. Fields are dragged into order beside a live preview of the form.
+Adding a field is picking a kind from a menu and naming it. Fields are dragged into order, and the form can be tried out at any time before saving.
 
 ### Everywhere
 
@@ -581,6 +581,9 @@ Tokens are shown once, stored only as a hash, and can be revoked at any time. Cr
 |---|---|
 | `/types` | List, create and change types, including a JSON Schema for each |
 | `/entries` | List, create, read, change and delete entries |
+| `/entries/{id}/restore`, `/entries/{id}/delete-for-good` | What can be done from the trash |
+| `/entries/{id}/linked-from` | What links to an entry |
+| `/search` | Search across types |
 | `/entries/{id}/log` | Read, add and correct running notes and fields |
 | `/entries/{id}/versions/{language}` | Read or write one language |
 | `/entries/{id}/releases/{language}/{channel}` | Plan, hold, or set the channel's text |

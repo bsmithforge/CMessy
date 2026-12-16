@@ -4,7 +4,7 @@ import { Dialog as Drawer } from '@base-ui/react/dialog'
 import { createLink, Link, Outlet, useRouterState } from '@tanstack/react-router'
 import { cn } from 'cn'
 import { ArrowLeftIcon, HouseIcon, LogOutIcon, MenuIcon, PlusIcon, UserIcon, UsersIcon } from 'lucide-react'
-import { createContext, type ReactNode, useContext, useEffect, useState } from 'react'
+import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { can } from '../../shared/access.ts'
 import type { Session } from '../../shared/people.ts'
@@ -14,6 +14,7 @@ import { Unreachable, useTitle } from '../parts/entrance.tsx'
 import { Mark } from '../parts/mark.tsx'
 import { ThemeMenu } from '../parts/theme-menu.tsx'
 import { TypeIcon } from '../parts/type-icon.tsx'
+import { hasUnsaved, letGo } from '../unsaved.ts'
 import { Setup } from './setup.tsx'
 import { SignIn } from './sign-in.tsx'
 
@@ -26,13 +27,23 @@ export const useMe = () => useContext(Me)!
 export function Shell() {
   const { t } = useTranslation()
   const { data, error, refetch, isFetching } = useSession()
-  if (data?.state === 'signed_in')
+  const kept = useRef<SignedIn>(undefined)
+  if (data?.state === 'signed_in') kept.current = data
+  else if (data?.state !== 'signed_out' || !hasUnsaved()) kept.current = undefined
+  if (data?.state === 'signed_in' || data?.state === 'signed_out')
     return (
-      <Me value={data}>
-        <Inside />
-      </Me>
+      <>
+        {data.state === 'signed_out' && <SignIn place={data.place} />}
+        {/* Work that wasn't saved yet waits behind the sign-in screen, for the same person only. */}
+        {kept.current && (
+          <div key={kept.current.person.id} hidden={data.state === 'signed_out'}>
+            <Me value={kept.current}>
+              <Inside />
+            </Me>
+          </div>
+        )}
+      </>
     )
-  if (data?.state === 'signed_out') return <SignIn place={data.place} />
   if (data?.state === 'setup') return <Setup />
   if (error)
     return (
@@ -80,6 +91,12 @@ function Inside() {
   )
 }
 
+async function signOut() {
+  if (!(await letGo())) return
+  await send('DELETE', '/session')
+  await refreshSession()
+}
+
 function Menu() {
   const { t } = useTranslation()
   const { place, person, access } = useMe()
@@ -123,7 +140,7 @@ function Menu() {
           <span className="truncate">{person.name}</span>
         </Link>
         <div className="flex items-center justify-between">
-          <button type="button" className={item} onClick={() => send('DELETE', '/session').then(refreshSession)}>
+          <button type="button" className={item} onClick={signOut}>
             <LogOutIcon />
             {t('menu.signOut')}
           </button>
@@ -145,12 +162,15 @@ export const Back = createLink(({ children, className, ...props }: React.Compone
 /** The top of a screen, which also names the browser tab. */
 export function Page({
   title,
+  quiet = false,
   icon,
   before,
   actions,
   children,
 }: {
   title: string
+  /** For a screen that shows its title in another way. */
+  quiet?: boolean
   icon?: ReactNode
   before?: ReactNode
   actions?: ReactNode
@@ -162,7 +182,7 @@ export function Page({
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-3">
         {before}
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className={quiet ? 'sr-only' : 'flex flex-wrap items-center justify-between gap-3'}>
           <div className="flex min-w-0 items-center gap-3">
             {icon}
             <h1 className="min-w-0 text-2xl font-semibold tracking-tight break-words">{title}</h1>

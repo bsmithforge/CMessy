@@ -40,7 +40,8 @@ export interface NewLink {
 export type Session =
   | { state: 'setup' }
   | { state: 'signed_out'; place: string }
-  | { state: 'signed_in'; place: string; person: User; access: Access }
+  /** Times are shown in this time zone, unless one has its own. */
+  | { state: 'signed_in'; place: string; timeZone: string; person: User; access: Access }
 
 /** What a link is for. Looking at it never uses it up. */
 export type LinkPurpose =

@@ -10,7 +10,10 @@ export function openSqlite(file: string): DatabaseSync {
   try {
     checkDamage(database)
     // FULL waits for the disk, so something reported as saved is still there after a power cut.
-    database.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON')
+    // Without secure_delete, what was deleted stays readable in the file until its space is used again.
+    database.exec(
+      'PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON',
+    )
   } catch (error) {
     database.close()
     throw error

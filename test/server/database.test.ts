@@ -1,7 +1,14 @@
+import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as pause } from 'node:timers/promises'
+import { PGlite } from '@electric-sql/pglite'
+import { PGliteDialect } from 'kysely'
+import { Migrator } from 'kysely/migration'
 import { expect, test } from 'vitest'
-import { checkVersion, type Database, save, update } from '../../src/server/data/database.ts'
+import { checkVersion, connect, type Database, save, update } from '../../src/server/data/database.ts'
+import { migrations } from '../../src/server/data/migrations/index.ts'
+import { NodeSqliteDialect } from '../../src/server/data/sqlite.ts'
 import { readJson } from '../../src/server/data/tables.ts'
+import { setUpInstall } from './browser.ts'
 import { onBothEngines } from './engines.ts'
 
 const put = (db: Database, name: string, value: unknown = {}) =>
@@ -87,4 +94,29 @@ onBothEngines('updating', db => {
       .execute()
     await expect(checkVersion(db())).rejects.toThrow('newer version')
   })
+})
+
+test.each([
+  ['SQLite', () => new NodeSqliteDialect(new DatabaseSync(':memory:'))],
+  ['PostgreSQL', () => new PGliteDialect({ pglite: new PGlite() })],
+])('types made before there were entries know which field is their title (%s)', async (_, dialect) => {
+  const db = connect(dialect())
+  await new Migrator({ db, provider: { getMigrations: async () => migrations } }).migrateTo('0003-types')
+  await setUpInstall(db)
+  const { brand_id, user_id } = await db.selectFrom('members').select(['brand_id', 'user_id']).executeTakeFirstOrThrow()
+  const fields = [
+    { id: 'f1', title: false },
+    { id: 'f2', title: true },
+  ]
+  await db
+    .withTables<{ types: Record<string, unknown> }>()
+    .insertInto('types')
+    .values({
+      ...{ id: 't', brand_id, key: 't', name: 'T', plural: 'Ts', icon: 'star', color: 'blue', private: 0 },
+      ...{ fields: JSON.stringify(fields), guidance: '', marker: 1, created_by: user_id, created_at: '2026-01-01' },
+    })
+    .execute()
+  await update(db)
+  expect(await db.selectFrom('types').select('title_field').execute()).toEqual([{ title_field: 'f2' }])
+  await db.destroy()
 })

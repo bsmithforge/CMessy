@@ -1,0 +1,382 @@
+// Entries and everything that belongs to them.
+
+import { type ExpressionBuilder, type SelectQueryBuilder, sql } from 'kysely'
+import type { ExtraField, LinkBack, Linked, Trace } from '../../shared/entries.ts'
+import { plain } from '../../shared/keys.ts'
+import { isPostgres } from './column-types.ts'
+import type { Database } from './database.ts'
+import { newId } from './ids.ts'
+import { readJson, type Tables } from './tables.ts'
+import { mainLanguage } from './values.ts'
+
+/** By the ID of the field, wherever they are stored. */
+export type StoredValues = Record<string, unknown>
+/** Links of such a field are with all the others. */
+export type StoredExtra = ExtraField
+
+export interface StoredEntry {
+  id: string
+  type: string
+  key: string
+  keyFollows: boolean
+  title: string
+  /** Values that all languages share. */
+  shared: StoredValues
+  /** Values of this language, apart from formatted text. */
+  own: StoredValues
+  texts: Record<string, string>
+  /** What each field links to, in order. */
+  links: Record<string, string[]>
+  extra: StoredExtra[]
+  /** One for what is shared, and one for this language. Each goes up when its part changes. */
+  markers: [shared: number, own: number]
+  added: Trace
+  changed: Trace
+  trashed: string | null
+}
+
+type From = ExpressionBuilder<Tables & { main: Tables['versions'] }, 'types' | 'main'>
+const titleIn = (from: From, column: 'main.values' | 'main.sort') =>
+  sql<string | null>`${from.ref(column)} ->> ${from.ref('types.title_field')}`
+
+const entries = (db: Database, brand: string) =>
+  db
+    .selectFrom('entries')
+    .innerJoin('types', 'types.id', 'entries.type_id')
+    .innerJoin('versions as main', join =>
+      join.onRef('main.entry_id', '=', 'entries.id').on('main.language', '=', mainLanguage),
+    )
+    .where('entries.brand_id', '=', brand)
+
+const whole = (db: Database, brand: string) =>
+  entries(db, brand)
+    .innerJoin('users as adder', 'adder.id', 'entries.created_by')
+    .innerJoin('users as changer', 'changer.id', 'entries.changed_by')
+    .select(['entries.id', 'entries.type_id', 'entries.key', 'entries.key_follows', 'entries.values', 'entries.extra'])
+    .select(['entries.marker', 'entries.created_at', 'entries.changed_at', 'entries.trashed_at'])
+    .select(['main.values as own', 'main.marker as own_marker'])
+    .select(['adder.id as adder_id', 'adder.name as adder_name', 'changer.id as changer_id'])
+    .select(['changer.name as changer_name'])
+    .select(from => titleIn(from as unknown as From, 'main.values').as('title'))
+
+type Row = ReturnType<typeof whole> extends SelectQueryBuilder<infer _, infer __, infer Output> ? Output : never
+
+async function readEntries(db: Database, rows: Row[], withTexts: boolean): Promise<StoredEntry[]> {
+  if (!rows.length) return []
+  const ids = rows.map(each => each.id)
+  const links = await db
+    .selectFrom('links')
+    .select(['from_id', 'field_id', 'to_id'])
+    .where('from_id', 'in', ids)
+    .orderBy('place')
+    .execute()
+  const texts = withTexts
+    ? await db
+        .selectFrom('texts')
+        .select(['entry_id', 'field_id', 'text'])
+        .where('entry_id', 'in', ids)
+        .where('language', '=', mainLanguage)
+        .execute()
+    : []
+  return rows.map(row => {
+    const entry: StoredEntry = {
+      id: row.id,
+      type: row.type_id,
+      key: row.key,
+      keyFollows: row.key_follows === 1,
+      title: row.title ?? '',
+      shared: readJson(row.values),
+      own: readJson(row.own),
+      texts: Object.fromEntries(texts.filter(each => each.entry_id === row.id).map(each => [each.field_id, each.text])),
+      links: {},
+      extra: readJson(row.extra),
+      markers: [row.marker, row.own_marker],
+      added: { at: row.created_at, by: { id: row.adder_id, name: row.adder_name } },
+      changed: { at: row.changed_at, by: { id: row.changer_id, name: row.changer_name } },
+      trashed: row.trashed_at,
+    }
+    for (const { from_id, field_id, to_id } of links)
+      if (from_id === row.id) entry.links[field_id] = [...(entry.links[field_id] ?? []), to_id]
+    return entry
+  })
+}
+
+export async function findEntry(db: Database, brand: string, id: string): Promise<StoredEntry | undefined> {
+  const row = await whole(db, brand).where('entries.id', '=', id).executeTakeFirst()
+  return row && (await readEntries(db, [row], true))[0]
+}
+
+/** Entries of one type, the newest first. Formatted text is left out, which keeps this fast. */
+export async function listEntries(
+  db: Database,
+  brand: string,
+  { type, trashed, after, limit }: { type: string; trashed: boolean; after: string; limit: number },
+): Promise<StoredEntry[]> {
+  const rows = await whole(db, brand)
+    .where('entries.type_id', '=', type)
+    .where('entries.trashed_at', trashed ? 'is not' : 'is', null)
+    .$if(after !== '', query => query.where('entries.id', '<', after))
+    .orderBy('entries.id', 'desc')
+    .limit(limit)
+    .execute()
+  return readEntries(db, rows, false)
+}
+
+/** The entry that was added with this, if there is one. */
+export async function findOnce(db: Database, brand: string, once: string, by: string) {
+  const row = await db
+    .selectFrom('entries')
+    .select('id')
+    .where('brand_id', '=', brand)
+    .where('once', '=', once)
+    .where('created_by', '=', by)
+    .executeTakeFirst()
+  return row?.id
+}
+
+/** The keys that a new one has to differ from. */
+export async function similarKeys(db: Database, type: string, key: string, except = ''): Promise<string[]> {
+  const rows = await db
+    .selectFrom('entries')
+    .select('key')
+    .where('type_id', '=', type)
+    .where('id', '!=', except)
+    .where(({ or, eb }) => or([eb('key', '=', key), eb('key', 'like', `${key}-%`)]))
+    .execute()
+  return rows.map(each => each.key)
+}
+
+/** The parts of an entry that a save writes. */
+export interface Writing {
+  key: string
+  keyFollows: boolean
+  shared: StoredValues
+  own: StoredValues
+  /** Short text without capitals or accents, for sorting. */
+  sort: { shared: Record<string, string>; own: Record<string, string> }
+  extra: StoredExtra[]
+  /** Only those that changed. An empty one is removed. */
+  texts: Record<string, string>
+  links: Record<string, string[]>
+}
+
+export async function addEntry(
+  db: Database,
+  brand: string,
+  type: string,
+  writing: Writing,
+  { by, once }: { by: string; once: string | undefined },
+): Promise<string> {
+  const id = newId()
+  const at = new Date().toISOString()
+  await db
+    .insertInto('entries')
+    .values({
+      id,
+      brand_id: brand,
+      type_id: type,
+      key: writing.key,
+      key_follows: writing.keyFollows ? 1 : 0,
+      values: JSON.stringify(writing.shared),
+      sort: JSON.stringify(writing.sort.shared),
+      extra: JSON.stringify(writing.extra),
+      once: once ?? null,
+      marker: 1,
+      created_by: by,
+      created_at: at,
+      changed_by: by,
+      changed_at: at,
+    })
+    .execute()
+  await db
+    .insertInto('versions')
+    .values({
+      brand_id: brand,
+      entry_id: id,
+      language: mainLanguage,
+      values: JSON.stringify(writing.own),
+      sort: JSON.stringify(writing.sort.own),
+      marker: 1,
+    })
+    .execute()
+  await writeTexts(db, id, writing.texts)
+  await writeLinks(db, brand, id, writing.links)
+  return id
+}
+
+/** Returns false, with nothing to undo yet, when someone else changed the same part first. */
+export async function changeEntry(
+  db: Database,
+  brand: string,
+  { id, markers: [shared, own] }: StoredEntry,
+  writing: Writing,
+  { by, raises }: { by: string; raises: { shared: boolean; own: boolean } },
+): Promise<boolean> {
+  const entry = await db
+    .updateTable('entries')
+    .set({
+      key: writing.key,
+      key_follows: writing.keyFollows ? 1 : 0,
+      values: JSON.stringify(writing.shared),
+      sort: JSON.stringify(writing.sort.shared),
+      extra: JSON.stringify(writing.extra),
+      marker: shared + (raises.shared ? 1 : 0),
+      changed_by: by,
+      changed_at: new Date().toISOString(),
+    })
+    .where('brand_id', '=', brand)
+    .where('id', '=', id)
+    .where('marker', '=', shared)
+    .executeTakeFirst()
+  const version = await db
+    .updateTable('versions')
+    .set({
+      values: JSON.stringify(writing.own),
+      sort: JSON.stringify(writing.sort.own),
+      marker: own + (raises.own ? 1 : 0),
+    })
+    .where('entry_id', '=', id)
+    .where('language', '=', mainLanguage)
+    .where('marker', '=', own)
+    .executeTakeFirst()
+  if (!entry.numUpdatedRows || !version.numUpdatedRows) return false
+  await writeTexts(db, id, writing.texts)
+  await writeLinks(db, brand, id, writing.links)
+  return true
+}
+
+async function writeTexts(db: Database, entry: string, texts: Record<string, string>) {
+  for (const [field, text] of Object.entries(texts)) {
+    const key = { entry_id: entry, language: mainLanguage, field_id: field }
+    if (text)
+      await db
+        .insertInto('texts')
+        .values({ ...key, text })
+        .onConflict(conflict => conflict.columns(['entry_id', 'language', 'field_id']).doUpdateSet({ text }))
+        .execute()
+    else
+      await db
+        .deleteFrom('texts')
+        .where('entry_id', '=', entry)
+        .where('language', '=', mainLanguage)
+        .where('field_id', '=', field)
+        .execute()
+  }
+}
+
+async function writeLinks(db: Database, brand: string, from: string, links: Record<string, string[]>) {
+  for (const [field, ids] of Object.entries(links)) {
+    await db.deleteFrom('links').where('from_id', '=', from).where('field_id', '=', field).execute()
+    if (!ids.length) continue
+    const same = { brand_id: brand, from_id: from, field_id: field, language: mainLanguage }
+    await db
+      .insertInto('links')
+      .values(ids.map((to_id, place) => ({ ...same, to_id, place })))
+      .execute()
+  }
+}
+
+/** Puts an entry in the trash, or takes it out again. */
+export async function setTrashed(db: Database, brand: string, id: string, at: string | null) {
+  await db
+    .updateTable('entries')
+    .set(({ eb }) => ({ trashed_at: at, marker: eb('marker', '+', 1) }))
+    .where('brand_id', '=', brand)
+    .where('id', '=', id)
+    .execute()
+}
+
+/** Deletes an entry with its text and links. Entries that linked to it change too, so their markers go up. */
+export async function deleteEntry(db: Database, brand: string, id: string) {
+  await db
+    .updateTable('entries')
+    .set(({ eb }) => ({ marker: eb('marker', '+', 1) }))
+    .where('brand_id', '=', brand)
+    .where('id', 'in', db.selectFrom('links').select('from_id').where('to_id', '=', id))
+    .execute()
+  await db.deleteFrom('entries').where('brand_id', '=', brand).where('id', '=', id).execute()
+}
+
+/** Entries that have been in the trash since before some moment. */
+export const trashedBefore = (db: Database, moment: string, limit: number) =>
+  db
+    .selectFrom('entries')
+    .select(['id', 'brand_id as brand'])
+    .where('trashed_at', '<', moment)
+    .orderBy('trashed_at')
+    .limit(limit)
+    .execute()
+
+/** Clears the copies of deleted text that the built-in database still keeps beside its file. */
+export async function forget(db: Database) {
+  if (!isPostgres(db)) await sql`PRAGMA wal_checkpoint(TRUNCATE)`.execute(db)
+}
+
+const linked = (db: Database, brand: string) =>
+  entries(db, brand)
+    .select(['entries.id', 'entries.type_id as type', 'entries.trashed_at'])
+    .select(from => titleIn(from as unknown as From, 'main.values').as('title'))
+
+const readLinked = (row: { id: string; type: string; title: string | null; trashed_at: string | null }): Linked => ({
+  id: row.id,
+  type: row.type,
+  title: row.title ?? '',
+  trashed: row.trashed_at !== null,
+})
+
+/** What these IDs are called. Those that don't exist are left out. */
+export async function nameEntries(db: Database, brand: string, ids: string[]): Promise<Linked[]> {
+  if (!ids.length) return []
+  return (await linked(db, brand).where('entries.id', 'in', ids).execute()).map(readLinked)
+}
+
+/** Entries of these types with some words in their title. Without any, the newest. */
+export async function searchTitles(
+  db: Database,
+  brand: string,
+  { types, text, limit }: { types: string[]; text: string; limit: number },
+): Promise<Linked[]> {
+  if (!types.length) return []
+  const words = plain(text).split(/\s+/).filter(Boolean)
+  let query = linked(db, brand)
+    .where('entries.trashed_at', 'is', null)
+    .where('entries.type_id', 'in', types)
+    .orderBy('entries.id', 'desc')
+    .limit(limit)
+  for (const word of words) {
+    const pattern = `%${word.replace(/[\\%_]/g, '\\$&')}%`
+    query = query.where(
+      from => sql<boolean>`${titleIn(from as unknown as From, 'main.sort')} like ${pattern} escape '\\'`,
+    )
+  }
+  return (await query.execute()).map(readLinked)
+}
+
+/** What links to an entry, from these types only, and not with one of the hidden fields. */
+export async function linksTo(
+  db: Database,
+  brand: string,
+  id: string,
+  { types, hidden, after, limit }: { types: string[]; hidden: string[]; after: string; limit: number },
+): Promise<LinkBack[]> {
+  if (!types.length) return []
+  const links = db
+    .selectFrom('links')
+    .where('to_id', '=', id)
+    .$if(hidden.length > 0, query => query.where('field_id', 'not in', hidden))
+  const rows = await linked(db, brand)
+    .select(['entries.extra', 'types.fields'])
+    .where('entries.id', 'in', links.select('from_id'))
+    .where('entries.trashed_at', 'is', null)
+    .where('entries.type_id', 'in', types)
+    .$if(after !== '', query => query.where('entries.id', '<', after))
+    .orderBy('entries.id', 'desc')
+    .limit(limit)
+    .execute()
+  const by = await links.select(['from_id', 'field_id']).execute()
+  return rows.map(({ extra, fields, ...row }) => {
+    const all: { id: string; name: string }[] = [...readJson(fields), ...readJson(extra)]
+    const used = by.filter(each => each.from_id === row.id).map(each => each.field_id)
+    return { ...readLinked(row), fields: all.filter(each => used.includes(each.id)).map(each => each.name) }
+  })
+}

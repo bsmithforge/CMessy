@@ -1,11 +1,8 @@
 import { expect, type Page, test } from '@playwright/test'
-import { addType, openAsOwner, otherPerson } from './people.ts'
+import { addType, openAsOwner, otherPerson, removeTypes } from './people.ts'
 
 test.beforeEach(({ page }) => openAsOwner(page))
-test.afterEach(async ({ page }) => {
-  const { items } = await (await page.request.get('/api/v1/types')).json()
-  for (const { id } of items) await page.request.delete(`/api/v1/types/${id}`)
-})
+test.afterEach(({ page }) => removeTypes(page))
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const names = (page: Page) =>
@@ -58,6 +55,13 @@ test('builds a type from nothing, puts its fields in order, and changes it later
   await expect(page.locator('li[style*=translateY]').first()).toBeVisible()
   await page.mouse.up()
   await expect.poll(() => names(page)).toEqual(['Name', 'Pages', 'Plot', 'Stage'])
+
+  // Trying the form out changes nothing.
+  await button(page, 'Try the form').click()
+  const form = page.getByRole('dialog')
+  await expect(form.getByLabel('Pages')).toBeVisible()
+  await form.getByLabel('Stage').selectOption('Finished')
+  await form.getByRole('button', { name: 'Close' }).click()
 
   await button(page, 'Add this type').click()
   await expect(page.getByRole('heading', { name: 'Stories' })).toBeVisible()

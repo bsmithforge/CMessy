@@ -1,0 +1,60 @@
+// Shows the fields of a type as the form they will be, to try out before saving.
+
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { Linked } from '../../shared/entries.ts'
+import { startValue } from '../../shared/fields/start.ts'
+import type { Field } from '../../shared/types.ts'
+import { change, draftFrom } from '../entry/draft.ts'
+import { EntryField } from '../entry/fields.tsx'
+import { Button } from '../parts/button.tsx'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../parts/dialog.tsx'
+import { useMe } from '../screens/shell.tsx'
+
+export function Preview({ fields }: { fields: Field[] }) {
+  const { t } = useTranslation()
+  return (
+    <Dialog>
+      <DialogTrigger render={<Button variant="outline" />}>{t('type.try')}</DialogTrigger>
+      <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>{t('type.tryTitle')}</DialogTitle>
+          <DialogDescription>{t('type.tryHint')}</DialogDescription>
+        </DialogHeader>
+        <Form fields={fields} />
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function Form({ fields }: { fields: Field[] }) {
+  const { t } = useTranslation()
+  const { timeZone } = useMe()
+  const [draft, setDraft] = useState(() =>
+    draftFrom(Object.fromEntries(fields.map(each => [each.id, startValue(each, timeZone)]))),
+  )
+  const [linked, setLinked] = useState<Linked[]>([])
+  return (
+    <div className="flex flex-col gap-5">
+      {fields.map(field => (
+        <EntryField
+          key={field.id}
+          // Blank options are left out when saving, and so is a name that is still missing.
+          field={{
+            ...field,
+            name: field.name || t('field.unnamed'),
+            ...(field.options ? { options: field.options.filter(each => each.name.trim()) } : {}),
+          }}
+          form={{
+            draft,
+            onChange: (part, value) => setDraft(draft => change(draft, part, value)),
+            onDecide: () => {},
+            linked,
+            onPicked: each => setLinked(all => [...all, each]),
+            self: undefined,
+          }}
+        />
+      ))}
+    </div>
+  )
+}

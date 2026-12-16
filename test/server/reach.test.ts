@@ -16,9 +16,10 @@ const fields = [
 
 /**
  * Every address, with a request that would otherwise work, and what someone with too little access
- * gets. "open" is for everyone, and "own" is for anyone who is signed in, about themselves.
+ * gets. "open" is for everyone, and "own" is for anyone who is signed in, about themselves. "edit" is
+ * for those who may change entries of that type, and "purge" for those who may also delete them for good.
  */
-const addresses: Record<string, ['open' | 'own' | 'people' | 'types', body?: object]> = {
+const addresses: Record<string, ['open' | 'own' | 'people' | 'types' | 'edit' | 'purge', body?: object]> = {
   'GET /health': ['open'],
   'GET /session': ['open'],
   'POST /session': ['open', { email: 'sam@example.com', password }],
@@ -46,6 +47,16 @@ const addresses: Record<string, ['open' | 'own' | 'people' | 'types', body?: obj
   'DELETE /types/:id': ['types'],
   'POST /types/:id/fields/:field/convert': ['types', { kind: 'number', marker: 1, apply: true }],
   'DELETE /types/:id/fields/:field?marker=1': ['types'],
+  // These show only what someone can see too. The tests for entries look at that closely.
+  'GET /entries?type=:type': ['own'],
+  'GET /entries/:id': ['own'],
+  'GET /entries/:id/linked-from': ['own'],
+  'GET /search': ['own'],
+  'POST /entries': ['edit', { type: ':type', values: { name: 'Other' } }],
+  'PATCH /entries/:id': ['edit', { marker: '1-1', values: { name: 'Other' } }],
+  'DELETE /entries/:id': ['edit'],
+  'POST /entries/:id/restore': ['edit'],
+  'POST /entries/:id/delete-for-good': ['purge'],
 }
 
 onBothEngines('every address', db => {
@@ -65,8 +76,11 @@ onBothEngines('every address', db => {
     const without = {
       people: await add('Jo', { ...all, permissions: ['types', 'purge', 'settings'] }),
       types: await add('Kim', { ...all, permissions: ['purge', 'people', 'settings'] }),
+      purge: await add('Max', { ...all, permissions: ['types', 'people', 'settings'] }),
+      edit: await add('Pat', { ...all, usual: 'view', permissions: ['types', 'purge', 'people', 'settings'] }),
     }
     const thing = (await owner.ask('POST', '/types', { ...type, fields })).json
+    const entry = (await owner.ask('POST', '/entries', { type: thing.id, values: { name: 'One' } })).json
     const al = await add('Al')
     const invitation = (await owner.ask('POST', '/invitations', { email: 'a@example.com', access })).json
     await owner.ask('POST', `/members/${al.id}/password-link`)
@@ -74,17 +88,25 @@ onBothEngines('every address', db => {
       (await owner.ask('GET', '/members')).json,
       (await owner.ask('GET', '/invitations')).json,
       (await owner.ask('GET', '/types')).json,
+      (await owner.ask('GET', `/entries/${entry.id}`)).json,
     ]
     const before = await everything()
 
     for (const [address, [needs, body]] of Object.entries(addresses)) {
       if (needs === 'open') continue
       const [method, pattern] = address.split(' ') as [string, string]
-      const ids = { members: al.id, invitations: invitation.id, types: thing.id } as Record<string, string>
-      const path = pattern.replace(':id', ids[pattern.split('/')[1]!]!).replace(':field', `${thing.fields[1].id}`)
-      const stranger = await openBrowser(app).ask(method, path, body)
+      const ids = { members: al.id, invitations: invitation.id, types: thing.id, entries: entry.id } as Record<
+        string,
+        string
+      >
+      const path = pattern
+        .replace(':id', ids[pattern.split('/')[1]!]!)
+        .replace(':field', thing.fields[1].id)
+        .replace(':type', thing.id)
+      const sent = body && JSON.parse(JSON.stringify(body).replace(':type', thing.id))
+      const stranger = await openBrowser(app).ask(method, path, sent)
       expect([address, stranger.status, stranger.codes]).toEqual([address, 401, ['not_signed_in']])
-      const { status, codes } = await without[needs === 'own' ? 'people' : needs].ask(method, path, body)
+      const { status, codes } = await without[needs === 'own' ? 'people' : needs].ask(method, path, sent)
       const allowed = [method === 'GET' ? 200 : 204, []]
       expect([address, status, codes]).toEqual([address, ...(needs === 'own' ? allowed : [403, ['not_allowed']])])
     }

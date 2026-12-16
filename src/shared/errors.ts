@@ -23,6 +23,8 @@ export const errorCodes = {
   changed: 409,
   not_empty: 409,
   not_hidden: 409,
+  in_trash: 409,
+  not_in_trash: 409,
   link_ended: 410,
   too_large: 413,
   too_many_tries: 429,

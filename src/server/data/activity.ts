@@ -20,6 +20,11 @@ export type Action =
   | 'type_removed'
   | 'field_converted'
   | 'field_deleted'
+  | 'entry_added'
+  | 'entry_changed'
+  | 'entry_trashed'
+  | 'entry_restored'
+  | 'entry_deleted'
 
 export interface Activity {
   action: Action

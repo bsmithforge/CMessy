@@ -1,0 +1,417 @@
+// One entry: writing it, or only reading it.
+
+import { useQuery } from '@tanstack/react-query'
+import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
+import { type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { useTranslation } from 'react-i18next'
+import { can } from '../../shared/access.ts'
+import type { Entry, LinkBack, Linked } from '../../shared/entries.ts'
+import { isEmpty } from '../../shared/fields/index.ts'
+import { startValue } from '../../shared/fields/start.ts'
+import type { EntryType } from '../../shared/types.ts'
+import { ask, findType, isAbout, onRefused, queries, send, useTypes } from '../api.ts'
+import { current, type Parts, partsOf, unsaved } from '../entry/draft.ts'
+import { EntryField, Extras, type FormState } from '../entry/fields.tsx'
+import { createSaver, isSaved, type Server, type State } from '../entry/saver.ts'
+import { Delete, DeleteForGood, daysLeft, Restore, refreshLists } from '../entry/trash.tsx'
+import { LinkedName, useWords, Value } from '../entry/value.tsx'
+import { Button } from '../parts/button.tsx'
+import { FieldDescription, FieldError, FieldLabel, Field as Row } from '../parts/field.tsx'
+import { ProblemText, problemText } from '../parts/form.tsx'
+import { Input } from '../parts/input.tsx'
+import { ShowMore, useList } from '../parts/list.tsx'
+import { formatTime } from '../text/format.ts'
+import { useUnsaved } from '../unsaved.ts'
+import { Back, NotFound, Page, useMe } from './shell.tsx'
+
+/** "new" instead of an ID is for one that isn't saved yet. */
+export function EntryScreen() {
+  const { id } = useParams({ from: '/inside/entries/$id' })
+  const { type: key } = useSearch({ from: '/inside/entries/$id' })
+  const navigate = useNavigate()
+  const { data: types, error: noTypes } = useTypes()
+
+  // A new entry gets its own address once it is saved. Its form stays, so nobody loses their place in it.
+  const address = id === 'new' ? `new ${key}` : id
+  const form = useRef<{ address: string; number: number; made?: string; type?: EntryType; open?: true }>({
+    address,
+    number: 0,
+  })
+  if (form.current.address !== address) form.current = { address, number: form.current.number + 1 }
+  const { number, made } = form.current
+  const isHere = id === 'new' || made === id
+
+  const { data, error } = useQuery({
+    queryKey: ['entry', id],
+    queryFn: () => ask<Entry>(`/entries/${id}`),
+    enabled: !isHere,
+    gcTime: 0,
+    // While someone writes, only what they write in looks for changes, because it can merge them.
+    refetchOnWindowFocus: () => !form.current.open,
+    refetchOnReconnect: () => !form.current.open,
+  })
+  const entry = isHere ? undefined : data
+  const typeId = form.current.type?.id ?? entry?.type
+  const found = types?.find(each => (typeId ? each.id === typeId : isHere && each.key === key))
+  const canWrite = found?.level === 'edit' && (isHere || (entry && !entry.trashed))
+  // Someone who loses access while writing keeps the form, so that they can still copy their text.
+  if (canWrite) form.current = { ...form.current, type: found, open: true }
+  const { open, type = found } = form.current
+
+  if (noTypes || (error && !entry))
+    return isAbout(error, 'not_found') ? <NotFound /> : <ProblemText error={noTypes ?? error} />
+  if (!types || (!isHere && !entry)) return null
+  if (!type || (isHere && !open)) return <NotFound />
+  if (entry && !open) return <Reading key={number} type={type} entry={entry} />
+  return (
+    <Writing
+      key={number}
+      type={type}
+      entry={entry}
+      onAdded={({ id }) => {
+        form.current = { ...form.current, address: id, made: id }
+        navigate({ to: '/entries/$id', params: { id }, search: {}, replace: true, ignoreBlocker: true })
+      }}
+    />
+  )
+}
+
+const longestWait = 30_000
+
+/** After a change to the fields of a type, the entry comes with names that aren't known here yet. */
+async function withFields(entry: Entry) {
+  const known = findType(entry.type)?.fields.map(each => each.key) ?? []
+  if (Object.keys(entry.values).some(key => !known.includes(key))) await queries.refetchQueries({ queryKey: ['types'] })
+  return entry
+}
+
+const serverFor = (type: string): Server => {
+  const signal = () => AbortSignal.timeout(longestWait)
+  const request = (work: Promise<Entry>) => work.then(withFields).catch(onRefused)
+  return {
+    add: body => request(send('POST', '/entries', { type, ...body }, signal())),
+    change: (id, body) => request(send('PATCH', `/entries/${id}`, body, signal())),
+    read: id => request(ask(`/entries/${id}`, { signal: signal() })),
+  }
+}
+
+function Writing({
+  type,
+  entry,
+  onAdded,
+}: {
+  type: EntryType
+  entry: Entry | undefined
+  onAdded: (entry: Entry) => void
+}) {
+  const { t } = useTranslation()
+  const me = useMe()
+  const navigate = useNavigate()
+  const fields = type.fields.filter(each => !each.hidden)
+  const title = fields.find(each => each.title)!
+  const [saver] = useState(() => {
+    const start: Parts = Object.fromEntries(fields.map(each => [each.id, startValue(each, me.timeZone)]))
+    let isNew = !entry
+    return createSaver({
+      entry,
+      start,
+      title: title.id,
+      server: serverFor(type.id),
+      partsOf: entry => partsOf(entry, findType(type.id)?.fields ?? fields),
+      onSaved: saved => {
+        if (!isNew) return
+        isNew = false
+        onAdded(saved)
+        refreshLists()
+      },
+    })
+  })
+  const state = useSyncExternalStore(saver.subscribe, saver.state)
+  const { draft } = state
+  // Names of what was picked here, until the server sends them along.
+  const [picked, setPicked] = useState<Linked[]>([])
+
+  useUnsaved(!isSaved(state), async () => (await saver.finish()) || confirm(t('entry.leave')))
+  useEffect(() => {
+    const refresh = () => saver.refresh()
+    const save = () => saver.save()
+    // On a phone, a page that was put aside may never come back.
+    const hide = () => document.hidden && saver.save()
+    window.addEventListener('focus', refresh)
+    window.addEventListener('online', save)
+    document.addEventListener('visibilitychange', hide)
+    return () => {
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('online', save)
+      document.removeEventListener('visibilitychange', hide)
+      saver.stop()
+    }
+  }, [saver])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: someone who had to sign in again can go on saving
+  useEffect(() => {
+    saver.save()
+  }, [me, saver])
+
+  const form: FormState = {
+    draft,
+    onChange: saver.change,
+    onDecide: saver.decide,
+    linked: [...(state.entry?.linked ?? []), ...picked],
+    onPicked: each => setPicked(all => [...all, each]),
+    self: state.entry?.id,
+  }
+  const name = String(current(draft, title.id) ?? '')
+  return (
+    <Page
+      quiet
+      title={name || (state.entry ? t('entry.untitled') : t('entry.new', { name: type.name }))}
+      before={
+        <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <Back to="/t/$key" params={{ key: type.key }} className="self-center">
+            {type.plural}
+          </Back>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Progress state={state} />
+            {state.entry && (
+              <Delete
+                entry={{ id: state.entry.id, title: name }}
+                before={saver.finish}
+                onDone={async () => {
+                  await navigate({ to: '/t/$key', params: { key: type.key }, ignoreBlocker: true })
+                  await refreshLists()
+                }}
+              />
+            )}
+          </div>
+        </div>
+      }
+    >
+      <form
+        noValidate
+        className="flex flex-col gap-8"
+        onSubmit={event => {
+          event.preventDefault()
+          saver.save()
+        }}
+      >
+        {type.guidance && (
+          <details className="rounded-xl border bg-card px-4 py-3 text-sm">
+            <summary className="cursor-pointer font-medium">{t('entry.guidance')}</summary>
+            <p className="mt-2 max-w-prose whitespace-pre-wrap text-muted-foreground">{type.guidance}</p>
+          </details>
+        )}
+        <div className="flex flex-col gap-6">
+          {fields.map(field => (
+            <EntryField key={field.id} field={field} form={form} autoFocus={field.title && !entry} />
+          ))}
+        </div>
+        <Leftovers state={state} type={type} />
+        <Extras form={form} />
+        {state.entry && (
+          <>
+            <LinkedFrom id={state.entry.id} />
+            <Details entry={state.entry}>
+              <KeyField form={form} />
+            </Details>
+          </>
+        )}
+        <Trouble state={state} title={title.id} onRetry={saver.save} />
+      </form>
+    </Page>
+  )
+}
+
+/** Quiet while everything goes well. */
+function Progress({ state }: { state: State }) {
+  const { t } = useTranslation()
+  const text = state.doing === 'saving' ? t('entry.saving') : state.entry && isSaved(state) && t('saved')
+  return text && <span>{text}</span>
+}
+
+/** Whatever keeps something from being saved, always in view. */
+function Trouble({ state, title, onRetry }: { state: State; title: string; onRetry: () => void }) {
+  const { t } = useTranslation()
+  const { draft, entry, doing, error } = state
+  const open = Object.keys(unsaved(draft))
+  if (!open.length && !error) return null
+  const text = error ? (
+    <ProblemText error={error} />
+  ) : doing === 'retrying' ? (
+    t('entry.retrying')
+  ) : Object.keys(draft.clashes).length ? (
+    t('entry.decide')
+  ) : Object.keys(draft.refused).length ? (
+    t('entry.refused')
+  ) : !entry && isEmpty(String(current(draft, title) ?? '').trim()) ? (
+    t('entry.needsTitle')
+  ) : undefined
+  if (!text) return null
+  return (
+    <div
+      role="status"
+      className="sticky bottom-4 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3 text-sm shadow-lg"
+    >
+      {text}
+      {doing === 'retrying' && (
+        <Button size="sm" variant="outline" onClick={onRetry}>
+          {t('tryAgain')}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+/** Text in a field that was taken out of the type meanwhile. It can't be saved, but can still be copied. */
+function Leftovers({ state: { draft }, type }: { state: State; type: EntryType }) {
+  const { t } = useTranslation()
+  const words = useWords()
+  const left = Object.entries(draft.refused).filter(([, { problem }]) => problem.code === 'unknown_name')
+  const isLeft = left.length > 0
+  useEffect(() => {
+    if (isLeft) queries.invalidateQueries({ queryKey: ['types'] })
+  }, [isLeft])
+  return left.map(([part, { value }]) => {
+    const field = type.fields.find(each => each.id === part)
+    return (
+      <div key={part} role="alert" className="flex flex-col gap-2 rounded-lg border border-destructive/40 p-3 text-sm">
+        <p className="font-medium">{t('entry.fieldGone')}</p>
+        <p className="whitespace-pre-wrap">{field ? words(field, value) : String(value)}</p>
+      </div>
+    )
+  })
+}
+
+function LinkedFrom({ id }: { id: string }) {
+  const { t } = useTranslation()
+  const list = useList<LinkBack>('linked', `/entries/${id}/linked-from`)
+  if (!list.items?.length) return null
+  return (
+    <section className="flex flex-col gap-3 border-t pt-6">
+      <h2 className="font-medium">{t('entry.linkedFrom')}</h2>
+      <ul className="divide-y rounded-xl border bg-card">
+        {list.items.map(each => (
+          <li key={each.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+            <LinkedName id={each.id} linked={[each]} />
+            <span className="shrink-0 text-muted-foreground">{each.fields.join(', ')}</span>
+          </li>
+        ))}
+      </ul>
+      <ShowMore list={list} />
+    </section>
+  )
+}
+
+function Details({ entry: { added, changed }, children }: { entry: Entry; children?: ReactNode }) {
+  const { t } = useTranslation()
+  const [more, setMore] = useState(false)
+  return (
+    <section className="flex flex-col items-start gap-3 border-t pt-6 text-sm text-muted-foreground">
+      <p>
+        {t('entry.added', { name: added.by.name, time: formatTime(added.at) })}
+        {changed.at !== added.at && (
+          <>
+            <br />
+            {t('entry.changed', { name: changed.by.name, time: formatTime(changed.at) })}
+          </>
+        )}
+      </p>
+      {children &&
+        (more ? (
+          children
+        ) : (
+          <Button variant="link" size="sm" className="px-0" onClick={() => setMore(true)}>
+            {t('entry.more')}
+          </Button>
+        ))}
+    </section>
+  )
+}
+
+function KeyField({ form: { draft, onChange } }: { form: FormState }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const refused = draft.refused.key
+  return (
+    <Row data-part="key" className="text-foreground">
+      <FieldLabel htmlFor={id}>{t('entry.key')}</FieldLabel>
+      <Input
+        id={id}
+        className="max-w-sm bg-card font-mono"
+        maxLength={60}
+        autoCapitalize="none"
+        spellCheck={false}
+        value={String(current(draft, 'key') ?? '')}
+        onChange={({ target }) => onChange('key', target.value)}
+        aria-invalid={refused ? true : undefined}
+        aria-describedby={`${id}-hint${refused ? ` ${id}-problem` : ''}`}
+      />
+      {refused && (
+        <FieldError id={`${id}-problem`}>{problemText(t, { ...refused.problem, field: 'entry_key' })}</FieldError>
+      )}
+      <FieldDescription id={`${id}-hint`}>{t('entry.keyHint')}</FieldDescription>
+    </Row>
+  )
+}
+
+/** For those who can only look, and for what is in the trash. */
+function Reading({ type, entry }: { type: EntryType; entry: Entry }) {
+  const { t } = useTranslation()
+  const { access } = useMe()
+  const navigate = useNavigate()
+  const { title, trashed, values, linked, extra } = entry
+  const filled = [
+    ...type.fields.filter(each => !each.hidden && !each.title).map(each => ({ ...each, value: values[each.key] })),
+    ...extra,
+  ].filter(each => !isEmpty(each.value))
+  return (
+    <Page
+      title={title || t('entry.untitled')}
+      before={
+        trashed ? (
+          <Back to="/t/$key/trash" params={{ key: type.key }}>
+            {t('trash.title', { name: type.plural })}
+          </Back>
+        ) : (
+          <Back to="/t/$key" params={{ key: type.key }}>
+            {type.plural}
+          </Back>
+        )
+      }
+    >
+      {trashed && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4 text-sm">
+          <p className="flex-1 basis-60">{t('trash.here', { count: daysLeft(trashed) })}</p>
+          <Restore
+            entry={entry}
+            onDone={async () => {
+              await Promise.all([queries.invalidateQueries({ queryKey: ['entry', entry.id] }), refreshLists()])
+            }}
+          />
+          {can(access, 'purge') && (
+            <DeleteForGood
+              entry={entry}
+              onDone={async () => {
+                await navigate({ to: '/t/$key/trash', params: { key: type.key } })
+                await refreshLists()
+              }}
+            />
+          )}
+        </div>
+      )}
+      {filled.length > 0 && (
+        <dl className="flex flex-col gap-5">
+          {filled.map(field => (
+            <div key={field.id} className="flex flex-col gap-1">
+              <dt className="text-sm text-muted-foreground">{field.name}</dt>
+              <dd>
+                <Value field={field} value={field.value} linked={linked} />
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <LinkedFrom id={entry.id} />
+      <Details entry={entry} />
+    </Page>
+  )
+}

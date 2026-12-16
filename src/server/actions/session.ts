@@ -13,7 +13,13 @@ import { tryPassword } from './tries.ts'
 export async function describeSession({ db }: Tools, { person }: Visit): Promise<Session> {
   if (person) {
     const { id, name, email, access, brand } = person
-    return { state: 'signed_in', place: brand.name, person: { id, name, email }, access: showAccess(person, access) }
+    return {
+      state: 'signed_in',
+      place: brand.name,
+      timeZone: brand.timeZone,
+      person: { id, name, email },
+      access: showAccess(person, access),
+    }
   }
   const brand = await firstBrand(db)
   return brand ? { state: 'signed_out', place: brand.name } : { state: 'setup' }

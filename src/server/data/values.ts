@@ -15,13 +15,13 @@ export interface FieldValue {
 /** For types without languages, and for values that all languages share. */
 export const mainLanguage = 'main'
 
-type Place = 'entries' | 'versions' | 'texts'
-const placeOf = ({ kind, perLanguage }: StoredField): Place =>
-  kind === 'rich_text' ? 'texts' : perLanguage ? 'versions' : 'entries'
+type Place = 'entries' | 'versions' | 'texts' | 'links'
+export const placeOf = ({ kind, perLanguage }: Pick<StoredField, 'kind' | 'perLanguage'>): Place =>
+  kind === 'link' ? 'links' : kind === 'rich_text' ? 'texts' : perLanguage ? 'versions' : 'entries'
 
 const entriesOf = (db: Database, type: string) => db.selectFrom('entries').select('id').where('type_id', '=', type)
 
-/** Reads every value of a field, also from entries in the trash. Empty ones are left out. */
+/** Reads every value of a field, apart from links, also from entries in the trash. Empty ones are left out. */
 export async function readField(db: Database, type: string, field: StoredField): Promise<FieldValue[]> {
   const place = placeOf(field)
   if (place === 'texts')
@@ -58,6 +58,10 @@ export async function clearField(db: Database, type: string, field: StoredField)
   const place = placeOf(field)
   if (place === 'texts') {
     await db.deleteFrom('texts').where('field_id', '=', field.id).where('entry_id', 'in', entriesOf(db, type)).execute()
+    return
+  }
+  if (place === 'links') {
+    await db.deleteFrom('links').where('field_id', '=', field.id).where('from_id', 'in', entriesOf(db, type)).execute()
     return
   }
   const without = (column: string): RawBuilder<string> =>
@@ -106,6 +110,13 @@ export async function writeField(db: Database, field: StoredField, values: Field
         .execute()
     else await db.updateTable('entries').set(change).where('id', '=', entry).execute()
   }
+}
+
+/** Keeps the values of a field when they have to be stored elsewhere from now on. */
+export async function moveField(db: Database, type: string, from: StoredField, to: StoredField) {
+  const values = await readField(db, type, from)
+  await clearField(db, type, from)
+  await writeField(db, to, values)
 }
 
 /** What entries are called, for showing a few of them. */

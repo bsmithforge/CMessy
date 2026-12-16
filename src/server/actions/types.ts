@@ -18,7 +18,7 @@ import {
   type StoredField,
   type StoredType,
 } from '../data/types.ts'
-import { usedOptions } from '../data/values.ts'
+import { moveField, placeOf, usedOptions } from '../data/values.ts'
 import type { Tools } from '../tools.ts'
 import { checkFields, type FieldInput } from './field-check.ts'
 
@@ -141,6 +141,10 @@ export async function editType(
     const given = Object.fromEntries(Object.entries(change).filter(([, value]) => value !== undefined))
     const after: StoredType = { ...before, ...given, fields, marker }
     await saveType(db, person, after)
+    for (const field of fields) {
+      const old = before.fields.find(each => each.id === field.id)
+      if (old && placeOf(old) !== placeOf(field)) await moveField(db, id, old, field)
+    }
     const now = await keepAccess(db, person, after)
     const changed = Object.keys(given)
     await record(db, {

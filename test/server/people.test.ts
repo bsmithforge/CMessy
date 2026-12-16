@@ -46,6 +46,7 @@ onBothEngines('setting up', db => {
     expect((await ask('GET', '/session')).json).toEqual({
       state: 'signed_in',
       place: 'Harbour',
+      timeZone: 'Europe/Paris',
       person: { id: expect.any(String), name: 'Sam', email: 'sam@example.com' },
       access: ownerAccess,
     })

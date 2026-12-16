@@ -1,7 +1,6 @@
 // Where people define a kind of thing: what it is called, how it looks, and its fields.
 
 import { useMutation } from '@tanstack/react-query'
-import { useBlocker } from '@tanstack/react-router'
 import { PlusIcon } from 'lucide-react'
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -19,10 +18,12 @@ import { Input } from '../parts/input.tsx'
 import { Reorder } from '../parts/reorder.tsx'
 import { Textarea } from '../parts/textarea.tsx'
 import { useMe } from '../screens/shell.tsx'
+import { useUnsaved } from '../unsaved.ts'
 import { ChangeKind } from './change-kind.tsx'
 import { type Draft, draftOf, isNew, moved, newField, pluralOf, toSend } from './draft.ts'
 import { FieldRow } from './field-row.tsx'
 import { kindIcons } from './kinds.tsx'
+import { Preview } from './preview.tsx'
 import { Removed } from './removed.tsx'
 import { Settings } from './settings.tsx'
 import { Who } from './who.tsx'
@@ -74,10 +75,7 @@ export function Builder({
     keep(type)
     queries.invalidateQueries({ queryKey: ['types'] })
   }
-  useBlocker({
-    shouldBlockFn: () => dirty && !confirm(t('type.leave')),
-    enableBeforeUnload: dirty,
-  })
+  useUnsaved(dirty, () => confirm(t('type.leave')))
 
   const problems = save.error instanceof Refused ? save.error.problems : []
   // Some share a name with other forms, but need other words here.
@@ -207,26 +205,29 @@ export function Builder({
             </FieldRow>
           )}
         </Reorder>
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="outline" disabled={draft.fields.length >= most.fields} />}>
-            <PlusIcon data-icon="inline-start" />
-            {t('type.addField')}
-          </DropdownMenuTrigger>
-          <DropdownMenuContent className="w-80 max-w-[calc(100vw-2rem)]">
-            {kinds.map(kind => {
-              const Icon = kindIcons[kind]
-              return (
-                <DropdownMenuItem key={kind} className="items-start gap-2.5 py-1.5" onClick={() => add(kind)}>
-                  <Icon className="mt-0.5 text-muted-foreground" />
-                  <span className="flex flex-col">
-                    {t(`kinds.${kind}`)}
-                    <span className="text-xs text-muted-foreground">{t(`kindHints.${kind}`)}</span>
-                  </span>
-                </DropdownMenuItem>
-              )
-            })}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <div className="flex flex-wrap gap-2">
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button variant="outline" disabled={draft.fields.length >= most.fields} />}>
+              <PlusIcon data-icon="inline-start" />
+              {t('type.addField')}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent className="w-80 max-w-[calc(100vw-2rem)]">
+              {kinds.map(kind => {
+                const Icon = kindIcons[kind]
+                return (
+                  <DropdownMenuItem key={kind} className="items-start gap-2.5 py-1.5" onClick={() => add(kind)}>
+                    <Icon className="mt-0.5 text-muted-foreground" />
+                    <span className="flex flex-col">
+                      {t(`kinds.${kind}`)}
+                      <span className="text-xs text-muted-foreground">{t(`kindHints.${kind}`)}</span>
+                    </span>
+                  </DropdownMenuItem>
+                )
+              })}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Preview fields={shown} />
+        </div>
       </section>
 
       {saved && hidden.length > 0 && (

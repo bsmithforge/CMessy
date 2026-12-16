@@ -1,17 +1,18 @@
-import { useInfiniteQuery, useMutation } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { PlusIcon } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { can, covers, startingAccess } from '../../shared/access.ts'
-import type { Invitation, List, Member, NewLink } from '../../shared/people.ts'
+import type { Invitation, Member, NewLink } from '../../shared/people.ts'
 import type { EntryType } from '../../shared/types.ts'
-import { ask, queries, send, useTypes } from '../api.ts'
+import { queries, send, useTypes } from '../api.ts'
 import { AccessEditor, RoleName, within } from '../parts/access-editor.tsx'
 import { Button } from '../parts/button.tsx'
 import { CopyLink } from '../parts/copy-link.tsx'
 import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle } from '../parts/dialog.tsx'
 import { Form, ProblemText, TextField } from '../parts/form.tsx'
+import { ShowMore, useList } from '../parts/list.tsx'
 import { Page, useMe } from './shell.tsx'
 
 /** When a link runs out, in words. */
@@ -24,24 +25,13 @@ export function useWhen() {
   }
 }
 
-/** Loads a list part by part. */
-function useList<Item>(path: string) {
-  const { data, ...rest } = useInfiniteQuery({
-    queryKey: ['people', path],
-    queryFn: ({ pageParam }) => ask<List<Item>>(`${path}?after=${pageParam}`),
-    initialPageParam: '',
-    getNextPageParam: page => page.next,
-  })
-  return { items: data?.pages.flatMap(page => page.items), ...rest }
-}
-
 export function People() {
   const { t } = useTranslation()
   const { person, access } = useMe()
   const [inviting, setInviting] = useState(false)
   const { data: types } = useTypes()
-  const members = useList<Member>('/members')
-  const invitations = useList<Invitation>('/invitations')
+  const members = useList<Member>('people', '/members')
+  const invitations = useList<Invitation>('people', '/invitations')
 
   if (!can(access, 'people'))
     return (
@@ -109,22 +99,12 @@ function Section({
   list: { error: unknown; hasNextPage: boolean; isFetchingNextPage: boolean; fetchNextPage: () => void }
   children: ReactNode
 }) {
-  const { t } = useTranslation()
   return (
     <section className="flex flex-col gap-3">
       <h2 className="font-medium">{title}</h2>
       <ProblemText error={list.error} />
       {!list.error && <ul className="divide-y overflow-hidden rounded-xl border bg-card">{children}</ul>}
-      {list.hasNextPage && (
-        <Button
-          variant="outline"
-          className="self-start"
-          disabled={list.isFetchingNextPage}
-          onClick={list.fetchNextPage}
-        >
-          {t('showMore')}
-        </Button>
-      )}
+      <ShowMore list={list} />
     </section>
   )
 }

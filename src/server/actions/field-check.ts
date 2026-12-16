@@ -86,7 +86,8 @@ export async function checkFields(inputs: FieldInput[], around: Circumstances) {
       required: input.required || input.title,
       inList: input.inList || input.title,
       hidden: input.hidden,
-      perLanguage: old?.perLanguage ?? (input.title || input.kind === 'long_text' || input.kind === 'rich_text'),
+      // A title is always looked up in the same place, so a field that becomes one moves there.
+      perLanguage: input.title || (old?.perLanguage ?? (input.kind === 'long_text' || input.kind === 'rich_text')),
     }
     for (const setting of ['options', 'unit', 'to', 'many', 'default'] as const) {
       if (input[setting] === undefined) continue

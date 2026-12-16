@@ -28,4 +28,7 @@ export function freeKey(key: string, taken: Iterable<string>, between: '-' | '_'
 }
 
 /** Starts with a letter, so that a key never looks like a number or an ID. */
-export const isKey = (text: string) => /^[a-z][a-z0-9]*([-_][a-z0-9]+)*$/.test(text) && text.length <= 60
+export const isKey = (text: string) => isEntryKey(text) && /^[a-z]/.test(text)
+
+/** Entries are named after their title, which can start with a digit. */
+export const isEntryKey = (text: string) => /^[a-z0-9]+([-_][a-z0-9]+)*$/.test(text) && text.length <= 60

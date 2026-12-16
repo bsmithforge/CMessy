@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
-import { addType, openAsOwner } from './people.ts'
+import { kinds } from '../../src/shared/types.ts'
+import { addEntry, addType, openAsOwner, removeTypes } from './people.ts'
 
 const background = () => getComputedStyle(document.body).backgroundColor
 
@@ -110,7 +111,77 @@ test('every word is translated', async ({ page }) => {
   await page.getByRole('main').getByRole('button').first().click()
   await expect(page.getByRole('radio', { checked: true }).first()).toBeVisible()
   await check('choosing an icon')
-  await page.request.delete(`/api/v1/types/${id}`)
+  await removeTypes(page)
+
+  const type = await addType(page, {
+    name: 'Knot',
+    plural: 'Knots',
+    guidance: 'Calm',
+    fields: [
+      { name: 'Title', kind: 'text', title: true },
+      // Looks at the form of every kind of field, and at how it is read.
+      ...kinds.map(kind => ({
+        name: 'Mood',
+        key: `mood_${kind}`,
+        kind,
+        required: true,
+        hidden: false,
+        ...(kind.startsWith('choice') ? { options: [{ name: 'Calm' }] } : {}),
+      })),
+    ].map((each, i) => (i ? { ...each, name: `Mood ${i}` } : each)),
+  })
+  const names = type.fields.map((each: { name: string }) => each.name)
+  typed.push(...names, ...names.map((each: string) => `${each}: `.trim()))
+  await page.goto('/t/knot?lang=test')
+  await expect(page.getByText('⟦').first()).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  await check('a type without entries')
+  await page.goto('/entries/new?type=knot&lang=test')
+  await expect(page.getByRole('switch')).toBeVisible()
+  await check('a new entry')
+  await page.locator('[data-slot=button][role=combobox]').click()
+  await expect(page.getByRole('status').filter({ hasText: '⟦' })).toBeVisible()
+  await check('choosing a link')
+  await page.keyboard.press('Escape')
+  await page.getByRole('main').getByRole('button').last().click()
+  await page.getByRole('menuitem').first().click()
+  await expect(page.locator('[data-part^=extra]')).toBeVisible()
+  await check('a field of its own')
+
+  const linked = await addEntry(page, type, { title: 'Old' })
+  const entry = await addEntry(page, type, { title: 'Title', mood_toggle: true, mood_link: [linked.id] })
+  // Dates and names in a sentence are for the browser and for people to write.
+  for (const [path, what] of [
+    [`/entries/${entry.id}`, 'an entry'],
+    [`/entries/${linked.id}`, 'an entry that is linked to'],
+    ['/t/knot', 'a list'],
+  ] as const) {
+    await page.goto(`${path}?lang=test`)
+    await page.waitForLoadState('networkidle')
+    await expect(page.getByText('⟦').first()).toBeVisible()
+    typed.push(
+      new Intl.DateTimeFormat(await page.evaluate(() => navigator.language), { dateStyle: 'medium' }).format(
+        new Date(),
+      ),
+    )
+    await check(what)
+  }
+  await page.goto(`/entries/${linked.id}?lang=test`)
+  await page.locator('[data-slot=dialog-trigger]').click()
+  await expect(page.getByRole('dialog').getByRole('paragraph')).toHaveCount(2)
+  await check('deleting')
+  await page.locator('[data-slot=dialog-footer] button').last().click()
+  await expect(page).toHaveURL(/t\/knot/)
+  for (const path of ['/t/knot/trash', `/entries/${linked.id}`]) {
+    await page.goto(`${path}?lang=test`)
+    await expect(page.getByRole('button', { name: '⟦' }).first()).toBeVisible()
+    await check(path)
+  }
+  await page.goto(`/types/${type.id}?lang=test`)
+  await page.locator('section [data-slot=dialog-trigger]').first().click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await check('trying the form')
+  await removeTypes(page)
 
   await page.goto('/types/new?from=person&lang=test')
   await page.getByRole('main').locator('[aria-haspopup=menu]').click()

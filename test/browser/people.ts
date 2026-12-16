@@ -23,5 +23,40 @@ export async function addType(page: Page, input: object) {
   return answer.json()
 }
 
+/** Adds an entry without using the form. */
+export async function addEntry(page: Page, type: { id: string }, values: object, extra: object[] = []) {
+  const answer = await page.request.post('/api/v1/entries', { data: { type: type.id, values, extra } })
+  expect(answer.status(), await answer.text()).toBe(201)
+  return answer.json()
+}
+
+/** Removes every type with all its entries, so that the next test starts with nothing. */
+export async function removeTypes(page: Page) {
+  const read = async (path: string) => (await (await page.request.get(`/api/v1${path}`)).json()).items
+  for (const { id: type } of await read('/types')) {
+    for (const { id } of await read(`/entries?type=${type}`)) await page.request.delete(`/api/v1/entries/${id}`)
+    for (const { id } of await read(`/entries?type=${type}&trashed=true`))
+      await page.request.post(`/api/v1/entries/${id}/delete-for-good`)
+    expect((await page.request.delete(`/api/v1/types/${type}`)).status()).toBe(204)
+  }
+}
+
 /** Someone else, on their own device. */
 export const otherPerson = async (browser: Browser) => (await browser.newContext()).newPage()
+
+/** Someone else, invited by whoever uses this page, and signed in. */
+export async function invite(page: Page, browser: Browser, name: string, access: object) {
+  const email = `${name.toLowerCase()}@example.com`
+  const all = { role: 'viewer', usual: 'view', permissions: [], types: {}, ...access }
+  const invited = await page.request.post('/api/v1/invitations', { data: { email, access: all } })
+  expect(invited.status(), await invited.text()).toBe(201)
+  const other = await otherPerson(browser)
+  const token = (await invited.json()).link.split('#')[1]
+  await other.request.post('/api/v1/links/join', { data: { token, name, password: 'another password' } })
+  return other
+}
+
+export async function removeOthers(page: Page) {
+  const { items } = await (await page.request.get('/api/v1/members')).json()
+  for (const { id, access } of items) if (access.role !== 'owner') await page.request.delete(`/api/v1/members/${id}`)
+}

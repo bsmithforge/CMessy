@@ -4,6 +4,7 @@ import { MutationCache, QueryCache, QueryClient, useQuery } from '@tanstack/reac
 import { type Problem, Refused } from '../shared/errors.ts'
 import type { List, Session } from '../shared/people.ts'
 import type { EntryType } from '../shared/types.ts'
+import { hasUnsaved } from './unsaved.ts'
 
 export async function ask<T>(path: string, options?: RequestInit): Promise<T> {
   const answer = await fetch(`/api/v1${path}`, options)
@@ -14,15 +15,25 @@ export async function ask<T>(path: string, options?: RequestInit): Promise<T> {
   )
 }
 
-export const send = <T = void>(method: 'POST' | 'PATCH' | 'DELETE', path: string, body?: object) =>
-  ask<T>(path, body ? { method, body: JSON.stringify(body) } : { method })
+export const send = <T = void>(
+  method: 'POST' | 'PATCH' | 'DELETE',
+  path: string,
+  body?: object,
+  signal: AbortSignal | null = null,
+) => ask<T>(path, { method, signal, ...(body ? { body: JSON.stringify(body) } : {}) })
 
-const isAbout = (error: unknown, code: Problem['code']) =>
+export const isAbout = (error: unknown, code: Problem['code']) =>
   error instanceof Refused && error.problems.some(each => each.code === code)
 
 /** Signed out somewhere else, or removed. Asking again who this is brings up the right screen. */
 const checkSession = (error: unknown) => {
   if (isAbout(error, 'not_signed_in')) refreshSession().catch(() => {})
+}
+
+/** For requests that aren't a query or a mutation. Fails as before. */
+export const onRefused = (error: unknown): never => {
+  checkSession(error)
+  throw error
 }
 
 export const queries = new QueryClient({
@@ -46,16 +57,31 @@ export const useTypes = () =>
     select: ({ items }) => items.toSorted((a, b) => a.plural.localeCompare(b.plural, undefined, { numeric: true })),
   })
 
+/** A type as it was last loaded, for code that runs outside a screen. */
+export const findType = (id: string) =>
+  queries.getQueryData<List<EntryType>>(['types'])?.items.find(each => each.id === id)
+
 /** After someone changed types, which can also change what they may do with them. */
 export async function refreshAccess() {
   const session = ask<Session>('/session').then(session => queries.setQueryData(['session'], session))
   await Promise.all([session, queries.invalidateQueries({ queryKey: ['types'] })])
 }
 
-/** Finds out again who is signed in, and forgets everything the person before could see. */
+const personIn = (session?: Session) => (session?.state === 'signed_in' ? session.person.id : undefined)
+/** Whose data was loaded. */
+let loadedFor: string | undefined
+
+/**
+ * Finds out again who is signed in, and forgets everything the person before could see. Someone
+ * who still has unsaved work can sign in again and go on.
+ */
 export async function refreshSession() {
+  loadedFor = personIn(queries.getQueryData<Session>(['session'])) ?? loadedFor
   const session = await ask<Session>('/session')
+  const now = personIn(session)
+  const others = { predicate: (each: { queryKey: readonly unknown[] }) => each.queryKey[0] !== 'session' }
+  if (now ? now !== loadedFor : !hasUnsaved()) queries.removeQueries(others)
+  else if (now) queries.invalidateQueries(others)
   queries.setQueryData(['session'], session)
-  queries.removeQueries({ predicate: each => each.queryKey[0] !== 'session' })
   return session
 }

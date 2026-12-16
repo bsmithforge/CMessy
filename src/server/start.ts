@@ -4,6 +4,7 @@ import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { serve } from '@hono/node-server'
 import { prepareSetup } from './actions/setup.ts'
+import { emptyTrash } from './actions/trash.ts'
 import { looksTemporary, openFolder } from './data/folder.ts'
 import { secretChanged } from './data/install.ts'
 import { createSessions } from './data/sign-in.ts'
@@ -13,7 +14,7 @@ import { createApp } from './routes/app.ts'
 import type { Settings } from './settings.ts'
 import type { Tools } from './tools.ts'
 
-const jobs: Record<string, JobKind> = {}
+const jobs: Record<string, JobKind> = { empty_trash: emptyTrash }
 
 const isOwnComputer = (address: string) => /^(localhost|127\..*|\[::1\]|.*\.localhost)$/.test(new URL(address).hostname)
 

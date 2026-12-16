@@ -2,6 +2,7 @@
 
 import type { ColumnType, Generated } from 'kysely'
 import type { Access, Role } from '../../shared/access.ts'
+import type { StoredExtra } from './entries.ts'
 import type { StoredField } from './types.ts'
 
 /** Stored as text in SQLite and jsonb in PostgreSQL. Read it with readJson. */
@@ -88,6 +89,8 @@ export interface Tables {
     private: number
     fields: Json<StoredField[]>
     guidance: string
+    /** The ID of the field that names each entry. A copy from the fields. */
+    title_field: string
     marker: number
     created_by: string
     created_at: string
@@ -100,6 +103,9 @@ export interface Tables {
     /** By field ID. An empty value isn't stored at all. */
     values: Json<Record<string, unknown>>
     sort: Json<Record<string, string>>
+    extra: ColumnType<string | StoredExtra[], string | undefined, string>
+    key_follows: Generated<number>
+    once: string | null
     marker: number
     created_by: string
     created_at: string
@@ -115,6 +121,7 @@ export interface Tables {
     sort: Json<Record<string, string>>
     marker: number
   }
+  links: { brand_id: string; from_id: string; field_id: string; language: string; to_id: string; place: number }
   texts: { entry_id: string; language: string; field_id: string; text: string }
 
   activity: {

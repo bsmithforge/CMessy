@@ -4,13 +4,14 @@ import { createRootRoute, createRoute, createRouter, lazyRouteComponent } from '
 import { isTemplate, type Template } from './builder/templates.ts'
 import { Account } from './screens/account.tsx'
 import { EditType } from './screens/edit-type.tsx'
+import { EntryScreen } from './screens/entry.tsx'
 import { Home } from './screens/home.tsx'
 import { OpenLink } from './screens/link.tsx'
 import { NewType } from './screens/new-type.tsx'
 import { People } from './screens/people.tsx'
 import { PersonScreen } from './screens/person.tsx'
 import { NotFound, Shell } from './screens/shell.tsx'
-import { TypeScreen } from './screens/type.tsx'
+import { TrashScreen, TypeScreen } from './screens/type.tsx'
 
 const root = createRootRoute()
 const inside = createRoute({ getParentRoute: () => root, id: 'inside', component: Shell })
@@ -30,12 +31,20 @@ const newType = createRoute({
 })
 const editType = createRoute({ getParentRoute: () => inside, path: '/types/$id', component: EditType })
 const type = createRoute({ getParentRoute: () => inside, path: '/t/$key', component: TypeScreen })
+const trash = createRoute({ getParentRoute: () => inside, path: '/t/$key/trash', component: TrashScreen })
+const entry = createRoute({
+  getParentRoute: () => inside,
+  path: '/entries/$id',
+  component: EntryScreen,
+  // Only for a new one: the key of its type.
+  validateSearch: ({ type }: { type?: unknown }): { type?: string } => (typeof type === 'string' ? { type } : {}),
+})
 const anythingElse = createRoute({ getParentRoute: () => inside, path: '$', component: NotFound })
 
 const always = [
   join,
   newPassword,
-  inside.addChildren([home, people, person, account, newType, editType, type, anythingElse]),
+  inside.addChildren([home, people, person, account, newType, editType, type, trash, entry, anythingElse]),
 ] as const
 
 /** Every part of the interface on one page. Left out of the built app. */

@@ -175,7 +175,7 @@ Changes save two seconds after typing stops. In one transaction, the server:
 6. Starts or extends the history copy
 7. Records the activity
 
-On a conflict, the person sees both texts and chooses. The other is kept in history. If saving fails, the text stays on screen and is tried again.
+On a conflict, the person sees both values of that field and chooses. The other is kept in history. If saving fails, the text stays on screen and is tried again.
 
 An editing session ends after 30 minutes without a change, or when someone else edits. History keeps the copy from before each session.
 
@@ -283,15 +283,36 @@ Decisions made along the way:
 
 Left for later steps:
 
-- **Step 5:** the live preview of the form beside the fields, since it needs the real form.
 - **Step 7:** the setting that turns a field into a running one.
 - **Phase 2:** "varies by language" and "shared with websites".
 
-### 5. Entries
+### 5. Entries (done)
 
-Creating, editing, automatic saving, conflicts, extra fields, links in both directions, trash, and deleting for good.
+Creating, editing, automatic saving, conflicts, extra fields, links in both directions, trash, and deleting for good. Also trying out the form while building a type, which step 4 left for now.
 
 **Done when** two people editing the same entry can't lose each other's work, a person sees nothing of a type hidden from them, and deleting for good leaves nothing in the database except the activity record.
+
+**Result:** all three hold, on both engines. Two browsers edited the same entry at once, the connection was cut while writing, and after deleting for good the database file itself was searched for the text. 38 rules were broken on purpose, and the tests noticed each one.
+
+Decisions made along the way:
+
+- **Conflicts are settled field by field.** When two people change different fields, both changes are kept without asking. Only when they change the same one does the second person choose.
+- **One bad value doesn't hold up the rest.** It stays marked on screen, and everything else is saved.
+- **Only the name is required to save.** Other required fields say "Still empty". Otherwise nobody could save half-finished work.
+- **Writing stays on screen when something goes wrong,** whether the connection drops, the session ends, or the entry is deleted or hidden by someone else in the meantime.
+- **A link to something hidden says only that it is there.** It is kept when someone who can't see it saves the entry.
+- **Deleting for good is only possible from the trash,** so it always takes two steps. The database also overwrites the space the text was in.
+- **The form is tried out with a button in the type builder,** instead of always being beside the fields. That works on a phone too.
+
+Left for later steps:
+
+- **Step 6:** search looks only at names so far.
+- **Step 7:** offering to add a repeated extra field to the whole type.
+- **Step 8:** formatted text is a plain box until the editor arrives, and shows Markdown as it is. The entry screen should then load separately, since the interface has grown to 286 KB compressed.
+- **Step 9:** file fields can be defined, but not filled in.
+- **Step 10:** the text that wasn't chosen in a conflict isn't kept anywhere yet. It will go into the history.
+- **Step 11:** showing who else has an entry open.
+- **Phase 3:** letting a script overwrite on purpose.
 
 ### 6. Lists and views
 
@@ -325,7 +346,7 @@ Opening, describing and restoring earlier copies, with the limit of 50.
 
 ### 11. Finish
 
-Home screen, name, logo and colour, the activity log, clean-up jobs, phone layout, keyboard and screen reader checks, and a short guide.
+Home screen, name, logo and colour, the activity log, showing who else has an entry open, clean-up jobs, phone layout, keyboard and screen reader checks, and a short guide.
 
 **Done when** the final check below passes.
 
@@ -365,7 +386,8 @@ The interface uses these. They may still change until API tokens arrive in phase
 | `/invitations`, `/members` | People and permissions |
 | `/brand` | Name, logo, colour |
 | `/types` | Types and their fields |
-| `/entries`, `/entries/{id}` | List, create, read, change, trash, restore |
+| `/entries`, `/entries/{id}` | List, create, read, change, move to the trash |
+| `/entries/{id}/restore`, `/entries/{id}/delete-for-good` | What can be done from the trash |
 | `/entries/{id}/log` | Running notes and fields |
 | `/entries/{id}/linked-from` | What links to this |
 | `/entries/{id}/history` | Earlier copies, and restoring one |

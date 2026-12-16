@@ -1,0 +1,150 @@
+// Putting an entry in the trash, bringing it back, and deleting it for good.
+
+import { useMutation } from '@tanstack/react-query'
+import { Trash2Icon } from 'lucide-react'
+import { type ReactNode, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { daysInTrash, type LinkBack } from '../../shared/entries.ts'
+import { queries, send } from '../api.ts'
+import { Button } from '../parts/button.tsx'
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '../parts/dialog.tsx'
+import { ProblemText } from '../parts/form.tsx'
+import { useList } from '../parts/list.tsx'
+
+/** Entries were added, or went somewhere else, so every list of them may differ now. */
+export const refreshLists = () =>
+  Promise.all(['entries', 'types', 'linked', 'search'].map(name => queries.invalidateQueries({ queryKey: [name] })))
+
+interface Props {
+  entry: { id: string; title: string }
+  onDone: () => unknown
+}
+
+/** A question before something that can't be taken back with one click. */
+function Sure({
+  trigger,
+  title,
+  hint,
+  action,
+  work,
+  onDone,
+  onOpen,
+}: {
+  trigger: ReactNode
+  title: string
+  hint: ReactNode
+  action: string
+  work: () => Promise<unknown>
+  onDone: () => unknown
+  onOpen?: () => void
+}) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const { mutate, isPending, error } = useMutation({
+    mutationFn: work,
+    onSuccess: async () => {
+      setOpen(false)
+      await onDone()
+    },
+  })
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={open => {
+        setOpen(open)
+        if (open) onOpen?.()
+      }}
+    >
+      {trigger}
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle className="pe-8 leading-snug break-words">{title}</DialogTitle>
+          <DialogDescription render={<div className="flex flex-col gap-2" />}>{hint}</DialogDescription>
+        </DialogHeader>
+        <ProblemText error={error} />
+        <DialogFooter>
+          <DialogClose render={<Button variant="outline" />}>{t('removed.keep')}</DialogClose>
+          <Button variant="destructive" disabled={isPending} onClick={() => mutate()}>
+            {action}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** Says how many others link to it, since those are the ones that would miss it. */
+export function Delete({ entry, onDone, before }: Props & { before: () => Promise<unknown> }) {
+  const { t } = useTranslation()
+  const [asked, setAsked] = useState(false)
+  const { items = [], hasNextPage } = useList<LinkBack>('linked', `/entries/${entry.id}/linked-from`, asked)
+  return (
+    <Sure
+      trigger={
+        <DialogTrigger render={<Button variant="ghost" className="text-muted-foreground" />}>
+          <Trash2Icon data-icon="inline-start" />
+          {t('entry.delete')}
+        </DialogTrigger>
+      }
+      title={t('entry.deleteSure', { name: entry.title || t('entry.untitled') })}
+      hint={
+        <>
+          <p>{t('entry.deleteHint', { count: daysInTrash })}</p>
+          {items.length > 0 && (
+            <p>{t(hasNextPage ? 'entry.deleteLinkedMany' : 'entry.deleteLinked', { count: items.length })}</p>
+          )}
+        </>
+      }
+      action={t('entry.delete')}
+      onOpen={() => setAsked(true)}
+      work={async () => {
+        await before()
+        await send('DELETE', `/entries/${entry.id}`)
+      }}
+      onDone={onDone}
+    />
+  )
+}
+
+export function DeleteForGood({ entry, onDone }: Props) {
+  const { t } = useTranslation()
+  return (
+    <Sure
+      trigger={<DialogTrigger render={<Button variant="destructive" size="sm" />}>{t('removed.delete')}</DialogTrigger>}
+      title={t('removed.sure', { name: entry.title || t('entry.untitled') })}
+      hint={<p>{t('entry.purgeHint')}</p>}
+      action={t('removed.delete')}
+      work={() => send('POST', `/entries/${entry.id}/delete-for-good`)}
+      onDone={onDone}
+    />
+  )
+}
+
+export function Restore({ entry, onDone }: Props) {
+  const { t } = useTranslation()
+  const { mutate, isPending, error } = useMutation({
+    mutationFn: () => send('POST', `/entries/${entry.id}/restore`),
+    onSuccess: onDone,
+  })
+  return (
+    <>
+      <Button variant="outline" size="sm" disabled={isPending} onClick={() => mutate()}>
+        {t('entry.restore')}
+      </Button>
+      <ProblemText error={error} />
+    </>
+  )
+}
+
+/** How many days are left until something in the trash is gone. */
+export const daysLeft = (trashed: string) =>
+  Math.max(0, Math.ceil((Date.parse(trashed) - Date.now()) / (24 * 60 * 60 * 1000) + daysInTrash))

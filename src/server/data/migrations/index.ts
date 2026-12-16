@@ -4,9 +4,11 @@ import type { Migration } from 'kysely/migration'
 import * as start from './0001-start.ts'
 import * as people from './0002-people.ts'
 import * as types from './0003-types.ts'
+import * as entries from './0004-entries.ts'
 
 export const migrations: Record<string, Migration> = {
   '0001-start': start,
   '0002-people': people,
   '0003-types': types,
+  '0004-entries': entries,
 }

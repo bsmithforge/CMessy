@@ -53,6 +53,8 @@ export async function countEntries(db: Database, brand: string): Promise<Map<str
 export const hasEntries = async (db: Database, type: string) =>
   (await db.selectFrom('entries').select('id').where('type_id', '=', type).limit(1).executeTakeFirst()) !== undefined
 
+const titleOf = (fields: StoredField[]) => fields.find(each => each.title)!.id
+
 export async function addType(db: Database, brand: string, type: Omit<StoredType, 'id' | 'marker'>, madeBy: string) {
   const id = newId()
   await db
@@ -64,6 +66,7 @@ export async function addType(db: Database, brand: string, type: Omit<StoredType
       private: type.private ? 1 : 0,
       // A type can link to itself before it has an ID.
       fields: JSON.stringify(type.fields).replaceAll('"self"', JSON.stringify(id)),
+      title_field: titleOf(type.fields),
       marker: 1,
       created_by: madeBy,
       created_at: new Date().toISOString(),
@@ -76,7 +79,13 @@ export async function addType(db: Database, brand: string, type: Omit<StoredType
 export async function changeType(db: Database, brand: string, { id, marker, fields, ...type }: StoredType) {
   const { numUpdatedRows } = await db
     .updateTable('types')
-    .set({ ...type, private: type.private ? 1 : 0, fields: JSON.stringify(fields), marker: marker + 1 })
+    .set({
+      ...type,
+      private: type.private ? 1 : 0,
+      fields: JSON.stringify(fields),
+      title_field: titleOf(fields),
+      marker: marker + 1,
+    })
     .where('brand_id', '=', brand)
     .where('id', '=', id)
     .where('marker', '=', marker)

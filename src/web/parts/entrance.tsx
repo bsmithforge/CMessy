@@ -7,7 +7,11 @@ import { ThemeMenu } from './theme-menu.tsx'
 export function useTitle(...parts: string[]) {
   const title = parts.filter(Boolean).join(' · ')
   useEffect(() => {
+    const before = document.title
     document.title = title
+    return () => {
+      document.title = before
+    }
   }, [title])
 }
 

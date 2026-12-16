@@ -1,0 +1,154 @@
+// An entry while someone is writing it: what the server has, what they changed, and where the two disagree.
+
+import type { Entry, ExtraField } from '../../shared/entries.ts'
+import type { Problem } from '../../shared/errors.ts'
+import { isEmpty } from '../../shared/fields/index.ts'
+import type { Field } from '../../shared/types.ts'
+
+/**
+ * Everything about an entry that changes by itself: its fields by their ID, the fields that only
+ * it has as "extra.<ID>", and "key".
+ */
+export type Parts = Record<string, unknown>
+export type ExtraPart = Omit<ExtraField, 'id'>
+
+export interface Draft {
+  /** What the server last said. */
+  base: Parts
+  /** What was changed here since. */
+  mine: Parts
+  /** What the server didn't accept. It stays on screen, and isn't sent again until it changes. */
+  refused: Record<string, { value: unknown; problem: Problem }>
+  /** What someone else changed at the same time. Neither side is dropped without asking. */
+  clashes: Record<string, { theirs: unknown; by: string }>
+}
+
+export const draftFrom = (base: Parts): Draft => ({ base, mine: {}, refused: {}, clashes: {} })
+
+export function partsOf(entry: Entry, fields: Field[]): Parts {
+  const parts: Parts = { key: entry.key }
+  for (const { id, key } of fields) if (entry.values[key] !== undefined) parts[id] = entry.values[key]
+  for (const { id, ...extra } of entry.extra) parts[`extra.${id}`] = extra
+  return parts
+}
+
+const plainForm = (value: unknown): unknown => {
+  if (typeof value === 'string') return value.trim()
+  if (Array.isArray(value)) return value.map(plainForm)
+  if (typeof value !== 'object' || value === null) return value
+  return Object.entries(value)
+    .filter(([, each]) => !isEmpty(each))
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([name, each]) => [name, plainForm(each)])
+}
+const comparable = (value: unknown) => {
+  const plain = plainForm(value)
+  return isEmpty(plain) ? '' : JSON.stringify(plain)
+}
+/** Whether two values mean the same. Empty is empty, however it is written. */
+export const same = (a: unknown, b: unknown) => comparable(a) === comparable(b)
+
+const only = <T>(record: Record<string, T>, keep: (part: string, value: T) => boolean) =>
+  Object.fromEntries(Object.entries(record).filter(([part, value]) => keep(part, value)))
+
+export const current = ({ mine, base }: Draft, part: string) => (part in mine ? mine[part] : base[part])
+
+export const extrasOf = (draft: Draft) =>
+  [...new Set([...Object.keys(draft.base), ...Object.keys(draft.mine)])]
+    .filter(part => part.startsWith('extra.'))
+    .map(part => [part, current(draft, part) as ExtraPart | undefined] as const)
+    // One that was removed here, while someone else changed it, still has to be decided about.
+    .filter(([part, value]) => value || part in draft.clashes)
+
+export const change = (draft: Draft, part: string, value: unknown): Draft => ({
+  ...draft,
+  mine: { ...draft.mine, [part]: value },
+  refused: only(draft.refused, each => each !== part),
+})
+
+/** The parts that the server doesn't have yet. */
+export const unsaved = ({ mine, base }: Draft) => only(mine, (part, value) => !same(value, base[part]))
+
+const isNameless = (part: string, value: unknown) =>
+  part.startsWith('extra.') && value !== undefined && isEmpty((value as ExtraPart).name.trim())
+
+export interface Sending {
+  body: { values: Parts; extra: object[]; key?: string }
+  parts: Parts
+}
+
+/** What can be saved now, in the form the API expects. Parts that need a decision first stay behind. */
+export function toSend(draft: Draft): Sending | undefined {
+  const parts = only(
+    unsaved(draft),
+    (part, value) =>
+      !(part in draft.clashes) &&
+      !isNameless(part, value) &&
+      !(part in draft.refused && same(draft.refused[part]!.value, value)),
+  )
+  const names = Object.keys(parts)
+  if (!names.length) return undefined
+  const { key } = parts
+  const extra = names
+    .filter(part => part.startsWith('extra.'))
+    .map(part => {
+      const id = part.slice('extra.'.length)
+      const value = parts[part] as ExtraPart | undefined
+      return value ? { id, ...value, value: value.value ?? null } : { id, remove: true }
+    })
+  const values = Object.fromEntries(
+    names.filter(part => part !== 'key' && !part.startsWith('extra.')).map(part => [part, parts[part] ?? null]),
+  )
+  return { body: { values, extra, ...('key' in parts ? { key: String(key ?? '') } : {}) }, parts }
+}
+
+/** After saving. Whatever was changed again in the meantime is still mine. */
+export const accept = (draft: Draft, base: Parts, sent?: Sending): Draft => {
+  const mine = only(
+    draft.mine,
+    (part, value) => !same(value, base[part]) && !(sent && part in sent.parts && same(value, sent.parts[part])),
+  )
+  return { ...draft, base, mine, refused: only(draft.refused, part => part in mine) }
+}
+
+/** Marks what was refused. Gives back the problems that aren't about any part that was sent. */
+export function refuse(draft: Draft, sent: Sending, problems: Problem[]): { draft: Draft; rest: Problem[] } {
+  const refused = { ...draft.refused }
+  const rest = problems.filter(problem => {
+    const [kind, name] = (problem.field ?? '').split('.') as [string, string?]
+    const extras = Object.keys(sent.parts).filter(each => each.startsWith('extra.'))
+    const part = kind === 'extra' ? extras[Number(name ?? Number.NaN)] : kind === 'values' ? name : kind
+    if (!part || !(part in sent.parts)) return true
+    refused[part] ??= { value: sent.parts[part], problem }
+    return false
+  })
+  return { draft: { ...draft, refused }, rest }
+}
+
+/** Brings in what someone else changed. Only where both changed the same part is there something to decide. */
+export function merge({ base, mine, refused, clashes }: Draft, theirs: Parts, by: string): Draft {
+  const left = only(mine, (part, value) => !same(value, theirs[part]))
+  const now: Draft['clashes'] = {}
+  for (const part of Object.keys(left))
+    if (!same(theirs[part], base[part])) now[part] = { theirs: theirs[part], by }
+    else if (clashes[part]) now[part] = clashes[part]
+  return { base: theirs, mine: left, refused: only(refused, part => part in left), clashes: now }
+}
+
+/** Ends a clash. Keeping mine saves it over theirs, which they can still find in the history later. */
+export const decide = (draft: Draft, part: string, whose: 'mine' | 'theirs'): Draft => ({
+  ...draft,
+  mine: whose === 'mine' ? draft.mine : only(draft.mine, each => each !== part),
+  refused: whose === 'mine' ? draft.refused : only(draft.refused, each => each !== part),
+  clashes: only(draft.clashes, each => each !== part),
+})
+
+/** Made here, so that something new can go on changing while it is being saved. */
+export function newId() {
+  // The shorter way to make one only exists on pages that use HTTPS.
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80
+  const digits = Array.from(bytes, each => each.toString(16).padStart(2, '0')).join('')
+  return digits.replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-')
+}
