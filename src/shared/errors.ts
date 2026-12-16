@@ -14,6 +14,7 @@ export const errorCodes = {
   wrong_sign_in: 401,
   not_allowed: 403,
   not_same_site: 403,
+  unseen: 403,
   more_than_you_have: 403,
   not_found: 404,
   already_set_up: 409,

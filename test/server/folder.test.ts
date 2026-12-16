@@ -10,8 +10,10 @@ import { temporaryFolder } from './temporary.ts'
 vi.spyOn(console, 'log').mockImplementation(() => {})
 
 const put = (db: Database, name: string) => db.insertInto('install_settings').values({ name, value: '{}' }).execute()
-const names = async (db: Database) =>
+const everyName = async (db: Database) =>
   (await db.selectFrom('install_settings').select('name').orderBy('name').execute()).map(each => each.name)
+/** Without the one that the app adds by itself. */
+const names = async (db: Database) => (await everyName(db)).filter(each => each !== 'copies')
 
 /** Makes an install with one setting and one uploaded file, then stops it. */
 async function install(name = 'kept') {
@@ -36,6 +38,12 @@ describe('opening the data folder', () => {
     expect(secret).toHaveLength(43)
     expect(statSync(place.secret).mode & 0o777).toBe(0o600)
     expect(await contents(folder)).toEqual({ names: ['kept'], secret, photo: 'kept' })
+  })
+
+  test('what lists and searches need is made before anyone can ask for it', async () => {
+    const { db, close } = await openFolder(temporaryFolder())
+    expect(await everyName(db)).toEqual(['copies'])
+    await close()
   })
 
   test('only one copy of the app can use it', async () => {

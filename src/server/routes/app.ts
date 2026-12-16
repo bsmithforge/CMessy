@@ -13,6 +13,7 @@ import { entryRoutes } from './entries.ts'
 import { keep, openRoutes } from './open.ts'
 import { peopleRoutes, type SignedIn } from './people.ts'
 import { typeRoutes } from './types.ts'
+import { viewRoutes } from './views.ts'
 import { sameSite } from './visitor.ts'
 
 const answer = (c: Context, ...errors: [Problem, ...Problem[]]) => c.json({ errors }, errorCodes[errors[0].code])
@@ -42,6 +43,7 @@ export function createApp(tools: Tools, webFolder: string, proxies = 0) {
     .route('/', peopleRoutes(tools, proxies))
     .route('/', typeRoutes(tools))
     .route('/', entryRoutes(tools))
+    .route('/', viewRoutes(tools))
 
   const app = new Hono()
   app.onError((error, c) => {

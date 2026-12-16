@@ -18,8 +18,9 @@ const fields = [
  * Every address, with a request that would otherwise work, and what someone with too little access
  * gets. "open" is for everyone, and "own" is for anyone who is signed in, about themselves. "edit" is
  * for those who may change entries of that type, and "purge" for those who may also delete them for good.
+ * "mine" is something that only exists for whoever made it.
  */
-const addresses: Record<string, ['open' | 'own' | 'people' | 'types' | 'edit' | 'purge', body?: object]> = {
+const addresses: Record<string, ['open' | 'own' | 'people' | 'types' | 'edit' | 'purge' | 'mine', body?: object]> = {
   'GET /health': ['open'],
   'GET /session': ['open'],
   'POST /session': ['open', { email: 'sam@example.com', password }],
@@ -52,6 +53,12 @@ const addresses: Record<string, ['open' | 'own' | 'people' | 'types' | 'edit' | 
   'GET /entries/:id': ['own'],
   'GET /entries/:id/linked-from': ['own'],
   'GET /search': ['own'],
+  'GET /types/:id/extra-fields': ['own'],
+  'GET /types/:id/values?field=entry:added_by': ['own'],
+  'GET /views': ['own'],
+  'POST /views': ['edit', { type: ':type', name: 'Ours', shared: true }],
+  'PATCH /views/:id': ['mine', { marker: 1, name: 'Other' }],
+  'DELETE /views/:id': ['mine'],
   'POST /entries': ['edit', { type: ':type', values: { name: 'Other' } }],
   'PATCH /entries/:id': ['edit', { marker: '1-1', values: { name: 'Other' } }],
   'DELETE /entries/:id': ['edit'],
@@ -81,6 +88,7 @@ onBothEngines('every address', db => {
     }
     const thing = (await owner.ask('POST', '/types', { ...type, fields })).json
     const entry = (await owner.ask('POST', '/entries', { type: thing.id, values: { name: 'One' } })).json
+    const view = (await owner.ask('POST', '/views', { type: thing.id, name: 'Mine' })).json
     const al = await add('Al')
     const invitation = (await owner.ask('POST', '/invitations', { email: 'a@example.com', access })).json
     await owner.ask('POST', `/members/${al.id}/password-link`)
@@ -89,16 +97,20 @@ onBothEngines('every address', db => {
       (await owner.ask('GET', '/invitations')).json,
       (await owner.ask('GET', '/types')).json,
       (await owner.ask('GET', `/entries/${entry.id}`)).json,
+      (await owner.ask('GET', '/views')).json,
     ]
     const before = await everything()
 
     for (const [address, [needs, body]] of Object.entries(addresses)) {
       if (needs === 'open') continue
       const [method, pattern] = address.split(' ') as [string, string]
-      const ids = { members: al.id, invitations: invitation.id, types: thing.id, entries: entry.id } as Record<
-        string,
-        string
-      >
+      const ids = {
+        members: al.id,
+        invitations: invitation.id,
+        types: thing.id,
+        entries: entry.id,
+        views: view.id,
+      } as Record<string, string>
       const path = pattern
         .replace(':id', ids[pattern.split('/')[1]!]!)
         .replace(':field', thing.fields[1].id)
@@ -106,9 +118,16 @@ onBothEngines('every address', db => {
       const sent = body && JSON.parse(JSON.stringify(body).replace(':type', thing.id))
       const stranger = await openBrowser(app).ask(method, path, sent)
       expect([address, stranger.status, stranger.codes]).toEqual([address, 401, ['not_signed_in']])
-      const { status, codes } = await without[needs === 'own' ? 'people' : needs].ask(method, path, sent)
-      const allowed = [method === 'GET' ? 200 : 204, []]
-      expect([address, status, codes]).toEqual([address, ...(needs === 'own' ? allowed : [403, ['not_allowed']])])
+      const { status, codes } = await without[needs === 'own' || needs === 'mine' ? 'people' : needs].ask(
+        method,
+        path,
+        sent,
+      )
+      const refused = needs === 'mine' ? [404, ['not_found']] : [403, ['not_allowed']]
+      expect([address, status, codes]).toEqual([
+        address,
+        ...(needs === 'own' ? [method === 'GET' ? 200 : 204, []] : refused),
+      ])
     }
     expect(await everything()).toEqual(before)
     expect((await openBrowser(app).ask('GET', '/nothing')).status).toBe(401)

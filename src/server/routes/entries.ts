@@ -3,12 +3,14 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { kinds, most } from '../../shared/types.ts'
-import { editEntry, entriesOf, linkedFrom, makeEntry, oneEntry, searchEntries } from '../actions/entries.ts'
+import { emptyShape, mostOf } from '../../shared/views.ts'
+import { editEntry, linkedFrom, makeEntry, oneEntry } from '../actions/entries.ts'
+import { entriesOf, extraParts, searchEntries, valuesOf } from '../actions/find.ts'
 import { deleteForGood, restore, trash } from '../actions/trash.ts'
 import type { Tools } from '../tools.ts'
 import { readBody, readQuery } from './input.ts'
 import type { SignedIn } from './people.ts'
-import { list, listQuery, name } from './shapes.ts'
+import { limit, list, listQuery, name, shape } from './shapes.ts'
 
 const key = z.string().trim().max(60).optional()
 const extra = z.strictObject({
@@ -30,30 +32,56 @@ const newShape = z.strictObject({
 })
 const changeShape = z.strictObject({ marker: z.string(), key, values, extra: z.array(extra).default([]) })
 
-const entriesQuery = listQuery.extend({
+/** Says where a page of a shaped list goes on, so it has to hold a value for everything it is sorted by. */
+const after = z.string().max(4000).default('')
+const text = z.string().trim().max(mostOf.words).default('')
+const entriesQuery = z.strictObject({
   type: z.string(),
   trashed: z.stringbool().default(false),
+  text,
+  /** As JSON, because it has lists in it. */
+  shape: z
+    .string()
+    .max(mostOf.shape * 2)
+    .transform((text, context) => {
+      try {
+        return JSON.parse(text)
+      } catch {
+        context.addIssue({ code: 'custom', message: 'must be JSON' })
+        return z.NEVER
+      }
+    })
+    .pipe(shape)
+    .default(emptyShape),
+  after,
+  limit,
 })
 const searchQuery = z.strictObject({
-  text: z.string().trim().max(200).default(''),
+  text,
   /** The IDs of types, with commas between them. All of them if it is left out. */
   types: z
     .string()
     .transform(each => each.split(','))
     .optional(),
-  limit: z.coerce.number().int().min(1).max(50).default(20),
+  /** Only looks at what entries are called. */
+  title: z.stringbool().default(false),
+  after,
+  limit,
 })
 
 export function entryRoutes(tools: Tools) {
   return new Hono<SignedIn>()
     .get('/search', async c => {
       const { types, ...query } = readQuery(c, searchQuery)
-      return c.json({ items: await searchEntries(tools, c.get('person'), { ...query, types }), next: null })
+      return c.json(await searchEntries(tools, c.get('person'), { ...query, types }))
     })
-    .get('/entries', async c => {
-      const { type, trashed, ...page } = readQuery(c, entriesQuery)
-      const read = (after: string, limit: number) => entriesOf(tools, c.get('person'), { type, trashed, after, limit })
-      return c.json(await list(page, read))
+    .get('/entries', async c => c.json(await entriesOf(tools, c.get('person'), readQuery(c, entriesQuery))))
+    .get('/types/:id/extra-fields', async c =>
+      c.json({ items: await extraParts(tools, c.get('person'), c.req.param('id')), next: null }),
+    )
+    .get('/types/:id/values', async c => {
+      const query = readQuery(c, z.strictObject({ field: z.string(), text }))
+      return c.json({ items: await valuesOf(tools, c.get('person'), c.req.param('id'), query), next: null })
     })
     .post('/entries', async c => c.json(await makeEntry(tools, c.get('person'), await readBody(c, newShape)), 201))
     .get('/entries/:id', async c => c.json(await oneEntry(tools, c.get('person'), c.req.param('id'))))

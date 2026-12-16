@@ -3,7 +3,7 @@
 import { Dialog as Drawer } from '@base-ui/react/dialog'
 import { createLink, Link, Outlet, useRouterState } from '@tanstack/react-router'
 import { cn } from 'cn'
-import { ArrowLeftIcon, HouseIcon, LogOutIcon, MenuIcon, PlusIcon, UserIcon, UsersIcon } from 'lucide-react'
+import { ArrowLeftIcon, HouseIcon, LogOutIcon, MenuIcon, PlusIcon, SearchIcon, UserIcon, UsersIcon } from 'lucide-react'
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { can } from '../../shared/access.ts'
@@ -84,7 +84,7 @@ function Inside() {
         </Drawer.Root>
         <span className="truncate font-heading font-medium">{place}</span>
       </header>
-      <main className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-8 sm:py-10">
+      <main className="min-w-0 px-4 py-6 sm:px-8 sm:py-10">
         <Outlet />
       </main>
     </div>
@@ -114,6 +114,10 @@ function Menu() {
       <Link to="/" className={item} activeOptions={{ exact: true }}>
         <HouseIcon />
         {t('menu.home')}
+      </Link>
+      <Link to="/search" className={item}>
+        <SearchIcon />
+        {t('menu.search')}
       </Link>
       {types.map(type => (
         <Link key={type.id} to="/t/$key" params={{ key: type.key }} className={item}>
@@ -163,6 +167,7 @@ export const Back = createLink(({ children, className, ...props }: React.Compone
 export function Page({
   title,
   quiet = false,
+  wide = false,
   icon,
   before,
   actions,
@@ -171,6 +176,8 @@ export function Page({
   title: string
   /** For a screen that shows its title in another way. */
   quiet?: boolean
+  /** For a screen with a table, which needs all the space there is. */
+  wide?: boolean
   icon?: ReactNode
   before?: ReactNode
   actions?: ReactNode
@@ -179,7 +186,7 @@ export function Page({
   const { place } = useMe()
   useTitle(title, place)
   return (
-    <div className="flex flex-col gap-8">
+    <div className={`mx-auto flex w-full flex-col gap-8 ${wide ? 'max-w-7xl' : 'max-w-4xl'}`}>
       <div className="flex flex-col gap-3">
         {before}
         <div className={quiet ? 'sr-only' : 'flex flex-wrap items-center justify-between gap-3'}>

@@ -35,6 +35,8 @@ export interface InputProps {
   onPicked: (picked: Linked) => void
   /** The entry this is in, once it was saved. */
   self: string | undefined
+  /** What to say when choosing an entry isn't about linking to it. */
+  linkWords?: { button: string; search: string }
 }
 
 export function ValueInput(props: InputProps) {
@@ -93,6 +95,7 @@ export function ValueInput(props: InputProps) {
           onPicked={props.onPicked}
           self={props.self}
           attributes={attributes}
+          words={props.linkWords}
         />
       )
     case 'file':

@@ -25,6 +25,9 @@ export type Action =
   | 'entry_trashed'
   | 'entry_restored'
   | 'entry_deleted'
+  | 'view_added'
+  | 'view_changed'
+  | 'view_deleted'
 
 export interface Activity {
   action: Action

@@ -26,9 +26,11 @@ interface Props {
   /** This entry, which can't link to itself. */
   self: string | undefined
   attributes: InputAttributes
+  /** For choosing without linking, such as in a filter. */
+  words?: { button: string; search: string } | undefined
 }
 
-export function Links({ field, value, onChange, linked, onPicked, self, attributes }: Props) {
+export function Links({ field, value, onChange, linked, onPicked, self, attributes, words }: Props) {
   const { t } = useTranslation()
   return (
     <div className="flex flex-col gap-2">
@@ -59,6 +61,7 @@ export function Links({ field, value, onChange, linked, onPicked, self, attribut
           to={field.to ?? []}
           without={self ? [...value, self] : value}
           attributes={attributes}
+          words={words ?? { button: t('entry.link'), search: t('entry.linkSearch') }}
           onPick={picked => {
             onPicked(picked)
             onChange([...value, picked.id])
@@ -73,11 +76,13 @@ function Picker({
   to,
   without,
   attributes,
+  words,
   onPick,
 }: {
   to: string[]
   without: string[]
   attributes: Props['attributes']
+  words: NonNullable<Props['words']>
   onPick: (picked: Linked) => void
 }) {
   const { t } = useTranslation()
@@ -85,7 +90,11 @@ function Picker({
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
   const allowed = to.length ? types.filter(each => to.includes(each.id)) : types
-  const search = new URLSearchParams({ text, ...(to.length ? { types: allowed.map(each => each.id).join(',') } : {}) })
+  const search = new URLSearchParams({
+    text,
+    title: 'true',
+    ...(to.length ? { types: allowed.map(each => each.id).join(',') } : {}),
+  })
   const { data, error, isPending, isPlaceholderData } = useQuery({
     queryKey: ['search', search.toString()],
     queryFn: () => ask<List<Linked>>(`/search?${search}`),
@@ -123,12 +132,12 @@ function Picker({
         render={<Button variant="outline" size="sm" className="self-start bg-card" />}
       >
         <LinkIcon data-icon="inline-start" />
-        {t('entry.link')}
+        {words.button}
       </Combobox.Trigger>
       <Combobox.Portal>
         <Combobox.Positioner sideOffset={4} align="start" className="z-50 outline-none">
           <Combobox.Popup
-            aria-label={t('entry.linkSearch')}
+            aria-label={words.search}
             className="max-h-(--available-height) w-80 max-w-(--available-width) overflow-y-auto rounded-lg bg-popover p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10"
           >
             <div className="relative mb-1">
@@ -138,8 +147,8 @@ function Picker({
               />
               <Combobox.Input
                 render={<Input className="ps-8" />}
-                aria-label={t('entry.linkSearch')}
-                placeholder={t('entry.linkSearch')}
+                aria-label={words.search}
+                placeholder={words.search}
               />
             </div>
             <Combobox.Status className="px-2 py-1.5 text-muted-foreground empty:hidden">

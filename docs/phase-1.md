@@ -89,13 +89,15 @@ src/
     jobs.ts         background work
   shared/           used by server and interface
     fields/         one file per kind of field
-    filters.ts      what each kind can be filtered by
+    views.ts        what each kind can be filtered, sorted and grouped by
     errors.ts       the list of error codes
     text/           splitting, converting and protecting Markdown
   web/
     screens/        one file per screen
     parts/          buttons, fields, menus and so on
     builder/        where people define types
+    entry/          filling in an entry
+    list/           the table, its filters and its views
     editor/         formatted text
     text/           every word in the interface, for translation
     look.css        every colour, all from one brand colour
@@ -117,7 +119,7 @@ A kind of field is one file that says how to check a value, sort it, filter it, 
 
 | For | Choice |
 |---|---|
-| Screens, loading data, tables | TanStack Router, Query and Table |
+| Screens, loading data | TanStack Router and Query |
 | Translation | i18next |
 | Tests | Vitest, and Playwright for the browser |
 | PostgreSQL in tests | PGlite, which runs inside Node. A real PostgreSQL server also runs in CI, since PGlite allows only one connection |
@@ -145,19 +147,21 @@ Every table except the shared ones carries its brand. Links between tables inclu
 | `members` | Person, starting role, usual access to types, levels for single types, permissions, marker |
 | `invitations` | Permissions to give, hash of the link, who made it, expires, used, cancelled |
 | `types` | Key, names, icon, colour, private, fields (JSON), switches, guidance, marker |
-| `entries` | Type, key, values (JSON), sort copy (JSON), extra fields (JSON), marker, who and when, trashed |
-| `versions` | Entry, language, values (JSON), sort copy (JSON), search text, marker |
+| `entries` | Type, key, values (JSON), sort copy (JSON), extra fields (JSON) and a copy of their values by name, marker, who and when, trashed |
+| `versions` | Entry, language, values (JSON), sort copy (JSON), marker |
 | `texts` | Entry, language, field, the formatted text |
+| `words` | Entry, language, field, its text without capitals, accents or formatting |
 | `log` | Entry, date, who, note or value, field, value, text |
 | `links` | From entry, where in it, to entry, order |
 | `files` | Name, type, size, hash, dimensions, location |
 | `file_uses` | File, entry, where in it |
 | `revisions` | Entry, language, a full copy, who, when the session began and ended |
-| `views` | Type, owner, shared, name, filters, sorting, grouping, columns |
+| `views` | Type, owner, shared, name, its shape (JSON: filters, sorting, grouping, columns), marker |
 | `activity` | When, who, what they did, to what, details |
 
 - **IDs** are random but sort by time. Fields and choice options have IDs too, so renaming never touches an entry.
 - **The sort copy** holds short text without capitals or accents. "Élan" then sorts beside "Elan" on both engines.
+- **All copies can be made again.** When a new version makes them differently, it does that for every entry at its first start.
 - **The marker** goes up by one with each change. Values that vary by language have their own, so two people editing different languages never conflict.
 - **Dates with times** are stored in UTC. Plain dates are stored as written.
 
@@ -186,14 +190,16 @@ A filter is a list of conditions joined by "all" or "any". Views, the list scree
 | Kind | Conditions |
 |---|---|
 | Text, email, phone, web address | Contains, is, starts with |
+| Long and formatted text | Contains |
 | Number | Equals, above, below, between |
 | Date | On, before, after, in the next or last number of days |
 | Choice, tags | Any of, none of |
-| Toggle | On, off |
+| Toggle | Yes, no |
 | Link | Any of, none of |
+| Added by, changed by | Any of, none of |
 | Log | No note, or no value for a field, in a number of days |
 
-Every kind also has "is empty". Blanks always sort last. An unknown field or condition is an error.
+Every kind also has "is empty" and "is filled in", except toggles: one that nobody touched counts as no. When an entry was added or changed works like a date. Blanks always sort last. An unknown field or condition is an error.
 
 ### Permissions
 
@@ -306,19 +312,47 @@ Decisions made along the way:
 
 Left for later steps:
 
-- **Step 6:** search looks only at names so far.
 - **Step 7:** offering to add a repeated extra field to the whole type.
-- **Step 8:** formatted text is a plain box until the editor arrives, and shows Markdown as it is. The entry screen should then load separately, since the interface has grown to 286 KB compressed.
+- **Step 8:** formatted text is a plain box until the editor arrives, and shows Markdown as it is. The entry screen should then load separately, since the interface has grown to 295 KB compressed.
 - **Step 9:** file fields can be defined, but not filled in.
 - **Step 10:** the text that wasn't chosen in a conflict isn't kept anywhere yet. It will go into the history.
 - **Step 11:** showing who else has an entry open.
 - **Phase 3:** letting a script overwrite on purpose.
 
-### 6. Lists and views
+### 6. Lists and views (done)
 
 Table, filters, sorting, grouping, columns, search, saved and shared views.
 
 **Done when** every kind of field can be filtered, sorted and grouped, with the same answers on both engines, and 10,000 entries stay within the limits below.
+
+**Result:** all of it holds, except that file fields wait for step 9. Each kind has its own tests for every condition, which run on both engines and expect the same answers. 49 rules were broken on purpose, and the tests now notice each one. Opening an install made by the version before gives complete lists and search results straight away.
+
+Measured on 16 December 2026 with 10,000 entries of one type, among 30,000 in total, on the same laptop:
+
+| | SQLite | PostgreSQL | Limit |
+|---|---|---|---|
+| Quickest list | 14 ms | 7 ms | 150 ms |
+| Slowest list | 64 ms | 66 ms | 150 ms |
+| Slowest search | 108 ms | 107 ms | 600 ms |
+
+Decisions made along the way:
+
+- **A list is kept in its address.** Filters, order, groups and columns survive loading the page again, and the address can be sent to someone else.
+- **An entry can be in several groups,** when it has several tags, choices or links. The total still counts it once.
+- **Long and formatted text can't be grouped by,** and formatted text can't be a column.
+- **Extra fields count as the same field when their name and kind match,** whatever the capitals. "Shirt size" on ten entries is one thing to filter, sort or group by.
+- **Sharing a view takes the Edit level for its type,** because it changes what everyone sees. Changing a shared one takes that too, and is for whoever made it or someone who can change types.
+- **A filter for something deleted and one for something hidden give the same answer,** so nobody learns which it was. Links to hidden entries are grouped together, and never affect the order.
+- **Columns follow the order of the fields.** Rearranging them can come later, if people miss it.
+- **The table is our own.** The database does the sorting and grouping, so a library would have had nothing left to do.
+- **The speed test runs by itself, after all the others.** Anything running beside it made the results meaningless.
+
+Left for later steps:
+
+- **Step 7:** conditions about the log, and searching through it.
+- **Step 9:** filtering by files.
+- **Phase 2:** the calendar layout, and filtering by missing languages and releases.
+- **Phase 3:** a short way to write a filter in an address, as in the spec's examples. The interface sends a whole shape.
 
 ### 7. Running notes and fields
 
@@ -386,7 +420,8 @@ The interface uses these. They may still change until API tokens arrive in phase
 | `/invitations`, `/members` | People and permissions |
 | `/brand` | Name, logo, colour |
 | `/types` | Types and their fields |
-| `/entries`, `/entries/{id}` | List, create, read, change, move to the trash |
+| `/types/{id}/extra-fields`, `/types/{id}/values` | What a list can be shaped by besides the type's own fields, and the tags and people to choose from |
+| `/entries`, `/entries/{id}` | List by any shape, create, read, change, move to the trash |
 | `/entries/{id}/restore`, `/entries/{id}/delete-for-good` | What can be done from the trash |
 | `/entries/{id}/log` | Running notes and fields |
 | `/entries/{id}/linked-from` | What links to this |

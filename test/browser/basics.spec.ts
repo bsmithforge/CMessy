@@ -62,7 +62,7 @@ test('every word is translated', async ({ page }) => {
     'Old',
   ]
   const check = async (what: string) => {
-    const plain = (await page.evaluate(words)).filter(each => !/^⟦.*⟧/s.test(each) && !typed.includes(each))
+    const plain = (await page.evaluate(words)).filter(each => !/^(⟦.*⟧|\d+$)/s.test(each) && !typed.includes(each))
     expect(plain, what).toEqual([])
   }
   const open = async (path: string) => {
@@ -166,6 +166,77 @@ test('every word is translated', async ({ page }) => {
     )
     await check(what)
   }
+  // Every way to shape a list, for every kind of field.
+  const panel = page.locator('#list-panel')
+  const panels = page.getByRole('main').locator('[aria-controls=list-panel]')
+  await page.goto('/t/knot?lang=test')
+  await panels.nth(0).click()
+  for (const field of await panel
+    .locator('select option')
+    .evaluateAll(all => all.map(each => each.getAttribute('value')!))) {
+    await panel.locator('select').first().selectOption(field)
+    const how = panel.locator('select').nth(1)
+    const tests = field
+      ? await how.locator('option').evaluateAll(all => all.map(each => each.getAttribute('value')!))
+      : []
+    for (const test of tests) {
+      await how.selectOption(test)
+      await check(`a filter for ${field} with ${test}`)
+    }
+  }
+  await panel.getByRole('button').last().click()
+  await expect(panel.locator('select')).toHaveCount(4)
+  await check('a second condition')
+  await panels.nth(1).click()
+  for (const { id } of type.fields) {
+    const choices = panel.locator('select').first()
+    if (!(await choices.locator(`option[value="${id}"]`).count())) continue
+    await choices.selectOption(id)
+    await expect(panel.locator('select')).toHaveCount(2)
+    await check(`sorting by ${id}`)
+  }
+  await panel.getByRole('button').last().click()
+  await expect(panel.locator('select')).toHaveCount(4)
+  await check('sorting by two things')
+  await panels.nth(2).click()
+  const language = await page.evaluate(() => navigator.language)
+  typed.push(new Intl.DateTimeFormat(language, { month: 'long', year: 'numeric' }).format(new Date()))
+  for (const value of await panel.locator('option').evaluateAll(all => all.map(each => each.getAttribute('value')!))) {
+    const answer = value && page.waitForResponse(each => each.url().includes('group%22%3A%7B'))
+    await panel.locator('select').first().selectOption(value)
+    await answer
+    await page.waitForLoadState('networkidle')
+    if (value) await expect(page.locator('tbody th').first()).toBeVisible()
+    await check(`groups by ${value}`)
+  }
+  await panels.nth(3).click()
+  await expect(panel.getByRole('checkbox').first()).toBeVisible()
+  await check('columns')
+  await page.getByRole('searchbox').fill('nowhere')
+  await expect(page.getByRole('table')).toHaveCount(0)
+  await check('a list where nothing fits')
+
+  const view = { type: type.id, name: 'Calm', shared: true, shape: { columns: [] } }
+  const made = await page.request.post('/api/v1/views', { data: view })
+  expect(made.status(), await made.text()).toBe(201)
+  await page.goto(`/t/knot?view=${(await made.json()).id}&lang=test`)
+  for (const [i, what] of ['changing a view', 'deleting a view'].entries()) {
+    await page.getByRole('main').locator('[data-slot=dialog-trigger]').nth(i).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await check(what)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  }
+  await page.getByRole('columnheader').getByRole('button').click()
+  await expect(page.getByRole('main').locator('[data-slot=dialog-trigger]')).toHaveCount(1)
+  await check('a view with changes')
+  for (const path of ['/t/knot?view=nothing&', '/search?text=nowhere&', '/search?text=title&']) {
+    await page.goto(`${path}lang=test`)
+    await page.waitForLoadState('networkidle')
+    await expect(page.getByText('⟦').first()).toBeVisible()
+    await check(path)
+  }
+
   await page.goto(`/entries/${linked.id}?lang=test`)
   await page.locator('[data-slot=dialog-trigger]').click()
   await expect(page.getByRole('dialog').getByRole('paragraph')).toHaveCount(2)

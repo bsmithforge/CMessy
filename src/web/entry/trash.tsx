@@ -30,7 +30,7 @@ interface Props {
 }
 
 /** A question before something that can't be taken back with one click. */
-function Sure({
+export function Sure({
   trigger,
   title,
   hint,

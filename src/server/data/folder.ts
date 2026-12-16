@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { CannotRun, say } from '../problem.ts'
+import { refreshCopies } from './copies.ts'
 import { checkVersion, connect, type Database, update } from './database.ts'
 import { claimFile, copySqlite, NodeSqliteDialect, openSqlite } from './sqlite.ts'
 
@@ -34,6 +35,7 @@ export async function openFolder(folder: string, secret = ''): Promise<OpenFolde
     const version = await checkVersion(db)
     if (version === 'old') await copyBeforeUpdate(raw, place.backups)
     if (version !== 'current') await update(db)
+    await refreshCopies(db)
     for (const each of [place.files, place.backups]) mkdirSync(each, { recursive: true })
     return {
       db,

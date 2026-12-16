@@ -1,5 +1,6 @@
 // The rules for every kind of field. Adding a kind means adding it here and to the list in types.ts.
 
+import { plain } from '../keys.ts'
 import type { Field, Kind } from '../types.ts'
 import { choice, choices, tags } from './choice.ts'
 import { date, dateTime } from './date.ts'
@@ -39,6 +40,16 @@ export function inWords(value: unknown, field: Field, zone: string) {
 export function partsOf(value: unknown, field: Field, zone: string): string[] {
   const words = rules[field.kind].toText?.(value, field, zone) ?? ''
   return (Array.isArray(words) ? words : [words]).map(each => each.trim()).filter(Boolean)
+}
+
+const searched: Kind[] = ['text', 'long_text', 'rich_text', 'number', 'tags', 'url', 'email', 'phone']
+
+/** The words that searching looks through. Choices and links are found by what they are called instead. */
+export function wordsIn(kind: Kind, value: unknown): string {
+  if (!searched.includes(kind)) return ''
+  // Without its unit, which can change later.
+  const text = [rules[kind].toText!(value, { kind } as Field, 'UTC')].flat().join('\n')
+  return plain(kind === 'phone' ? `${text}\n${rules.phone.sort!(value)}` : text)
 }
 
 const splitList = (text: string) =>

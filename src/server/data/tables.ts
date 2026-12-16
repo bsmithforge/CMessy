@@ -2,6 +2,7 @@
 
 import type { ColumnType, Generated } from 'kysely'
 import type { Access, Role } from '../../shared/access.ts'
+import type { Shape } from '../../shared/views.ts'
 import type { StoredExtra } from './entries.ts'
 import type { StoredField } from './types.ts'
 
@@ -104,6 +105,8 @@ export interface Tables {
     values: Json<Record<string, unknown>>
     sort: Json<Record<string, string>>
     extra: ColumnType<string | StoredExtra[], string | undefined, string>
+    /** The same by kind and name, for shaping lists. A link has the ID of its field here. */
+    extra_values: ColumnType<string | Record<string, unknown>, string | undefined, string>
     key_follows: Generated<number>
     once: string | null
     marker: number
@@ -123,6 +126,20 @@ export interface Tables {
   }
   links: { brand_id: string; from_id: string; field_id: string; language: string; to_id: string; place: number }
   texts: { entry_id: string; language: string; field_id: string; text: string }
+  /** For searching. Made from the values, like everything else that is stored twice. See copies.ts. */
+  words: { entry_id: string; language: string; field_id: string; text: string }
+  views: {
+    id: string
+    brand_id: string
+    type_id: string
+    /** Who made it. */
+    user_id: string
+    name: string
+    shared: number
+    shape: Json<Shape>
+    marker: number
+    created_at: string
+  }
 
   activity: {
     id: string

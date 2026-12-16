@@ -5,10 +5,10 @@ import { useTranslation } from 'react-i18next'
 import { makeKey } from '../../shared/keys.ts'
 import { type Field, type Kind, kinds, most, settingsOf } from '../../shared/types.ts'
 import { Button } from '../parts/button.tsx'
-import { FieldContent, FieldDescription, FieldLabel, Field as Row } from '../parts/field.tsx'
+import { FieldDescription, FieldLabel, Field as Row } from '../parts/field.tsx'
 import { Input } from '../parts/input.tsx'
 import { Select } from '../parts/select.tsx'
-import { Switch } from '../parts/switch.tsx'
+import { SwitchRow } from '../parts/switch-row.tsx'
 import { Textarea } from '../parts/textarea.tsx'
 import { isNew, withKind } from './draft.ts'
 import { Options } from './options.tsx'
@@ -158,34 +158,6 @@ export function Settings({
         </Button>
       )}
     </div>
-  )
-}
-
-function SwitchRow({
-  label,
-  hint,
-  checked,
-  onChange,
-}: {
-  label: string
-  hint?: string
-  checked: boolean
-  onChange: (checked: boolean) => void
-}) {
-  const id = useId()
-  return (
-    <Row orientation="horizontal">
-      <FieldContent>
-        <FieldLabel htmlFor={id}>{label}</FieldLabel>
-        {hint && <FieldDescription id={`${id}-hint`}>{hint}</FieldDescription>}
-      </FieldContent>
-      <Switch
-        id={id}
-        checked={checked}
-        onCheckedChange={onChange}
-        {...(hint ? { 'aria-describedby': `${id}-hint` } : {})}
-      />
-    </Row>
   )
 }
 

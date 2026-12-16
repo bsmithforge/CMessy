@@ -11,7 +11,7 @@ export interface Rules<Value = unknown> {
   toText?(value: Value, field: Field, zone: string): string | string[]
   /** Understands words, or gives nothing rather than guess. */
   fromText?(text: string, field: Field, zone: string): unknown
-  /** Text to sort by, without capitals or accents. Other kinds sort by their value. */
+  /** Short text to sort and compare by, without capitals or accents. Other kinds use their value. */
   sort?(value: Value): string
 }
 

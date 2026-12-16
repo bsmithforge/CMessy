@@ -34,9 +34,13 @@ export async function addEntry(page: Page, type: { id: string }, values: object,
 export async function removeTypes(page: Page) {
   const read = async (path: string) => (await (await page.request.get(`/api/v1${path}`)).json()).items
   for (const { id: type } of await read('/types')) {
-    for (const { id } of await read(`/entries?type=${type}`)) await page.request.delete(`/api/v1/entries/${id}`)
-    for (const { id } of await read(`/entries?type=${type}&trashed=true`))
-      await page.request.post(`/api/v1/entries/${id}/delete-for-good`)
+    // A list gives no more than 100 at once.
+    for (const list of [`/entries?type=${type}&limit=100`, `/entries?type=${type}&trashed=true&limit=100`])
+      for (let items = await read(list); items.length; items = await read(list))
+        for (const { id, trashed } of items)
+          await (trashed
+            ? page.request.post(`/api/v1/entries/${id}/delete-for-good`)
+            : page.request.delete(`/api/v1/entries/${id}`))
     expect((await page.request.delete(`/api/v1/types/${type}`)).status()).toBe(204)
   }
 }

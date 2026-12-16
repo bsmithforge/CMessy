@@ -1,0 +1,184 @@
+// The limits from the plan: 10,000 entries of one type, among 30,000.
+
+import { sql } from 'kysely'
+import { expect, test } from 'vitest'
+import { copiesOf } from '../../src/server/data/copies.ts'
+import type { Database } from '../../src/server/data/database.ts'
+import { newId } from '../../src/server/data/ids.ts'
+import { listTypes } from '../../src/server/data/types.ts'
+import { emptyShape, type Shape } from '../../src/shared/views.ts'
+import { setUpInstall } from './browser.ts'
+import { onBothEngines } from './engines.ts'
+
+const vocabulary =
+  'harbour spring garden letter wooden bright early quiet river copper window paper salt lantern'.split(' ')
+const pick = <T>(list: T[], i: number) => list[(i * 7919) % list.length]!
+const sentence = (i: number, words: number) =>
+  Array.from({ length: words }, (_, at) => `${pick(vocabulary, i + at)}${(i * at) % 97}`).join(' ')
+
+/** Adds entries the way a save stores them, but many at once. */
+async function fill(db: Database, brand: string, user: string, typeId: string, count: number, targets: string[]) {
+  const [type] = await listTypes(db, brand, typeId)
+  const id = (key: string) => type!.fields.find(each => each.key === key)!.id
+  const options = type!.fields.find(each => each.key === 'status')!.options!
+  const made: string[] = []
+  for (let start = 0; start < count; start += 500) {
+    const rows = Array.from({ length: 500 }, (_, at) => {
+      const i = start + at
+      const shared = {
+        [id('size')]: (i * 7919) % 1000,
+        [id('day')]: `20${String(10 + (i % 17)).padStart(2, '0')}-0${1 + (i % 9)}-1${i % 10}`,
+        [id('status')]: pick(options, i).id,
+        [id('tags')]: [pick(vocabulary, i), pick(vocabulary, i + 3)],
+        [id('place')]: sentence(i, 2),
+      }
+      const own = { [id('name')]: sentence(i, 4) }
+      const texts = { [id('text')]: sentence(i, 150) }
+      const copies = copiesOf(type!.fields, { shared, own, texts: {}, extra: [] })
+      // Reading this much Markdown would take longer than everything else here.
+      Object.assign(copies.words, texts)
+      return { entry: newId(), shared, own, texts, i, copies }
+    })
+    made.push(...rows.map(each => each.entry))
+    const at = new Date().toISOString()
+    const same = { brand_id: brand, type_id: typeId, marker: 1 }
+    const by = { created_by: user, created_at: at, changed_by: user, changed_at: at }
+    await db
+      .insertInto('entries')
+      .values(
+        rows.map(({ entry, shared, copies, i }) => ({
+          ...same,
+          ...by,
+          id: entry,
+          key: `k${i}`,
+          values: JSON.stringify(shared),
+          sort: JSON.stringify(copies.sort.shared),
+        })),
+      )
+      .execute()
+    await db
+      .insertInto('versions')
+      .values(
+        rows.map(({ entry, own, copies }) => ({
+          brand_id: brand,
+          entry_id: entry,
+          language: 'main',
+          values: JSON.stringify(own),
+          sort: JSON.stringify(copies.sort.own),
+          marker: 1,
+        })),
+      )
+      .execute()
+    const language = 'main'
+    await db
+      .insertInto('texts')
+      .values(
+        rows.map(({ entry, texts }) => ({ entry_id: entry, language, field_id: id('text'), text: texts[id('text')]! })),
+      )
+      .execute()
+    await db
+      .insertInto('words')
+      .values(
+        rows.flatMap(({ entry, copies }) =>
+          Object.entries(copies.words).map(([field_id, text]) => ({ entry_id: entry, language, field_id, text })),
+        ),
+      )
+      .execute()
+    if (targets.length)
+      await db
+        .insertInto('links')
+        .values(
+          rows.map(({ entry, i }) => ({
+            brand_id: brand,
+            from_id: entry,
+            field_id: id('about'),
+            language,
+            to_id: pick(targets, i),
+            place: 0,
+          })),
+        )
+        .execute()
+  }
+  return made
+}
+
+onBothEngines('with 10,000 entries', db => {
+  test('lists and searches stay quick', { timeout: 240_000 }, async () => {
+    const { owner } = await setUpInstall(db())
+    const { id: brand } = await db().selectFrom('brands').select('id').executeTakeFirstOrThrow()
+    const { id: user } = await db().selectFrom('users').select('id').executeTakeFirstOrThrow()
+    const fields = [
+      { name: 'Name', kind: 'text', title: true },
+      { name: 'Text', kind: 'rich_text' },
+      { name: 'Size', kind: 'number' },
+      { name: 'Day', kind: 'date' },
+      { name: 'Status', kind: 'choice', options: [{ name: 'To do' }, { name: 'Doing' }, { name: 'Done' }] },
+      { name: 'Tags', kind: 'tags' },
+      { name: 'Place', kind: 'text' },
+      { name: 'About', kind: 'link', many: true },
+    ]
+    const look = { icon: 'music', color: 'purple', private: false, fields }
+    const make = async (name: string) => (await owner.ask('POST', '/types', { name, plural: `${name}s`, ...look })).json
+    const [main, other] = [await make('Song'), await make('Place')]
+    const targets = await fill(db(), brand, user, other.id, 20_000, [])
+    await fill(db(), brand, user, main.id, 10_000, targets.slice(0, 200))
+    // PostgreSQL does this by itself after a while. Without it, it has to guess how much there is.
+    await sql`analyze`.execute(db())
+
+    const option = main.fields.find((each: { key: string }) => each.key === 'status').options[1].id
+    const shape = (part: Partial<Shape>) =>
+      `/entries?type=${main.id}&shape=${encodeURIComponent(JSON.stringify({ ...emptyShape, ...part }))}`
+    const limits: [string, string, number][] = [
+      ['plain', shape({}), 150],
+      ['sorted by name', shape({ sort: [{ field: 'name' }] }), 150],
+      ['sorted by a link', shape({ sort: [{ field: 'about' }] }), 150],
+      [
+        'filtered',
+        shape({
+          conditions: [
+            { field: 'size', is: 'above', value: 500 },
+            { field: 'status', is: 'any_of', value: [option] },
+            { field: 'day', is: 'after', value: '2015-01-01' },
+          ],
+          sort: [{ field: 'size', down: true }],
+        }),
+        150,
+      ],
+      [
+        'filtered by tags and words',
+        shape({
+          match: 'any',
+          conditions: [
+            { field: 'tags', is: 'any_of', value: ['salt'] },
+            { field: 'place', is: 'contains', value: 'copper1' },
+          ],
+        }),
+        150,
+      ],
+      ['filtered by a link', shape({ conditions: [{ field: 'about', is: 'any_of', value: [targets[3]] }] }), 150],
+      ['grouped by a choice', shape({ group: { field: 'status' }, sort: [{ field: 'name' }] }), 150],
+      ['grouped by month', shape({ group: { field: 'day' } }), 150],
+      ['grouped by tags', shape({ group: { field: 'tags' } }), 150],
+      ['grouped by a link', shape({ group: { field: 'about' } }), 150],
+      ['searched in one list', `${shape({})}&text=lantern42`, 600],
+      ['searched everywhere', '/search?text=lantern42+spring', 600],
+      ['searched for nothing that is there', '/search?text=elephant', 600],
+    ]
+    const slow: string[] = []
+    const measured: string[] = []
+    for (const [name, path, limit] of limits) {
+      const times: number[] = []
+      for (let i = 0; i < 4; i++) {
+        const start = performance.now()
+        expect((await owner.ask('GET', path)).status, name).toBe(200)
+        times.push(performance.now() - start)
+      }
+      // The quickest says the most about the code, because other work only ever adds to it.
+      const best = Math.round(Math.min(...times))
+      measured.push(`${best} ms ${name}`)
+      if (best > limit) slow.push(`${name} took ${best} ms, and the limit is ${limit}`)
+    }
+    if (process.env.SHOW_SPEED) console.info(measured.join('\n'))
+    expect(slow).toEqual([])
+  })
+})

@@ -1,0 +1,205 @@
+// Saved views of a type: switching between them, and saving, sharing and deleting them.
+
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { Link, useNavigate } from '@tanstack/react-router'
+import { UsersIcon } from 'lucide-react'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { List } from '../../shared/people.ts'
+import type { EntryType } from '../../shared/types.ts'
+import type { Shape, View } from '../../shared/views.ts'
+import { ask, queries, send } from '../api.ts'
+import { Sure } from '../entry/trash.tsx'
+import { Button } from '../parts/button.tsx'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../parts/dialog.tsx'
+import { Form, ProblemText, TextField } from '../parts/form.tsx'
+import { SwitchRow } from '../parts/switch-row.tsx'
+
+export function useViews(type: string) {
+  const { data, error } = useQuery({
+    queryKey: ['views', type],
+    queryFn: () => ask<List<View>>(`/views?type=${type}`),
+  })
+  return { views: data?.items, error }
+}
+
+const refreshViews = (type: string) => queries.invalidateQueries({ queryKey: ['views', type] })
+
+/** The one that is open is marked by its address. */
+export function ViewTabs({ type, views }: { type: EntryType; views: View[] }) {
+  const { t } = useTranslation()
+  const tab =
+    'flex shrink-0 items-center gap-1.5 border-b-2 border-transparent px-1 pb-2 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:text-foreground focus-visible:underline aria-[current=page]:border-primary aria-[current=page]:font-medium aria-[current=page]:text-foreground'
+  return (
+    <nav aria-label={t('views.label')} className="flex gap-5 overflow-x-auto border-b">
+      <Link
+        to="/t/$key"
+        params={{ key: type.key }}
+        search={{ view: undefined }}
+        activeOptions={{ explicitUndefined: true }}
+        className={tab}
+      >
+        {t('views.all')}
+      </Link>
+      {views.map(view => (
+        <Link
+          key={view.id}
+          to="/t/$key"
+          params={{ key: type.key }}
+          search={{ view: view.id }}
+          className={tab}
+          title={view.shared ? t('views.sharedBy', { name: view.by.name }) : undefined}
+        >
+          <span className="max-w-48 truncate">{view.name}</span>
+          {view.shared && (
+            <>
+              <UsersIcon aria-hidden className="size-3.5" />
+              <span className="sr-only">{t('views.shared')}</span>
+            </>
+          )}
+        </Link>
+      ))}
+    </nav>
+  )
+}
+
+/** What can be done with the list as it is now: keep it as a view, or put it back. */
+export function ViewActions({
+  type,
+  view,
+  shape,
+  changed,
+  onReset,
+}: {
+  type: EntryType
+  view: View | undefined
+  shape: Shape
+  /** Whether the list differs from the view, or from the usual list. */
+  changed: boolean
+  onReset: () => void
+}) {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  const show = async (id?: string) => {
+    await refreshViews(type.id)
+    await navigate({ to: '/t/$key', params: { key: type.key }, search: id ? { view: id } : {} })
+  }
+  if (!changed && !view?.canChange) return null
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {changed && view?.canChange && <SaveChanges view={view} shape={shape} onDone={() => show(view.id)} />}
+      {changed && (
+        <ViewDialog
+          type={type}
+          trigger={t('views.saveNew')}
+          title={t('views.new')}
+          submit={t('views.save')}
+          onSend={input => send<View>('POST', '/views', { type: type.id, shape, ...input }).then(({ id }) => show(id))}
+        />
+      )}
+      {changed && (
+        <Button variant="ghost" size="sm" onClick={onReset}>
+          {t('views.reset')}
+        </Button>
+      )}
+      {!changed && view?.canChange && (
+        <>
+          <ViewDialog
+            type={type}
+            view={view}
+            trigger={t('views.change')}
+            title={t('views.changeTitle', { name: view.name })}
+            submit={t('save')}
+            onSend={input =>
+              send('PATCH', `/views/${view.id}`, { marker: view.marker, ...input }).then(() => refreshViews(type.id))
+            }
+          />
+          <Sure
+            trigger={
+              <DialogTrigger render={<Button variant="ghost" size="sm" className="text-muted-foreground" />}>
+                {t('views.delete')}
+              </DialogTrigger>
+            }
+            title={t('views.deleteSure', { name: view.name })}
+            hint={<p>{t(view.shared ? 'views.deleteHintShared' : 'views.deleteHint')}</p>}
+            action={t('views.delete')}
+            work={() => send('DELETE', `/views/${view.id}`)}
+            onDone={() => show()}
+          />
+        </>
+      )}
+    </div>
+  )
+}
+
+function SaveChanges({ view, shape, onDone }: { view: View; shape: Shape; onDone: () => Promise<unknown> }) {
+  const { t } = useTranslation()
+  const { mutate, isPending, error } = useMutation({
+    mutationFn: () => send('PATCH', `/views/${view.id}`, { marker: view.marker, shape }),
+    onSuccess: onDone,
+  })
+  return (
+    <>
+      <Button size="sm" disabled={isPending} onClick={() => mutate()}>
+        {t('views.saveChanges')}
+      </Button>
+      <ProblemText error={error} />
+    </>
+  )
+}
+
+function ViewDialog({
+  type,
+  view,
+  trigger,
+  title,
+  submit,
+  onSend,
+}: {
+  type: EntryType
+  view?: View
+  trigger: string
+  title: string
+  submit: string
+  onSend: (input: { name: string; shared: boolean }) => Promise<unknown>
+}) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const [shared, setShared] = useState(view?.shared ?? false)
+  // Everyone gets it, so it takes more than being able to look.
+  const canShare = type.level === 'edit'
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={open => {
+        setOpen(open)
+        setShared(view?.shared ?? false)
+      }}
+    >
+      <DialogTrigger render={<Button variant="outline" size="sm" />}>{trigger}</DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle className="pe-8 leading-snug break-words">{title}</DialogTitle>
+        </DialogHeader>
+        <Form
+          fields={['name']}
+          submit={submit}
+          onSend={async ({ name = '' }) => {
+            await onSend({ name, shared })
+            setOpen(false)
+          }}
+        >
+          <TextField name="name" label={t('views.name')} defaultValue={view?.name} maxLength={100} autoComplete="off" />
+          {canShare && (
+            <SwitchRow
+              label={t('views.share')}
+              hint={t('views.shareHint', { name: type.plural })}
+              checked={shared}
+              onChange={setShared}
+            />
+          )}
+        </Form>
+      </DialogContent>
+    </Dialog>
+  )
+}

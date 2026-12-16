@@ -1,6 +1,6 @@
 # PocketOrganizer specification
 
-Status: draft 6, 15 December 2026. The first version is being built, in the order set out in [docs/phase-1.md](docs/phase-1.md). Decisions are in section 20.
+Status: draft 6, 16 December 2026. The first version is being built, in the order set out in [docs/phase-1.md](docs/phase-1.md). Decisions are in section 20.
 
 ## 1. What it is
 
@@ -85,7 +85,7 @@ Version 1 offers only SQLite. PostgreSQL follows, and people must be able to mov
 
 ### Filtering on anything
 
-People can sort and filter by any field, and fields are defined by users, so ordinary database indexes can't be planned in advance. Values are filtered where they are stored. Measured with 10,000 entries of one type, this took about 10 ms on either engine, so no extra index is needed and users have nothing to set up.
+People can sort and filter by any field, and fields are defined by users, so ordinary database indexes can't be planned in advance. Values are filtered where they are stored. With 10,000 entries of one type, a whole list takes between 5 and 70 ms on either engine, however it is filtered, sorted or grouped. So no extra index is needed and users have nothing to set up.
 
 ### One database per install
 
@@ -211,7 +211,7 @@ Each field has a label, a key used in files and the API, optional help text, and
 - **Default value**
 - **Show in list.** A starting column, which any view can change
 
-Any field can be used to filter, sort and group. There is nothing to set up for that.
+Any field can be used to filter, sort and group, and there is nothing to set up for that. Only long and formatted text can't be grouped by, since it hardly ever repeats.
 
 Date and time fields use your time zone unless another is chosen, so an event in Paris keeps Paris time. Plain dates, such as a birthday, have no time zone and never shift.
 
@@ -292,15 +292,20 @@ Every type has a list that can be shaped as you need it, by anything:
 - When it was added or changed, and by whom
 - For types that use them: a missing language, or the state of a release
 
-Conditions can be combined as "all of these" or "any of these". Dates can be relative, such as "in the next 30 days". Entries can be grouped by a choice, a link or a month.
+Conditions can be combined as "all of these" or "any of these". Dates can be relative, such as "in the next 30 days". Dates are grouped by month. An entry with two tags, choices or links is in both groups.
 
-Search looks through everything you can see: fields, formatted text, extra fields and the log.
+Search looks through everything you can see: fields, formatted text, extra fields and the log. It finds entries that have all the words, whatever their capitals and accents, and shows where they were found. Removed fields and the trash are left out.
 
 ### Saved views
 
 A view keeps the filters, sorting, grouping, columns and layout under a name, such as "Speakers we haven't contacted". Layouts are table and calendar. A photo gallery and a board with a column per stage come later.
 
 Views are yours alone until you share them. A shared view only ever shows each person what they are allowed to see.
+
+- Anyone can keep views of their own. Sharing one takes the Edit level for its type.
+- A shared view can be changed by whoever made it, and by people who can change types. Everyone else can adjust it for themselves, and keep that as a view of their own.
+- Shared views stay when whoever made them leaves.
+- If a view looks for something that was deleted, or that you can't see, it says so. An empty list would be misleading.
 
 ### Calendar
 
@@ -583,12 +588,14 @@ Tokens are shown once, stored only as a hash, and can be revoked at any time. Cr
 | `/entries` | List, create, read, change and delete entries |
 | `/entries/{id}/restore`, `/entries/{id}/delete-for-good` | What can be done from the trash |
 | `/entries/{id}/linked-from` | What links to an entry |
+| `/types/{id}/extra-fields` | Fields that only some entries have |
+| `/types/{id}/values` | The tags and people to choose from in a filter |
 | `/search` | Search across types |
 | `/entries/{id}/log` | Read, add and correct running notes and fields |
 | `/entries/{id}/versions/{language}` | Read or write one language |
 | `/entries/{id}/releases/{language}/{channel}` | Plan, hold, or set the channel's text |
 | `/entries/{id}/releases/{language}/{channel}/sends` | Record a send, or read the history |
-| `/views` | List views, and read the entries in one |
+| `/views` | List, save, change and delete views, and read the entries in one |
 | `/sends` | Everything sent, by date, channel, type or language |
 | `/files` | Upload and fetch files |
 | `/languages`, `/channels` | Read and change the lists |
@@ -840,8 +847,9 @@ The interface text goes through a translation layer from the start. Version 1 sh
 | `types` | Name, key, switches, open or private, field definitions (JSON), guidance |
 | `languages`, `channels` | The lists, and whether a website reads a channel |
 | `entries` | Type, key, creator, values that don't vary by language (JSON), extra fields (JSON), deleted date |
-| `versions` | Entry, language, values that vary by language (JSON), searchable text |
+| `versions` | Entry, language, values that vary by language (JSON) |
 | `texts` | Formatted text, kept apart so that lists stay fast |
+| `words` | Every text once more without capitals and accents, for searching |
 | `log` | Entry, date, who, text, and the field and value for a running field |
 | `views` | Type, owner, shared or not, filters, sorting, grouping, columns, layout |
 | `calendar_links` | View, owner, included fields, secret address |

@@ -1,7 +1,7 @@
 // The values of one field, across every entry of its type.
 
 import { type RawBuilder, sql } from 'kysely'
-import { rules } from '../../shared/fields/index.ts'
+import { rules, wordsIn } from '../../shared/fields/index.ts'
 import { isPostgres } from './column-types.ts'
 import type { Database } from './database.ts'
 import type { StoredField } from './types.ts'
@@ -56,6 +56,7 @@ export async function readField(db: Database, type: string, field: StoredField):
 /** Removes every value of a field. */
 export async function clearField(db: Database, type: string, field: StoredField) {
   const place = placeOf(field)
+  await db.deleteFrom('words').where('field_id', '=', field.id).where('entry_id', 'in', entriesOf(db, type)).execute()
   if (place === 'texts') {
     await db.deleteFrom('texts').where('field_id', '=', field.id).where('entry_id', 'in', entriesOf(db, type)).execute()
     return
@@ -78,6 +79,9 @@ export async function clearField(db: Database, type: string, field: StoredField)
 export async function writeField(db: Database, field: StoredField, values: FieldValue[]) {
   const place = placeOf(field)
   for (const { entry, language, value } of values) {
+    const words = wordsIn(field.kind, value)
+    const row = { entry_id: entry, language, field_id: field.id, text: words }
+    if (words) await db.insertInto('words').values(row).execute()
     if (place === 'texts') {
       await db
         .insertInto('texts')

@@ -44,7 +44,9 @@ const list = async (who: Browser, type: EntryType, more = '') =>
 const titles = async (who: Browser, type: EntryType, more = '') =>
   (await list(who, type, more)).items.map((each: Entry) => each.title)
 const search = async (who: Browser, text: string, more = '') =>
-  (await who.ask('GET', `/search?text=${encodeURIComponent(text)}${more}`)).json.items.map((each: Entry) => each.title)
+  (await who.ask('GET', `/search?title=true&text=${encodeURIComponent(text)}${more}`)).json.items.map(
+    (each: Entry) => each.title,
+  )
 const linkedFrom = async (who: Browser, { id }: Entry) =>
   (await who.ask('GET', `/entries/${id}/linked-from`)).json.items
 const actions = async (db: Database) =>
@@ -105,8 +107,7 @@ onBothEngines('entries', db => {
     expect(await look(owner, entry)).toEqual(entry)
     // Long texts would make lists slow.
     const { rich_text: _, ...short } = entry.values
-    const { extra: __, ...summary } = entry
-    expect((await list(owner, type)).items).toEqual([{ ...summary, values: short }])
+    expect((await list(owner, type)).items).toEqual([{ ...entry, values: short }])
 
     // Names can change, so IDs work too. What isn't mentioned stays, and null empties a field.
     const number = type.fields.find(each => each.key === 'number')!

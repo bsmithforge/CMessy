@@ -1,6 +1,7 @@
 // What the API says about entries, for the server and the interface alike.
 
 import type { Kind } from './types.ts'
+import type { GroupValue } from './views.ts'
 
 /** Values by the key of their field. Empty ones are left out. */
 export type Values = Record<string, unknown>
@@ -45,8 +46,7 @@ export interface Trace {
   by: { id: string; name: string }
 }
 
-/** An entry in a list. Formatted text is left out. */
-export interface EntrySummary {
+export interface Entry {
   id: string
   /** The ID of its type. */
   type: string
@@ -62,10 +62,18 @@ export interface EntrySummary {
   changed: Trace
   /** When it was put in the trash. */
   trashed?: string
+  /** Fields that only this one has. */
+  extra: ExtraField[]
 }
 
-export interface Entry extends EntrySummary {
-  extra: ExtraField[]
+/** An entry in a list. Formatted text is left out. In groups by tag, it is there once for each of its tags. */
+export interface ListedEntry extends Entry {
+  group?: GroupValue
+}
+
+export interface SearchResult extends Linked {
+  /** Where the words are, unless its title has them all. */
+  found?: { field: string; text: string } | undefined
 }
 
 /** Something that links to an entry, and the names of the fields it does that with. */

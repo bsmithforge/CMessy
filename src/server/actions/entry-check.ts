@@ -10,7 +10,7 @@ import { levelFor, type Person } from '../access.ts'
 import type { Database } from '../data/database.ts'
 import { nameEntries, type StoredEntry, type StoredValues, type Writing } from '../data/entries.ts'
 import { newId } from '../data/ids.ts'
-import type { StoredField, StoredType } from '../data/types.ts'
+import type { StoredType } from '../data/types.ts'
 import { placeOf } from '../data/values.ts'
 
 /** A field of its own for one entry. Those that aren't mentioned stay as they are. */
@@ -29,7 +29,7 @@ export interface ValuesInput {
   extra: ExtraInput[]
 }
 
-type Change = Pick<Writing, 'shared' | 'own' | 'sort' | 'extra' | 'texts' | 'links'>
+type Change = Pick<Writing, 'shared' | 'own' | 'extra' | 'texts' | 'links'>
 type Wrong = (code: Problem['code'], field: string, message: string) => void
 
 export async function checkValues(
@@ -81,7 +81,7 @@ export async function checkValues(
   if (!before && !seen.has(title.id)) wrong('required', `values.${title.key}`, `"${title.name}" can't be empty.`)
 
   const extras = await checkExtra(db, person, type, extra, before, links, wrong)
-  return { change: { shared, own, sort: sortOf(type.fields, shared, own), extra: extras, texts, links }, problems }
+  return { change: { shared, own, extra: extras, texts, links }, problems }
 }
 
 /** Checks one value, where choices can also be given by name. */
@@ -194,16 +194,4 @@ async function checkExtra(
   if (extras.length > mostExtra)
     wrong('invalid_value', 'extra', `An entry can have up to ${mostExtra} fields of its own.`)
   return extras
-}
-
-/** Worked out again from every value, so it can't fall out of step. */
-function sortOf(fields: StoredField[], shared: StoredValues, own: StoredValues): Writing['sort'] {
-  const sort: Writing['sort'] = { shared: {}, own: {} }
-  for (const field of fields) {
-    const make = rules[field.kind].sort
-    if (!make) continue
-    if (shared[field.id] !== undefined) sort.shared[field.id] = make(shared[field.id])
-    if (own[field.id] !== undefined) sort.own[field.id] = make(own[field.id])
-  }
-  return sort
 }

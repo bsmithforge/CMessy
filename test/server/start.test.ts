@@ -60,7 +60,8 @@ test('being killed halfway through a save undoes that save, and nothing else', a
   await app.ended
 
   const { db, close } = await openFolder(folder)
-  expect(await db.selectFrom('install_settings').select('name').execute()).toEqual([{ name: 'finished' }])
+  const settings = await db.selectFrom('install_settings').select('name').where('name', '!=', 'copies').execute()
+  expect(settings).toEqual([{ name: 'finished' }])
   await close()
 })
 

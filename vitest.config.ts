@@ -1,5 +1,13 @@
 import { defineConfig } from 'vitest/config'
 
+const speed = 'test/server/speed.test.ts'
+
 export default defineConfig({
-  test: { include: ['test/{server,shared,web}/**/*.test.ts'] },
+  test: {
+    projects: [
+      { test: { name: 'tests', include: ['test/{server,shared,web}/**/*.test.ts'], exclude: [speed] } },
+      // On its own, after all the others, because anything else that is running makes it slower.
+      { test: { name: 'speed', include: [speed], sequence: { groupOrder: 1 } } },
+    ],
+  },
 })

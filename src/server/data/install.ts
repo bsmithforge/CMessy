@@ -10,6 +10,8 @@ interface InstallSettings {
   setup_code: string
   /** Shows when the app secret has changed, without giving it away. */
   secret_mark: string
+  /** How the copies for lists and searching were made. */
+  copies: number
 }
 
 export async function readInstall<Name extends keyof InstallSettings>(db: Database, name: Name) {

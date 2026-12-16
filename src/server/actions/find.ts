@@ -1,0 +1,323 @@
+// Lists of entries: filtered, sorted, grouped and searched, and never with anything someone can't see.
+
+import type { Entry, Linked, SearchResult } from '../../shared/entries.ts'
+import { type Problem, Refused } from '../../shared/errors.ts'
+import { inWords, rules } from '../../shared/fields/index.ts'
+import { startValue } from '../../shared/fields/start.ts'
+import { plain } from '../../shared/keys.ts'
+import {
+  type Condition,
+  canGroup,
+  canShow,
+  checkValue,
+  type EntryList,
+  type ExtraPart,
+  extraKey,
+  facts,
+  isFact,
+  mostOf,
+  needsValue,
+  type Order,
+  type Part,
+  type Shape,
+  testsOf,
+} from '../../shared/views.ts'
+import { levelFor, type Person } from '../access.ts'
+import type { Database } from '../data/database.ts'
+import { nameEntries, readMany, type StoredEntry, searchTitles } from '../data/entries.ts'
+import { type Around, type Asked, type Column, findEntries, findValues, findWords, type Place } from '../data/find.ts'
+import { extrasOf, peopleOf } from '../data/parts.ts'
+import { listTypes, type StoredType } from '../data/types.ts'
+import type { Tools } from '../tools.ts'
+import { linksOf, seenTypes, show } from './entries.ts'
+import { findType } from './types.ts'
+
+const around = (person: Person): Around => {
+  const zone = person.brand.timeZone
+  const today = startValue({ kind: 'date', default: 'now' }, zone) as string
+  return { brand: person.brand.id, zone, today, seen: seenTypes(person) }
+}
+
+/** Fields that only some entries of a type have, the most common first. */
+export async function extraParts({ db }: Pick<Tools, 'db'>, person: Person, id: string): Promise<ExtraPart[]> {
+  await findType(db, person, id, 'view')
+  const found = new Map<string, ExtraPart>()
+  for (const { kind, name, unit } of await extrasOf(db, id)) {
+    const ref = `extra:${extraKey(kind, name)}`
+    const before = found.get(ref)
+    if (before) before.entries++
+    else found.set(ref, { ref, name, kind, ...(unit ? { unit } : {}), entries: 1 })
+  }
+  return [...found.values()].sort((a, b) => b.entries - a.entries)
+}
+
+interface Checked {
+  /** With every field by its ID, and every value in its one form. */
+  shape: Shape
+  asked: Pick<Asked, 'match' | 'conditions' | 'sort' | 'group'>
+  /** What the conditions link to. */
+  linked: Linked[]
+}
+
+/** Finds everything a shape mentions, or says what is wrong with it. */
+export async function checkShape(db: Database, person: Person, type: StoredType, shape: Shape): Promise<Checked> {
+  const problems: Problem[] = []
+  const wrong = (field: string, message: string, code: Problem['code'] = 'invalid_value') =>
+    problems.push({ code, field, message })
+  if (JSON.stringify(shape).length > mostOf.shape)
+    throw new Refused({
+      code: 'invalid_value',
+      field: 'shape',
+      message: 'There are too many conditions, or too long ones.',
+    })
+  for (const each of ['conditions', 'sort', 'columns'] as const)
+    if ((shape[each]?.length ?? 0) > mostOf[each]) wrong(each, `There can be up to ${mostOf[each]} of these.`)
+
+  const refs = [...shape.conditions, ...shape.sort, ...(shape.group ? [shape.group] : [])].map(each => each.field)
+  const all = [...refs, ...(shape.columns ?? [])]
+  const extras = all.some(each => each.startsWith('extra:')) ? await extraParts({ db }, person, type.id) : []
+  const people = refs.some(each => isFact(each) && facts[each] === 'person')
+    ? await peopleOf(db, person.brand.id, type.id)
+    : []
+  const byName = people.sort((a, b) => (plain(a.name) < plain(b.name) ? -1 : 1)).map(each => each.id)
+
+  const find = (ref: string, at: string): { part: Part; column: Column } | undefined => {
+    if (isFact(ref)) {
+      const key = { added: 'created_at', changed: 'changed_at', added_by: 'created_by', changed_by: 'changed_by' }
+      const column = key[ref.slice('entry:'.length) as keyof typeof key]
+      return {
+        part: { ref, kind: facts[ref] },
+        column: { kind: facts[ref], place: 'fact', key: column, order: byName },
+      }
+    }
+    const extra = extras.find(each => each.ref === ref)
+    if (extra)
+      return { part: extra, column: { kind: extra.kind, place: 'extra', key: ref.slice('extra:'.length), order: [] } }
+    const field = type.fields.find(each => !each.hidden && (each.id === ref || each.key === ref))
+    if (!field) {
+      wrong(at, `There is no field called "${ref}".`, 'unknown_name')
+      return undefined
+    }
+    const { id, kind, options = [], perLanguage } = field
+    const order = options.map(each => each.id)
+    return {
+      part: { ...field, ref: id },
+      column: { kind, place: perLanguage ? 'versions' : 'entries', key: id, order },
+    }
+  }
+
+  const ids = shape.conditions
+    .filter(each => Array.isArray(each.value))
+    .flatMap(each => each.value as unknown[])
+    .filter((each): each is string => typeof each === 'string')
+  const known = await nameEntries(db, person.brand.id, [...new Set(ids)].slice(0, 1000))
+  const seen = known.filter(each => levelFor(person, each.type) !== 'none')
+
+  const conditions: Asked['conditions'] = []
+  const checked: Condition[] = []
+  const mentioned = new Set<string>()
+  for (const [i, condition] of shape.conditions.entries()) {
+    const at = `conditions.${i}`
+    const found = find(condition.field, `${at}.field`)
+    if (!found) continue
+    const { part, column } = found
+    const { is } = condition
+    if (!testsOf[part.kind].includes(is)) {
+      wrong(`${at}.is`, `This kind of field can't be compared like that.`)
+      continue
+    }
+    if (!needsValue(is)) {
+      conditions.push({ column, is })
+      checked.push({ field: part.ref, is })
+      continue
+    }
+    const value = checkValue(part, is, condition.value)
+    if (value === undefined) {
+      wrong(`${at}.value`, 'This is not something to compare with here.')
+      continue
+    }
+    if (part.kind === 'link')
+      for (const id of value as string[]) {
+        if (!seen.some(each => each.id === id))
+          // The same for both, so that nobody learns whether something exists.
+          wrong(`${at}.value`, "This mentions something that was deleted, or that you can't see.", 'unseen')
+        mentioned.add(id)
+      }
+    if (part.kind === 'person' && !(value as string[]).every(each => byName.includes(each)))
+      wrong(`${at}.value`, 'There is no such person here.')
+    checked.push({ field: part.ref, is, value })
+    // The short text that values are compared with.
+    const short = is === 'is' || is === 'starts_with'
+    conditions.push({ column, is, value: short ? rules[part.kind as 'text'].sort!(value) : value })
+  }
+
+  const orders = (list: Order[], at: (i: number) => string, fits: (part: Part) => boolean) =>
+    list.flatMap(({ field, down = false }, i) => {
+      const found = find(field, at(i))
+      if (found && !fits(found.part)) wrong(at(i), "This kind of field can't be used for that.")
+      return found ? [{ column: found.column, down, ref: found.part.ref }] : []
+    })
+  const sort = orders(
+    shape.sort,
+    i => `sort.${i}.field`,
+    each => each.kind !== 'file',
+  )
+  const [group] = orders(shape.group ? [shape.group] : [], () => 'group.field', canGroup)
+  const columns = shape.columns?.flatMap((ref, i) => {
+    const part = find(ref, `columns.${i}`)?.part
+    if (part && !canShow(part)) wrong(`columns.${i}`, "This can't be a column.")
+    return part ? [part.ref] : []
+  })
+  if (problems.length) throw new Refused(...(problems as [Problem]))
+
+  const order = ({ ref, down }: { ref: string; down: boolean }) => ({ field: ref, ...(down ? { down } : {}) })
+  return {
+    shape: {
+      match: shape.match,
+      conditions: checked,
+      sort: sort.map(order),
+      group: group ? order(group) : null,
+      columns: columns ? [...new Set(columns)] : null,
+    },
+    asked: { match: shape.match, conditions, sort, group },
+    linked: seen.filter(each => mentioned.has(each.id)),
+  }
+}
+
+export async function entriesOf(
+  { db }: Tools,
+  person: Person,
+  { type: id, trashed, text, shape, ...page }: Page & { type: string; trashed: boolean; text: string; shape: Shape },
+): Promise<EntryList> {
+  const type = await findType(db, person, id, trashed ? 'edit' : 'view')
+  const { asked, linked } = await checkShape(db, person, type, shape)
+  const found = await findEntries(db, around(person), type, { ...asked, trashed, text }, readPage(page))
+  if (!found) throw wrongPlace()
+  const { rows, next, groups, total } = found
+  const entries = await showMany(
+    db,
+    person,
+    [type],
+    await readMany(
+      db,
+      person.brand.id,
+      rows.map(each => each.id),
+      false,
+    ),
+  )
+  const items = rows.flatMap(({ id, group }) => {
+    const entry = entries.find(each => each.id === id)
+    return entry ? [{ ...entry, ...(asked.group ? { group } : {}) }] : []
+  })
+  return { items, next: writePlace(next), groups, ...(total === undefined ? {} : { total }), linked }
+}
+
+/** Entries as this person may see them. */
+async function showMany(db: Database, person: Person, types: StoredType[], entries: StoredEntry[]): Promise<Entry[]> {
+  const typeOf = (entry: StoredEntry) => types.find(each => each.id === entry.type)!
+  const targets = await nameEntries(db, person.brand.id, [
+    ...new Set(entries.flatMap(each => linksOf(typeOf(each), each))),
+  ])
+  return entries.map(each => show(person, typeOf(each), each, targets))
+}
+
+interface Page {
+  after: string
+  limit: number
+}
+const wrongPlace = () =>
+  new Refused({ code: 'invalid_value', field: 'after', message: 'This is not where a page of this list ends.' })
+const writePlace = (place: Place | null) => place && Buffer.from(JSON.stringify(place)).toString('base64url')
+function readPage({ after, limit }: Page): { after: Place | null; limit: number } {
+  if (!after) return { after: null, limit }
+  try {
+    const place = JSON.parse(Buffer.from(after, 'base64url').toString())
+    if (Array.isArray(place)) return { after: place, limit }
+  } catch {}
+  throw wrongPlace()
+}
+
+/** The tags or the people to choose from in a condition. */
+export async function valuesOf(
+  { db }: Tools,
+  person: Person,
+  id: string,
+  { field, text }: { field: string; text: string },
+): Promise<{ value: string; name: string; entries: number }[]> {
+  const type = await findType(db, person, id, 'view')
+  const shape: Shape = { match: 'all', conditions: [], sort: [{ field }], group: null, columns: null }
+  const { column } = (await checkShape(db, person, type, shape)).asked.sort[0]!
+  if (column.kind !== 'tags' && column.kind !== 'person')
+    throw new Refused({ code: 'invalid_value', field: 'field', message: 'Only tags and people can be listed.' })
+  const isPerson = column.kind === 'person'
+  const found = await findValues(db, around(person), id, column, { text: isPerson ? '' : text, limit: 50 })
+  const people = isPerson ? await peopleOf(db, person.brand.id, id) : []
+  return found
+    .map(each => ({ ...each, name: isPerson ? (people.find(({ id }) => id === each.value)?.name ?? '') : each.value }))
+    .filter(each => plain(each.name).includes(plain(text).trim()))
+}
+
+export async function searchEntries(
+  { db }: Tools,
+  person: Person,
+  { text, types: asked, title, ...page }: Page & { text: string; types: string[] | undefined; title: boolean },
+): Promise<{ items: SearchResult[]; next: string | null }> {
+  const seen = seenTypes(person, asked)
+  if (title)
+    return { items: await searchTitles(db, person.brand.id, { text, types: seen, limit: page.limit }), next: null }
+  const types = (await listTypes(db, person.brand.id)).filter(each => seen.includes(each.id))
+  const found = await findWords(db, around(person), types, text, readPage(page))
+  if (!found) throw wrongPlace()
+  const ids = found.rows.map(each => each.id)
+  const entries = await readMany(db, person.brand.id, ids, true)
+  const shown = await showMany(db, person, types, entries)
+  return {
+    items: shown.map(entry => {
+      const { id, type, title } = entry
+      const place = whereIn(types.find(each => each.id === type)!, entry, text, person.brand.timeZone)
+      return { id, type, title, trashed: false, ...(place ? { found: place } : {}) }
+    }),
+    next: writePlace(found.next),
+  }
+}
+
+/** The first place, apart from its title, that has one of the words that the title doesn't. */
+function whereIn(
+  { fields }: StoredType,
+  { title, values, extra }: Entry,
+  text: string,
+  zone: string,
+): SearchResult['found'] {
+  const missing = plain(text)
+    .split(/\s+/)
+    .filter(each => each && !plain(title).includes(each))
+  if (!missing.length) return undefined
+  const places = [
+    // Those that were removed have no value here.
+    ...fields.filter(each => !each.title).map(each => ({ field: each, value: values[each.key] })),
+    ...extra.map(each => ({
+      field: { ...each, options: [] } as unknown as StoredType['fields'][number],
+      value: each.value,
+    })),
+  ]
+  for (const { field, value } of places) {
+    if (value === undefined || field.kind === 'link') continue
+    const said = inWords(value, field, zone)
+    const digits = field.kind === 'phone' ? rules.phone.sort!(value) : ''
+    const word = missing.find(each => plain(said).includes(each) || digits.includes(each))
+    if (word) return { field: field.name, text: nearby(said, word) }
+  }
+  return undefined
+}
+
+/** A few words on either side of the one that was found. */
+function nearby(text: string, word: string) {
+  const all = text.split(/\s+/).filter(Boolean)
+  const at = Math.max(
+    all.findIndex(each => plain(each).includes(word)),
+    0,
+  )
+  const from = Math.max(at - 6, 0)
+  const part = all.slice(from, from + 18).join(' ')
+  return `${from ? '… ' : ''}${part.slice(0, 200)}${part.length > 200 || all.length > from + 18 ? ' …' : ''}`
+}

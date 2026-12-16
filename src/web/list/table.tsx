@@ -1,0 +1,163 @@
+// biome-ignore-all lint/a11y/noRedundantRoles: browsers forget what a table is once it is shown in another way
+// biome-ignore-all lint/a11y/useSemanticElements: for the same reason
+// The entries of a list, as a table. On a phone each one becomes a small card instead.
+
+import { Link } from '@tanstack/react-router'
+import { ArrowDownIcon, ArrowUpIcon } from 'lucide-react'
+import { Fragment, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { ListedEntry } from '../../shared/entries.ts'
+import type { EntryType } from '../../shared/types.ts'
+import type { Group, GroupValue, Order, Shape } from '../../shared/views.ts'
+import { formatMonth } from '../text/format.ts'
+import { findPart, type Named, startingColumns, useCell } from './parts.ts'
+
+interface Props {
+  type: EntryType
+  parts: Named[]
+  shape: Shape
+  onSort: (sort: Order[]) => void
+  items: ListedEntry[]
+  groups: Group[]
+  label: string
+}
+
+export function Table({ type, parts, shape, onSort, items, groups, label }: Props) {
+  const { t } = useTranslation()
+  const cell = useCell(type)
+  const groupName = useGroupName(parts, shape, cell)
+  const title = parts.find(each => each.title)!
+  const columns = (shape.columns ?? startingColumns(type)).flatMap(ref => findPart(parts, ref) ?? [])
+  const all = [title, ...columns]
+
+  const sections: { value: GroupValue | undefined; items: ListedEntry[] }[] = []
+  for (const item of items) {
+    const last = sections.at(-1)
+    if (last && last.value === item.group) last.items.push(item)
+    else sections.push({ value: item.group, items: [item] })
+  }
+  return (
+    <div className="overflow-x-auto rounded-xl border bg-card">
+      <table role="table" aria-label={label} className="w-full text-sm max-sm:block">
+        <thead role="rowgroup" className="max-sm:sr-only">
+          <tr role="row" className="border-b">
+            {all.map(part => (
+              <Heading key={part.ref} part={part} sort={shape.sort} onSort={onSort} />
+            ))}
+          </tr>
+        </thead>
+        {sections.map(({ value, items }) => (
+          <tbody key={JSON.stringify(value ?? null)} role="rowgroup" className="max-sm:block">
+            {value !== undefined && (
+              <tr role="row" className="border-b bg-muted/50 max-sm:block">
+                <th
+                  role="rowheader"
+                  scope="rowgroup"
+                  colSpan={all.length}
+                  className="px-4 py-2 text-start font-medium max-sm:block"
+                >
+                  {groupName(value, items[0]!)}{' '}
+                  <span className="ms-1 font-normal text-muted-foreground">
+                    {groups.find(each => each.value === value)?.entries}
+                  </span>
+                </th>
+              </tr>
+            )}
+            {items.map(entry => (
+              <tr
+                key={entry.id}
+                role="row"
+                className="relative border-b last:border-b-0 focus-within:bg-muted/60 hover:bg-muted/60 max-sm:flex max-sm:flex-wrap max-sm:gap-x-4 max-sm:gap-y-1 max-sm:px-4 max-sm:py-3 in-[tbody:not(:last-child)]:last:border-b"
+              >
+                <td role="cell" className="min-w-40 px-4 py-2.5 font-medium max-sm:basis-full max-sm:p-0 sm:max-w-sm">
+                  <Link
+                    to="/entries/$id"
+                    params={{ id: entry.id }}
+                    // The whole row leads there.
+                    className="line-clamp-2 break-words outline-none after:absolute after:inset-0 focus-visible:underline"
+                  >
+                    {entry.title || t('entry.untitled')}
+                  </Link>
+                </td>
+                {columns.map(part => {
+                  const text = cell(part, entry)
+                  return (
+                    <td
+                      key={part.ref}
+                      role="cell"
+                      className={`max-w-64 truncate px-4 py-2.5 text-muted-foreground max-sm:max-w-full max-sm:p-0 max-sm:empty:hidden ${part.kind === 'number' ? 'sm:text-end sm:tabular-nums' : ''}`}
+                      title={text}
+                    >
+                      {text && (
+                        <Fragment>
+                          <span className="sr-only sm:hidden">{t('list.nameOf', { name: part.name })} </span>
+                          {text}
+                        </Fragment>
+                      )}
+                    </td>
+                  )
+                })}
+              </tr>
+            ))}
+          </tbody>
+        ))}
+      </table>
+    </div>
+  )
+}
+
+/** Sorts by its column: up, down, and then not at all. */
+function Heading({ part, sort, onSort }: { part: Named; sort: Order[]; onSort: Props['onSort'] }) {
+  const { t } = useTranslation()
+  const now = sort[0]?.field === part.ref ? (sort[0].down ? 'descending' : 'ascending') : undefined
+  const next: Order[] =
+    now === 'descending' ? [] : [{ field: part.ref, ...(now === 'ascending' ? { down: true } : {}) }]
+  const Icon = now === 'descending' ? ArrowDownIcon : ArrowUpIcon
+  return (
+    <th
+      role="columnheader"
+      scope="col"
+      aria-sort={now ?? 'none'}
+      className={`p-0 font-medium ${part.kind === 'number' ? 'text-end' : 'text-start'}`}
+    >
+      <button
+        type="button"
+        className="inline-flex max-w-64 items-center gap-1 px-4 py-2.5 outline-none hover:underline focus-visible:underline"
+        title={t('list.sortByThis')}
+        onClick={() => onSort(next)}
+      >
+        <span className="truncate">{part.name}</span>
+        {now && <Icon aria-hidden className="size-3.5 shrink-0" />}
+      </button>
+    </th>
+  )
+}
+
+/** What the entries of a group have in common. */
+function useGroupName(parts: Named[], { group }: Shape, cell: ReturnType<typeof useCell>) {
+  const { t } = useTranslation()
+  const part = group && findPart(parts, group.field)
+  return (value: GroupValue, first: ListedEntry): ReactNode => {
+    if (!part) return String(value)
+    if (value === null) return t('list.nothing', { name: part.name })
+    switch (part.kind) {
+      case 'toggle':
+        return t(value ? 'entry.yes' : 'entry.no')
+      case 'date':
+      case 'date_time':
+      case 'moment':
+        return formatMonth(String(value))
+      case 'choice':
+      case 'choices':
+        return part.options?.find(each => each.id === value)?.name ?? ''
+      case 'tags':
+        return String(value)
+      case 'link':
+        if (value === 'other') return t('entry.hidden')
+        return first.linked.find(each => each.id === value)?.title || t('entry.untitled')
+      default:
+        // Entries of one group can differ in capitals and accents. The first one gives it its name.
+        return cell(part, first)
+    }
+  }
+}

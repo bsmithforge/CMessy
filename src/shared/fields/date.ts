@@ -15,7 +15,7 @@ export function isZone(zone: unknown): zone is string {
   }
 }
 
-const isDay = (text: string) => {
+export const isDay = (text: string) => {
   const time = /^\d{4}-\d\d-\d\d$/.test(text) ? Date.parse(`${text}T00:00:00Z`) : Number.NaN
   // Without this, 31 February would quietly become 3 March.
   return !Number.isNaN(time) && new Date(time).toISOString().startsWith(text)
@@ -65,6 +65,8 @@ export const dateTime: Rules<Moment> = {
     const time = isExact && isDay(isExact[1]!) ? Date.parse(moment.at) : Number.NaN
     return Number.isNaN(time) ? undefined : { at: new Date(time).toISOString(), zone: moment.zone }
   },
+  // The day and the month it belongs to are those of its own time zone, as everyone sees it.
+  sort: ({ at, zone }) => localTime(at, zone),
   toText: ({ at, zone }, _, usual) => localTime(at, zone) + (zone === usual ? '' : ` ${zone}`),
   fromText: (text, _, usual) => {
     const found = /^(\d{4}-\d\d-\d\d)(?:[T ](\d\d:\d\d(?::\d\d)?)(?:\.\d+)?)?(Z|[+-]\d\d:\d\d)?(?: ([\w/+-]+))?$/.exec(

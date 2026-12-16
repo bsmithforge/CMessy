@@ -4,10 +4,12 @@ import { type ExpressionBuilder, type SelectQueryBuilder, sql } from 'kysely'
 import type { ExtraField, LinkBack, Linked, Trace } from '../../shared/entries.ts'
 import { plain } from '../../shared/keys.ts'
 import { isPostgres } from './column-types.ts'
+import { copiesOf, writeWords } from './copies.ts'
 import type { Database } from './database.ts'
 import { newId } from './ids.ts'
 import { readJson, type Tables } from './tables.ts'
-import { mainLanguage } from './values.ts'
+import type { StoredField, StoredType } from './types.ts'
+import { mainLanguage, placeOf } from './values.ts'
 
 /** By the ID of the field, wherever they are stored. */
 export type StoredValues = Record<string, unknown>
@@ -106,20 +108,12 @@ export async function findEntry(db: Database, brand: string, id: string): Promis
   return row && (await readEntries(db, [row], true))[0]
 }
 
-/** Entries of one type, the newest first. Formatted text is left out, which keeps this fast. */
-export async function listEntries(
-  db: Database,
-  brand: string,
-  { type, trashed, after, limit }: { type: string; trashed: boolean; after: string; limit: number },
-): Promise<StoredEntry[]> {
-  const rows = await whole(db, brand)
-    .where('entries.type_id', '=', type)
-    .where('entries.trashed_at', trashed ? 'is not' : 'is', null)
-    .$if(after !== '', query => query.where('entries.id', '<', after))
-    .orderBy('entries.id', 'desc')
-    .limit(limit)
-    .execute()
-  return readEntries(db, rows, false)
+/** Entries in the order of these IDs. Formatted text can be left out, which keeps lists fast. */
+export async function readMany(db: Database, brand: string, ids: string[], withTexts: boolean): Promise<StoredEntry[]> {
+  if (!ids.length) return []
+  const rows = await whole(db, brand).where('entries.id', 'in', ids).execute()
+  const found = new Map((await readEntries(db, rows, withTexts)).map(each => [each.id, each]))
+  return ids.flatMap(each => found.get(each) ?? [])
 }
 
 /** The entry that was added with this, if there is one. */
@@ -152,8 +146,6 @@ export interface Writing {
   keyFollows: boolean
   shared: StoredValues
   own: StoredValues
-  /** Short text without capitals or accents, for sorting. */
-  sort: { shared: Record<string, string>; own: Record<string, string> }
   extra: StoredExtra[]
   /** Only those that changed. An empty one is removed. */
   texts: Record<string, string>
@@ -163,12 +155,13 @@ export interface Writing {
 export async function addEntry(
   db: Database,
   brand: string,
-  type: string,
+  { id: type, fields }: StoredType,
   writing: Writing,
   { by, once }: { by: string; once: string | undefined },
 ): Promise<string> {
   const id = newId()
   const at = new Date().toISOString()
+  const copies = copiesOf(fields, writing)
   await db
     .insertInto('entries')
     .values({
@@ -178,8 +171,9 @@ export async function addEntry(
       key: writing.key,
       key_follows: writing.keyFollows ? 1 : 0,
       values: JSON.stringify(writing.shared),
-      sort: JSON.stringify(writing.sort.shared),
+      sort: JSON.stringify(copies.sort.shared),
       extra: JSON.stringify(writing.extra),
+      extra_values: JSON.stringify(copies.extra),
       once: once ?? null,
       marker: 1,
       created_by: by,
@@ -195,11 +189,12 @@ export async function addEntry(
       entry_id: id,
       language: mainLanguage,
       values: JSON.stringify(writing.own),
-      sort: JSON.stringify(writing.sort.own),
+      sort: JSON.stringify(copies.sort.own),
       marker: 1,
     })
     .execute()
   await writeTexts(db, id, writing.texts)
+  await writeWords(db, id, mainLanguage, copies.words)
   await writeLinks(db, brand, id, writing.links)
   return id
 }
@@ -208,18 +203,21 @@ export async function addEntry(
 export async function changeEntry(
   db: Database,
   brand: string,
+  fields: StoredField[],
   { id, markers: [shared, own] }: StoredEntry,
   writing: Writing,
   { by, raises }: { by: string; raises: { shared: boolean; own: boolean } },
 ): Promise<boolean> {
+  const copies = copiesOf(fields, writing)
   const entry = await db
     .updateTable('entries')
     .set({
       key: writing.key,
       key_follows: writing.keyFollows ? 1 : 0,
       values: JSON.stringify(writing.shared),
-      sort: JSON.stringify(writing.sort.shared),
+      sort: JSON.stringify(copies.sort.shared),
       extra: JSON.stringify(writing.extra),
+      extra_values: JSON.stringify(copies.extra),
       marker: shared + (raises.shared ? 1 : 0),
       changed_by: by,
       changed_at: new Date().toISOString(),
@@ -232,7 +230,7 @@ export async function changeEntry(
     .updateTable('versions')
     .set({
       values: JSON.stringify(writing.own),
-      sort: JSON.stringify(writing.sort.own),
+      sort: JSON.stringify(copies.sort.own),
       marker: own + (raises.own ? 1 : 0),
     })
     .where('entry_id', '=', id)
@@ -241,6 +239,9 @@ export async function changeEntry(
     .executeTakeFirst()
   if (!entry.numUpdatedRows || !version.numUpdatedRows) return false
   await writeTexts(db, id, writing.texts)
+  const untouched = fields.filter(each => placeOf(each) === 'texts' && !(each.id in writing.texts))
+  const keep = untouched.map(each => each.id)
+  await writeWords(db, id, mainLanguage, copies.words, keep)
   await writeLinks(db, brand, id, writing.links)
   return true
 }

@@ -100,8 +100,8 @@ test('an entry is saved while it is written, with every kind of field', async ({
   // Leaving at once still saves, without asking anything.
   await title(page).fill('Night lights')
   await page.getByRole('main').getByRole('link', { name: 'Songs' }).click()
-  await expect(page.getByRole('link', { name: 'Night lights' })).toContainText('Idea')
-  await expect(page.getByRole('link', { name: 'Night lights' })).toContainText('13.5 bpm')
+  await expect(page.getByRole('row', { name: 'Night lights' })).toContainText('Idea')
+  await expect(page.getByRole('row', { name: 'Night lights' })).toContainText('13.5 bpm')
   await page.getByRole('link', { name: 'Places' }).click()
   await page.getByRole('link', { name: 'Old mill' }).click()
   await expect(page.getByRole('heading', { name: 'Linked from' })).toBeVisible()
@@ -117,7 +117,7 @@ test('an entry is saved while it is written, with every kind of field', async ({
     await saved(page)
   }
   await page.getByRole('main').getByRole('link', { name: 'Songs' }).click()
-  await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(3)
+  await expect(page.getByRole('main').getByText('3 entries')).toBeVisible()
 })
 
 test('two people can write in the same entry, and decide where they disagree', async ({ page, browser }) => {

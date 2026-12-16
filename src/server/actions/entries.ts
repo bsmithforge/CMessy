@@ -1,14 +1,7 @@
 // Reading and writing entries.
 
 import { atLeast, type Level } from '../../shared/access.ts'
-import {
-  type Entry,
-  type EntrySummary,
-  type LinkBack,
-  type Linked,
-  sessionMinutes,
-  type Values,
-} from '../../shared/entries.ts'
+import { type Entry, type LinkBack, type Linked, sessionMinutes, type Values } from '../../shared/entries.ts'
 import { type Problem, Refused } from '../../shared/errors.ts'
 import { startValue } from '../../shared/fields/start.ts'
 import { freeKey, isEntryKey, makeKey } from '../../shared/keys.ts'
@@ -21,10 +14,8 @@ import {
   findEntry,
   findOnce,
   linksTo,
-  listEntries,
   nameEntries,
   type StoredEntry,
-  searchTitles,
   similarKeys,
   type Writing,
 } from '../data/entries.ts'
@@ -39,27 +30,9 @@ export interface EntryInput extends ValuesInput {
   key?: string | undefined
 }
 
-export async function entriesOf(
-  { db }: Tools,
-  person: Person,
-  { type: id, trashed, after, limit }: { type: string; trashed: boolean; after: string; limit: number },
-): Promise<EntrySummary[]> {
-  const type = await findType(db, person, id, trashed ? 'edit' : 'view')
-  const entries = await listEntries(db, person.brand.id, { type: id, trashed, after, limit })
-  const targets = await nameEntries(db, person.brand.id, [...new Set(entries.flatMap(each => linksIn(type, each)))])
-  return entries.map(each => summarize(person, type, each, targets))
-}
-
 export async function oneEntry({ db }: Pick<Tools, 'db'>, person: Person, id: string): Promise<Entry> {
   const { entry, type } = await openEntry(db, person, id, 'view')
-  const ids = [...linksIn(type, entry), ...entry.extra.flatMap(each => entry.links[each.id] ?? [])]
-  const targets = await nameEntries(db, person.brand.id, [...new Set(ids)])
-  const summary = summarize(person, type, entry, targets)
-  const extra = entry.extra.map(each => {
-    const value = each.kind === 'link' ? linkValue(entry.links[each.id], summary.linked) : each.value
-    return value === undefined ? each : { ...each, value }
-  })
-  return { ...summary, extra }
+  return show(person, type, entry, await nameEntries(db, person.brand.id, linksOf(type, entry)))
 }
 
 /**
@@ -76,13 +49,15 @@ export async function openEntry(db: Db, person: Person, id: string, needed: Leve
   return { entry, type: type! }
 }
 
-const linksIn = ({ fields }: StoredType, { links }: StoredEntry) =>
-  fields.filter(each => !each.hidden).flatMap(each => links[each.id] ?? [])
+/** Everything an entry links to, apart from fields that were removed. */
+export const linksOf = ({ fields }: StoredType, { links, extra }: StoredEntry) => [
+  ...new Set([...fields.filter(each => !each.hidden), ...extra].flatMap(each => links[each.id] ?? [])),
+]
 const markerOf = ({ markers }: StoredEntry) => markers.join('-')
 
 /** An entry as this person may see it. The targets are what it links to, and maybe what others link to. */
-function summarize(person: Person, type: StoredType, entry: StoredEntry, targets: Linked[]): EntrySummary {
-  const ids = new Set([...linksIn(type, entry), ...entry.extra.flatMap(each => entry.links[each.id] ?? [])])
+export function show(person: Person, type: StoredType, entry: StoredEntry, targets: Linked[]): Entry {
+  const ids = new Set(linksOf(type, entry))
   const seen = targets.filter(each => ids.has(each.id) && levelFor(person, each.type) !== 'none')
   const values: Values = {}
   for (const { id, key, kind, hidden } of type.fields) {
@@ -96,6 +71,10 @@ function summarize(person: Person, type: StoredType, entry: StoredEntry, targets
     key: entry.key,
     title: entry.title,
     values,
+    extra: entry.extra.map(each => {
+      const value = each.kind === 'link' ? linkValue(entry.links[each.id], seen) : each.value
+      return value === undefined ? each : { ...each, value }
+    }),
     linked: seen,
     marker: markerOf(entry),
     added: entry.added,
@@ -135,7 +114,7 @@ export async function makeEntry(
     const key = await chooseKey(db, type, input.key, titleOf(type, change), undefined, problems)
     refuse(problems)
     const writing = { ...change, key, keyFollows: input.key === undefined }
-    const made = await addEntry(db, person.brand.id, id, writing, { by: person.id, once })
+    const made = await addEntry(db, person.brand.id, type, writing, { by: person.id, once })
     const about = { brand: person.brand.id, user: person.id, subject: made, details: { type: id } }
     await record(db, { action: 'entry_added', ...about })
     return oneEntry({ db }, person, made)
@@ -174,7 +153,7 @@ export async function editEntry(
         Object.entries(writing.texts).some(([field, text]) => text !== (entry.texts[field] ?? '')),
     }
     if (raises.shared || raises.own) {
-      const saved = await changeEntry(db, person.brand.id, entry, writing, { by: person.id, raises })
+      const saved = await changeEntry(db, person.brand.id, type.fields, entry, writing, { by: person.id, raises })
       if (!saved) throw changed
       // Writing is saved every few seconds, so it is only recorded once for each session.
       const about = { brand: person.brand.id, user: person.id, subject: id, details: { type: type.id } }
@@ -219,16 +198,10 @@ async function chooseKey(
 }
 
 /** The IDs of the types this person can see, or of those among them that were asked for. */
-function seenTypes(person: Person, asked?: string[]) {
+export function seenTypes(person: Person, asked?: string[]) {
   const seen = person.types.map(each => each.id).filter(each => levelFor(person, each) !== 'none')
   return asked ? seen.filter(each => asked.includes(each)) : seen
 }
-
-export const searchEntries = (
-  { db }: Tools,
-  person: Person,
-  { text, types, limit }: { text: string; types: string[] | undefined; limit: number },
-): Promise<Linked[]> => searchTitles(db, person.brand.id, { text, types: seenTypes(person, types), limit })
 
 export async function linkedFrom(
   { db }: Tools,
