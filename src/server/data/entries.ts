@@ -74,12 +74,14 @@ async function readEntries(db: Database, rows: Row[], withTexts: boolean): Promi
     .selectFrom('links')
     .select(['from_id', 'field_id', 'to_id'])
     .where('from_id', 'in', ids)
+    .where('language', '=', mainLanguage)
     .orderBy('place')
     .execute()
   const files = await db
     .selectFrom('file_uses')
     .select(['entry_id', 'field_id', 'file_id'])
     .where('entry_id', 'in', ids)
+    .where('language', '=', mainLanguage)
     .orderBy('place')
     .execute()
   const texts = withTexts
@@ -295,7 +297,12 @@ async function writeTexts(db: Database, entry: string, texts: Record<string, str
 
 async function writeLinks(db: Database, brand: string, from: string, links: Record<string, string[]>) {
   for (const [field, ids] of Object.entries(links)) {
-    await db.deleteFrom('links').where('from_id', '=', from).where('field_id', '=', field).execute()
+    await db
+      .deleteFrom('links')
+      .where('from_id', '=', from)
+      .where('field_id', '=', field)
+      .where('language', '=', mainLanguage)
+      .execute()
     if (!ids.length) continue
     const same = { brand_id: brand, from_id: from, field_id: field, language: mainLanguage }
     await db

@@ -457,9 +457,27 @@ Left for later steps:
 
 ### 10. History
 
-Opening, describing and restoring earlier copies, with the limit of 50. Each copy names its language, and the values that all languages share have copies of their own, so that [phase 2](phase-2.md) can add languages without rebuilding any.
+Opening, describing and restoring earlier copies.
 
 **Done when** each copy says what changed in plain words, and restoring one never loses the current text.
+
+**What is kept**
+
+- **Whole copies.** What changed is worked out only when someone looks, by comparing two copies. Keeping only the changes would save space, but one damaged change would spoil every copy that builds on it.
+- **A copy from before each editing session,** as described under "Saving". There is always a first one to compare with.
+- **Each copy names its language,** and the values that all languages share have copies of their own. [Phase 2](phase-2.md) can then add languages without rebuilding any.
+- **The text that wasn't chosen in a conflict** becomes a copy too.
+- **The files that a copy uses stay** for as long as the copy does. Being in an old copy doesn't let anyone open a file they couldn't open otherwise.
+- **The newest 50.** Older ones are removed on their own, not during a save, so that saving stays quick.
+
+**What people see**
+
+- A list of copies, each with who, when and what changed in plain words: "Changed Status from To do to Done", "Added 2 photos".
+- Opening one shows it in the normal editor, which can't be changed then, with what was added and taken out marked in the text. Words are split with `Intl.Segmenter`, which browsers already have, so this needs no package and works for languages without spaces.
+- The very first copy is called "First version". Once older ones were removed, the oldest says "Earliest copy kept" instead, because what came before it is unknown.
+- Fields that someone can't see are left out, also from what changed.
+
+**Restoring** is a normal save. The current text becomes a copy first, so it can be undone the same way. If someone else saved meanwhile, it stops and says so, as any other save does.
 
 ### 11. Finish
 
@@ -484,7 +502,7 @@ Permissions are tested in every step from 3 onwards, not left to the end.
 - **Rules:** run against real databases on both engines, each with a fresh one. No pretend databases.
 - **Leaks:** one test tries every address in the API as someone without access. It fails if a new address isn't covered.
 - **Content:** the Markdown files from step 1. Any file that ever breaks is added.
-- **Speed:** 10,000 entries of one type. Filtering, sorting and grouping under 150 ms, search under 600 ms, measured on the CI machine.
+- **Speed:** 10,000 entries of one type. Filtering, sorting and grouping under 150 ms, search under 600 ms. On GitHub, whose machines vary a lot, going over is a warning, and only three times the limit is a failure.
 - **Browser:** five journeys. Set up an install; build a type and add an entry; lose the connection while writing and keep the text; filter, save and share a view with someone restricted; record a running field.
 - **Size:** the spec's limits on memory, image size and start time.
 

@@ -32,7 +32,10 @@ export const placeOf = ({ kind, perLanguage }: Pick<StoredField, 'kind' | 'perLa
 
 const entriesOf = (db: Database, type: string) => db.selectFrom('entries').select('id').where('type_id', '=', type)
 
-/** Reads every value of a field, apart from links and files, also from entries in the trash. Empty ones are left out. */
+/**
+ * Reads every value of a field in every language, apart from links and files, also from entries in the trash.
+ * Empty ones are left out.
+ */
 export async function readField(db: Database, type: string, field: StoredField): Promise<FieldValue[]> {
   const place = placeOf(field)
   if (place === 'texts') {
@@ -76,7 +79,7 @@ export async function readField(db: Database, type: string, field: StoredField):
   return rows.filter(each => each.value !== null).map(each => ({ ...each, value: JSON.parse(each.value!) }))
 }
 
-/** Removes every value of a field. "how" is about the files in it. */
+/** Removes every value of a field, in every language. "how" is about the files in it. */
 export async function clearField(db: Database, type: string, field: StoredField, how: LetGo) {
   const place = placeOf(field)
   await db.deleteFrom('words').where('field_id', '=', field.id).where('entry_id', 'in', entriesOf(db, type)).execute()
@@ -207,7 +210,8 @@ export async function moveField(db: Database, type: string, from: StoredField, t
 export async function titlesOf(db: Database, type: string, fields: StoredField[]): Promise<Map<string, string>> {
   const title = fields.find(each => each.title)!
   const found = await readField(db, type, title)
-  return new Map(found.map(each => [each.entry, each.value as string]))
+  const mine = found.filter(each => each.language === mainLanguage)
+  return new Map(mine.map(each => [each.entry, each.value as string]))
 }
 
 /** The options of a choice that at least one entry uses, or used before if every value was kept. */

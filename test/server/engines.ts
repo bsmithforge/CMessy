@@ -24,8 +24,10 @@ async function openPostgres(): Promise<{ dialect: Dialect; done: () => Promise<v
   await ask(`create database ${name}`)
   const address = new URL(server)
   address.pathname = name
+  // PostgreSQL would compile long queries first, which takes longer than running them does.
+  const options = '-c jit=off'
   return {
-    dialect: new PostgresDialect({ pool: new pg.Pool({ connectionString: address.href }) }),
+    dialect: new PostgresDialect({ pool: new pg.Pool({ connectionString: address.href, options }) }),
     done: () => ask(`drop database ${name}`),
   }
 }

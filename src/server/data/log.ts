@@ -8,6 +8,7 @@ import { logWords } from './copies.ts'
 import type { Database } from './database.ts'
 import { type LetGo, settle } from './files.ts'
 import { newId } from './ids.ts'
+import { mainLanguage } from './languages.ts'
 import { readJson } from './tables.ts'
 import type { StoredField } from './types.ts'
 import { placeOf, readField } from './values.ts'
@@ -385,7 +386,7 @@ export async function newestOf(db: Database, where: Where, field: string): Promi
   )
 }
 
-/** What a field says now in every entry of a type that has a value for it. */
+/** What a field says now in every entry of a type that has a value for it. It is the same in every language. */
 async function readNow(db: Database, type: string, field: StoredField): Promise<Map<string, Newest>> {
   const place = placeOf(field)
   if (place === 'files') {
@@ -393,6 +394,7 @@ async function readNow(db: Database, type: string, field: StoredField): Promise<
       .selectFrom('file_uses')
       .select(['entry_id', 'file_id'])
       .where('field_id', '=', field.id)
+      .where('language', '=', mainLanguage)
       .where('entry_id', 'in', entriesOf(db, { type }))
       .orderBy('place')
       .execute()
@@ -405,6 +407,7 @@ async function readNow(db: Database, type: string, field: StoredField): Promise<
     .selectFrom('links')
     .select(['from_id', 'to_id'])
     .where('field_id', '=', field.id)
+    .where('language', '=', mainLanguage)
     .where('from_id', 'in', entriesOf(db, { type }))
     .orderBy('place')
     .execute()

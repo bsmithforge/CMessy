@@ -38,6 +38,8 @@ Read the step you are working on, and the "left for later" lists of the steps be
 - An action takes `tools`, then the `person` who asks. Queries take the brand, and whatever says what that person can see.
 - Each save is one transaction, with its links, files, search text and activity. Never call the sign-in library inside one, because that freezes the app.
 - Queries have to work on **both SQLite and PostgreSQL**. Version 1 only offers SQLite, but the tests run on both.
+- A query on a table with a `language` names one, unless it is about all of them, as when deleting. Phase 2 depends on this.
+- Never run a query for each item of a list. `test/server/queries.test.ts` counts them.
 
 ## Rules that are easy to break
 
@@ -54,6 +56,7 @@ Read the step you are working on, and the "left for later" lists of the steps be
 - Plain, short words in names, comments, messages and documents. Write for someone who isn't a programmer wherever they might read it.
 - Comments say why, not what. Most code needs none.
 - Match the code around it, and prefer less code.
+- Split a file before it reaches about 600 lines, where one part can stand on its own.
 - Commits have a short title and a list of what changed, as someone using the app would say it.
 
 ## Commands

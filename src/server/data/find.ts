@@ -101,9 +101,11 @@ function pieces(db: Database, { brand, zone, today, seen }: Around) {
   const wordsFrom = ({ key }: Column) =>
     sql`words where words.entry_id = entries.id and words.language = ${mainLanguage} and words.field_id = ${key}`
   const linksFrom = (column: Column) =>
-    sql`links where links.from_id = entries.id and links.field_id = ${column.place === 'extra' ? inside(column).text : column.key}`
+    sql`links where links.from_id = entries.id and links.language = ${mainLanguage}
+      and links.field_id = ${column.place === 'extra' ? inside(column).text : column.key}`
   const filesIn = (column: Column) =>
-    sql`file_uses where file_uses.entry_id = entries.id and file_uses.field_id = ${column.place === 'extra' ? inside(column).text : column.key}`
+    sql`file_uses where file_uses.entry_id = entries.id and file_uses.language = ${mainLanguage}
+      and file_uses.field_id = ${column.place === 'extra' ? inside(column).text : column.key}`
   const targets = sql`links
     inner join entries as target on target.id = links.to_id
     inner join types as target_type on target_type.id = target.type_id
@@ -197,7 +199,7 @@ function pieces(db: Database, { brand, zone, today, seen }: Around) {
     }
   }
 
-  /** Every word has to be somewhere, also in what the options of a choice are called. */
+  /** Every word has to be somewhere, in any language, also in what the options of a choice are called. */
   const says = (text: string, types: Pick<StoredType, 'fields'>[]): Piece<SqlBool>[] => {
     const fields = types.flatMap(type => type.fields)
     const hidden = fields.filter(field => field.hidden).map(field => field.id)
@@ -294,7 +296,7 @@ function pieces(db: Database, { brand, zone, today, seen }: Around) {
       select * from (
         select links.from_id as from_id, links.field_id as field_id, ${targetTitle} as title,
           row_number() over (partition by links.from_id, links.field_id order by links.place) as place
-        from ${targets} where ${only} and ${isSeen}
+        from ${targets} where ${only} and links.language = ${mainLanguage} and ${isSeen}
       ) as numbered where numbered.place = 1
     ) as ${name} on ${same(sql`${name}.from_id`, sql`${name}.field_id`)}`
   }
@@ -354,7 +356,7 @@ function pieces(db: Database, { brand, zone, today, seen }: Around) {
         const all = sql`select distinct links.from_id as entry_id, links.field_id as field_id,
             case when ${isSeen} then links.to_id else 'other' end as value,
             case when ${isSeen} then ${targetTitle} else '' end as title
-          from ${targets} where links.brand_id = ${brand}`
+          from ${targets} where links.brand_id = ${brand} and links.language = ${mainLanguage}`
         const part = sql.ref('parts.value')
         return {
           value: part,

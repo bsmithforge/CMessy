@@ -83,6 +83,8 @@ Version 1 offers only SQLite. PostgreSQL follows, and people must be able to mov
 - Nothing depends on a feature only one engine has. Where they behave differently, the app does the work itself. Search, for example, uses a plain copy of the text with accents and capitals removed, so "ete" finds "Été" on either.
 - The automated tests run on both engines, even before PostgreSQL is offered.
 - Backups don't depend on the engine. Swapping means: back up, change the setting, restore.
+- Connections to PostgreSQL switch off its JIT, which compiles long queries before running them. Here that takes longer than the query itself: searching everything took 534 ms with it and 176 ms without.
+- PostgreSQL runs several saves at once, and SQLite one at a time. Saves that touch the same file wait for each other. Before PostgreSQL is offered, a save it gives up because two waited for each other has to be tried again, and the clean-up of files has to wait for saves too.
 
 ### Filtering on anything
 

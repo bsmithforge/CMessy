@@ -3,6 +3,7 @@
 import { type ExpressionBuilder, sql } from 'kysely'
 import { daysInTrash } from '../../shared/entries.ts'
 import type { FileInfo } from '../../shared/files.ts'
+import { isPostgres } from './column-types.ts'
 import type { Database } from './database.ts'
 import { mainLanguage } from './languages.ts'
 import type { Tables } from './tables.ts'
@@ -136,6 +137,8 @@ export async function usesOf(db: Database, file: string): Promise<Use[]> {
     .selectFrom('file_uses')
     .innerJoin('entries', 'entries.id', 'file_uses.entry_id')
     .select(['entries.id as entry', 'entries.type_id as type', 'entries.trashed_at', 'file_uses.field_id as field'])
+    // Several languages of one text can use it.
+    .distinct()
     .where('file_uses.file_id', '=', file)
     .orderBy('entries.id', 'desc')
     .execute()
@@ -152,6 +155,15 @@ export async function usesOf(db: Database, file: string): Promise<Use[]> {
     ...inFields.map(each => ({ ...each, removed: false })),
     ...inLogs.map(({ removed_at, ...each }) => ({ ...each, removed: removed_at !== null })),
   ].map(({ trashed_at, ...each }) => ({ ...each, trashed: trashed_at !== null }))
+}
+
+/**
+ * Makes other saves wait before they work out whether these files are still used. Otherwise two at
+ * once wouldn't see each other's changes. The built-in database only does one save at a time anyway.
+ */
+async function holdFiles(db: Database, ids: string[]) {
+  if (isPostgres(db))
+    await db.selectFrom('files').select('id').where('id', 'in', ids).orderBy('id').forNoKeyUpdate().execute()
 }
 
 /**
@@ -173,6 +185,8 @@ export async function giveUpFile(db: Database, id: string) {
     .set(({ eb }) => ({ marker: eb('marker', '+', 1) }))
     .where('id', 'in', logs)
     .execute()
+  // After the entries, because every other save holds its entry first too. The other way round, both could wait for ever.
+  await holdFiles(db, [id])
   await db.deleteFrom('file_uses').where('file_id', '=', id).execute()
   await db.deleteFrom('log_files').where('file_id', '=', id).execute()
   await db.updateTable('files').set({ remove_at: new Date().toISOString() }).where('id', '=', id).execute()
@@ -183,13 +197,14 @@ export type LetGo = { by: string | undefined } | 'for good'
 
 /** Works out whether these files are still used, after something that had them changed. */
 export async function settle(db: Database, files: Iterable<string>, how: LetGo) {
-  const all = [...new Set(files)]
+  const all = [...new Set(files)].sort()
   const left =
     how === 'for good'
       ? { remove_at: new Date().toISOString(), let_go_by: null }
       : { remove_at: afterWait(), let_go_by: how.by ?? null }
   for (let i = 0; i < all.length; i += 500) {
     const some = all.slice(i, i + 500)
+    await holdFiles(db, some)
     await db
       .updateTable('files')
       .set({ remove_at: null, let_go_by: null })
@@ -229,9 +244,13 @@ export async function writeFiles(
 ) {
   const fields = Object.keys(files)
   if (!fields.length) return
-  const inFields = db.selectFrom('file_uses').select('file_id').where('entry_id', '=', entry)
-  const before = await inFields.where('field_id', 'in', fields).execute()
-  await db.deleteFrom('file_uses').where('entry_id', '=', entry).where('field_id', 'in', fields).execute()
+  const before = await db
+    .deleteFrom('file_uses')
+    .where('entry_id', '=', entry)
+    .where('field_id', 'in', fields)
+    .where('language', '=', mainLanguage)
+    .returning('file_id')
+    .execute()
   const rows = Object.entries(files).flatMap(([field_id, ids]) =>
     ids.map((file_id, place) => ({
       ...{ brand_id: brand, entry_id: entry, field_id, language: mainLanguage },

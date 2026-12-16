@@ -158,6 +158,10 @@ async function fill(db: Database, brand: string, user: string, typeId: string, c
   return made
 }
 
+/** GitHub's machines can be half as fast from one run to the next, so there a slow list is only a warning. */
+const onGitHub = process.env.GITHUB_ACTIONS === 'true'
+const farTooSlow = 3
+
 onBothEngines('with 10,000 entries', db => {
   test('lists and searches stay quick', { timeout: 240_000 }, async () => {
     const { owner } = await setUpInstall(db())
@@ -250,6 +254,7 @@ onBothEngines('with 10,000 entries', db => {
     expect(without.items.length).toBeGreaterThan(0)
 
     const slow: string[] = []
+    const warnings: string[] = []
     const measured: string[] = []
     for (const [name, path, limit] of limits) {
       const times: number[] = []
@@ -261,9 +266,12 @@ onBothEngines('with 10,000 entries', db => {
       // The quickest says the most about the code, because other work only ever adds to it.
       const best = Math.round(Math.min(...times))
       measured.push(`${best} ms ${name}`)
-      if (best > limit) slow.push(`${name} took ${best} ms, and the limit is ${limit}`)
+      const isWarning = onGitHub && best <= limit * farTooSlow
+      if (best > limit) (isWarning ? warnings : slow).push(`${name} took ${best} ms, and the limit is ${limit}`)
     }
     if (process.env.SHOW_SPEED) console.info(measured.join('\n'))
+    // GitHub shows these beside the run. Each has to start its own line, so the first one can't follow a colour code.
+    if (warnings.length) console.info(['', ...warnings.map(each => `::warning title=Slow::${each}`)].join('\n'))
     expect(slow).toEqual([])
   })
 })
