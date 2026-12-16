@@ -1,7 +1,7 @@
 // The formatting an entry's text can have. Only what Markdown can hold is allowed,
 // so anything written in the editor can be saved and reopened unchanged.
 
-import { Extension, Node, getSchema, type Extensions } from '@tiptap/core'
+import { Extension, type Extensions, getSchema, Node } from '@tiptap/core'
 import { Code } from '@tiptap/extension-code'
 import { Image } from '@tiptap/extension-image'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
@@ -27,8 +27,16 @@ const BlockOrigin = Extension.create({
   addGlobalAttributes: () => [
     {
       types: [
-        'paragraph', 'heading', 'bulletList', 'orderedList', 'taskList',
-        'blockquote', 'codeBlock', 'horizontalRule', 'table', 'locked',
+        'paragraph',
+        'heading',
+        'bulletList',
+        'orderedList',
+        'taskList',
+        'blockquote',
+        'codeBlock',
+        'horizontalRule',
+        'table',
+        'locked',
       ],
       attributes: { block: { default: null, rendered: false } },
     },

@@ -1,0 +1,8 @@
+*
+!package.json
+!package-lock.json
+!vite.config.ts
+!vite.server.config.ts
+!src
+!LICENSE
+!tsconfig.json

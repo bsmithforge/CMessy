@@ -1,0 +1,59 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": { "includes": ["**", "!!**/dist", "!test/content", "!package-lock.json", "!**/*.svg", "!**/*.md"] },
+  "formatter": { "indentStyle": "space", "lineWidth": 120 },
+  "javascript": {
+    "formatter": { "quoteStyle": "single", "semicolons": "asNeeded", "arrowParentheses": "asNeeded" }
+  },
+  "css": { "parser": { "tailwindDirectives": true } },
+  "linter": { "rules": { "preset": "recommended", "style": { "noNonNullAssertion": "off" } } },
+  "assist": { "actions": { "source": { "organizeImports": "on" } } },
+  "overrides": [
+    {
+      "includes": ["src/web/parts/**"],
+      "linter": { "rules": { "a11y": { "noLabelWithoutControl": "off", "useSemanticElements": "off" } } }
+    },
+    { "includes": ["src/web/look.css"], "linter": { "rules": { "complexity": { "noImportantStyles": "off" } } } },
+    {
+      "includes": ["src/server/**", "!src/server/data/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["kysely", "kysely/*", "node:sqlite"],
+                    "message": "Only src/server/data may talk to the database."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/web/**", "src/shared/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**/server/**", "node:*"],
+                    "message": "This code also runs in the browser, so it can't use the server's."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

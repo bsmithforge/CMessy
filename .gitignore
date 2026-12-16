@@ -23,3 +23,7 @@ coverage/
 # Personal editor and tool settings
 .DS_Store
 .claude/settings.local.json
+
+# Browser test output
+test-results/
+playwright-report/

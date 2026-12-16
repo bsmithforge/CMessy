@@ -1,0 +1,90 @@
+import { setTimeout as pause } from 'node:timers/promises'
+import { expect, test } from 'vitest'
+import { checkVersion, type Database, save, update } from '../../src/server/data/database.ts'
+import { readJson } from '../../src/server/data/tables.ts'
+import { onBothEngines } from './engines.ts'
+
+const put = (db: Database, name: string, value: unknown = {}) =>
+  db
+    .insertInto('install_settings')
+    .values({ name, value: JSON.stringify(value) })
+    .execute()
+const names = async (db: Database) =>
+  (await db.selectFrom('install_settings').select('name').orderBy('name').execute()).map(each => each.name)
+
+onBothEngines('saving', db => {
+  test('a save that fails leaves nothing behind', async () => {
+    await expect(
+      save(db(), async db => {
+        await put(db, 'a')
+        await pause(5)
+        await put(db, 'b')
+        throw new Error('stop')
+      }),
+    ).rejects.toThrow('stop')
+    expect(await names(db())).toEqual([])
+  })
+
+  test('a save inside another one joins it', async () => {
+    await expect(
+      save(db(), async inside => {
+        await put(inside, 'a')
+        await save(db(), async db => {
+          await put(db, 'b')
+        })
+        throw new Error('stop')
+      }),
+    ).rejects.toThrow('stop')
+    expect(await names(db())).toEqual([])
+  })
+
+  test('one save failing does not undo another at the same time', async () => {
+    const fails = save(db(), async db => {
+      await put(db, 'a')
+      await pause(20)
+      throw new Error('stop')
+    })
+    await pause(5)
+    const works = save(db(), async db => {
+      await put(db, 'b')
+    })
+    await expect(fails).rejects.toThrow('stop')
+    await works
+    expect(await names(db())).toEqual(['b'])
+  })
+
+  test('a query that goes around an open save fails at once, instead of waiting for ever', async () => {
+    await expect(
+      save(db(), async () => {
+        await put(db(), 'a')
+      }),
+    ).rejects.toThrow('inside a save')
+    await put(db(), 'b')
+    expect(await names(db())).toEqual(['b'])
+  })
+
+  test('stored details come back as they were', async () => {
+    const value = { text: '[not a list] {"nor": this}', list: [1, null, 'é'], deep: { on: true } }
+    await put(db(), 'a', value)
+    const { value: stored } = await db().selectFrom('install_settings').select('value').executeTakeFirstOrThrow()
+    expect(readJson(stored)).toEqual(value)
+  })
+})
+
+onBothEngines('updating', db => {
+  test('does nothing when there is nothing to do', async () => {
+    await put(db(), 'a')
+    expect(await checkVersion(db())).toBe('current')
+    await update(db())
+    expect(await names(db())).toEqual(['a'])
+  })
+
+  test('refuses a database from a newer version', async () => {
+    await db()
+      .withTables<{ kysely_migration: { name: string; timestamp: string } }>()
+      .insertInto('kysely_migration')
+      .values({ name: '9999-future', timestamp: 'now' })
+      .execute()
+    await expect(checkVersion(db())).rejects.toThrow('newer version')
+  })
+})

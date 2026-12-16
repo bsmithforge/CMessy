@@ -1,0 +1,191 @@
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs'
+import { setImmediate as pause } from 'node:timers/promises'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { makeBackup, restoreBackup } from '../../src/server/backup.ts'
+import type { Database } from '../../src/server/data/database.ts'
+import { looksTemporary, openFolder, places } from '../../src/server/data/folder.ts'
+import { migrations } from '../../src/server/data/migrations/index.ts'
+import { temporaryFolder } from './temporary.ts'
+
+vi.spyOn(console, 'log').mockImplementation(() => {})
+
+const put = (db: Database, name: string) => db.insertInto('install_settings').values({ name, value: '{}' }).execute()
+const names = async (db: Database) =>
+  (await db.selectFrom('install_settings').select('name').orderBy('name').execute()).map(each => each.name)
+
+/** Makes an install with one setting and one uploaded file, then stops it. */
+async function install(name = 'kept') {
+  const folder = temporaryFolder()
+  const opened = await openFolder(folder)
+  await put(opened.db, name)
+  writeFileSync(`${places(folder).files}/photo.jpg`, name)
+  await opened.close()
+  return { folder, place: places(folder), secret: opened.secret }
+}
+
+async function contents(folder: string) {
+  const { db, secret, close } = await openFolder(folder)
+  const found = { names: await names(db), secret, photo: readFileSync(`${places(folder).files}/photo.jpg`, 'utf8') }
+  await close()
+  return found
+}
+
+describe('opening the data folder', () => {
+  test('everything is still there the next time', async () => {
+    const { folder, place, secret } = await install()
+    expect(secret).toHaveLength(43)
+    expect(statSync(place.secret).mode & 0o777).toBe(0o600)
+    expect(await contents(folder)).toEqual({ names: ['kept'], secret, photo: 'kept' })
+  })
+
+  test('only one copy of the app can use it', async () => {
+    const folder = temporaryFolder()
+    const { close } = await openFolder(folder)
+    await expect(restoreBackup(folder, folder)).rejects.toThrow('already running')
+    await close()
+    await (await openFolder(folder)).close()
+  })
+
+  test.each(['database-missing', 'database-empty', 'only-helper-files'])(
+    'refuses to start with nothing: %s',
+    async how => {
+      const { folder, place } = await install()
+      if (how === 'database-empty') truncateSync(place.database)
+      else rmSync(place.database)
+      if (how === 'only-helper-files') {
+        rmSync(place.secret)
+        rmSync(place.files, { recursive: true })
+        writeFileSync(`${place.database}-wal`, 'x')
+      }
+      await expect(openFolder(folder)).rejects.toThrow('missing or empty')
+    },
+  )
+
+  test('refuses a damaged database, and leaves it as it was', async () => {
+    for (const damage of ['start', 'middle'] as const) {
+      const { folder, place } = await install()
+      const bytes = readFileSync(place.database)
+      bytes.fill(0x5a, ...((damage === 'start' ? [0, 64] : [4096, bytes.length - 4096]) as [number, number]))
+      writeFileSync(place.database, bytes)
+      await expect(openFolder(folder), damage).rejects.toThrow('damaged')
+      expect(readFileSync(place.database).equals(bytes)).toBe(true)
+    }
+  })
+})
+
+describe('updating the database', () => {
+  afterEach(() => {
+    delete migrations['9000-test']
+  })
+
+  test('keeps a copy from before, and only the newest three', async () => {
+    const { folder, place } = await install()
+    for (const day of [1, 2, 3]) {
+      await makeBackup(folder)
+      writeFileSync(`${place.backups}/before-update-2020-01-0${day}-000000.db`, '')
+    }
+    migrations['9000-test'] = { up: db => db.schema.createTable('extra').addColumn('a', 'text').execute() }
+    expect((await contents(folder)).names).toEqual(['kept'])
+    const copies = readdirSync(place.backups)
+      .filter(name => name.startsWith('before-update-'))
+      .sort()
+    expect(copies).toHaveLength(3)
+    expect(copies[0]).toContain('2020-01-02')
+
+    // The copy can be put back, and has none of the update in it.
+    await restoreBackup(folder, copies[2]!)
+    delete migrations['9000-test']
+    expect((await contents(folder)).names).toEqual(['kept'])
+  })
+
+  test('an update that fails changes nothing', async () => {
+    const { folder } = await install()
+    migrations['9000-test'] = {
+      async up(db) {
+        await db.schema.createTable('extra').addColumn('a', 'text').execute()
+        await db.deleteFrom('install_settings').execute()
+        throw new Error('bad update')
+      },
+    }
+    await expect(openFolder(folder)).rejects.toThrow('bad update')
+    delete migrations['9000-test']
+    const { db, close } = await openFolder(folder)
+    expect(await names(db)).toEqual(['kept'])
+    expect((await db.introspection.getTables()).map(table => table.name)).not.toContain('extra')
+    await close()
+  })
+
+  test('refuses a database from a newer version', async () => {
+    const { folder } = await install()
+    migrations['9000-test'] = { up: async () => {} }
+    await (await openFolder(folder)).close()
+    delete migrations['9000-test']
+    await expect(openFolder(folder)).rejects.toThrow('newer version')
+  })
+})
+
+describe('backups', () => {
+  test('are complete, even while the app is saving', async () => {
+    const { folder, secret } = await install()
+    const { db, close } = await openFolder(folder)
+    let saving = true
+    const busy = (async () => {
+      for (let i = 0; saving; i++) {
+        await put(db, `later-${i}`)
+        await pause()
+      }
+    })()
+    const backup = await makeBackup(folder)
+    saving = false
+    await busy
+    await close()
+
+    const elsewhere = temporaryFolder()
+    expect(await restoreBackup(elsewhere, backup)).toBeUndefined()
+    const restored = await contents(elsewhere)
+    expect(restored).toMatchObject({ secret, photo: 'kept' })
+    expect(restored.names).toContain('kept')
+    expect(readdirSync(elsewhere).sort()).toEqual(['backups', 'database.db', 'files', 'running.lock', 'secret'])
+  })
+
+  test('restoring keeps what was there before', async () => {
+    const { folder } = await install('first')
+    const backup = (await makeBackup(folder)).split('/').at(-1)!
+    const { db, close } = await openFolder(folder)
+    await put(db, 'second')
+    writeFileSync(`${places(folder).files}/photo.jpg`, 'changed')
+    await close()
+
+    const replaced = await restoreBackup(folder, backup)
+    expect(await contents(folder)).toMatchObject({ names: ['first'], photo: 'first' })
+    await restoreBackup(folder, replaced!)
+    expect(await contents(folder)).toMatchObject({ names: ['first', 'second'], photo: 'changed' })
+  })
+
+  test('a bad backup never replaces anything', async () => {
+    const { folder } = await install()
+    const other = await install('other')
+    const bad = await makeBackup(other.folder)
+    const database = readFileSync(`${bad}/database.db`)
+    writeFileSync(`${bad}/database.db`, database.fill(0x5a, 4096, database.length - 4096))
+    await expect(restoreBackup(folder, bad)).rejects.toThrow('damaged')
+    writeFileSync(`${bad}/database.db`, '')
+    await expect(restoreBackup(folder, bad)).rejects.toThrow('empty')
+    await expect(restoreBackup(folder, temporaryFolder())).rejects.toThrow("isn't a CMessy backup")
+    await expect(restoreBackup(folder, 'nowhere')).rejects.toThrow('There is no backup')
+    expect((await contents(folder)).names).toEqual(['kept'])
+    expect(existsSync(`${folder}/restoring`)).toBe(false)
+  })
+})
+
+test('knows when the folder would vanish with its container', () => {
+  const root = '1 0 0:1 / / rw - overlay overlay rw'
+  const volume = '2 1 8:1 /volumes/x /data rw,relatime - ext4 /dev/sda1 rw'
+  expect(looksTemporary('/data', [root])).toBe(true)
+  expect(looksTemporary('/data', [root, volume])).toBe(false)
+  expect(looksTemporary('/data/inside', [root, volume])).toBe(false)
+  expect(looksTemporary('/database', [root, volume])).toBe(true)
+  expect(looksTemporary('/data', [root, volume.replace('ext4', 'tmpfs')])).toBe(true)
+  expect(looksTemporary('/home/me/data', [root.replaceAll('overlay', 'ext4')])).toBe(false)
+  expect(looksTemporary('/data', [])).toBe(false)
+})

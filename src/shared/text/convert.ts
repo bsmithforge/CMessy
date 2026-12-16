@@ -1,12 +1,10 @@
 // Translates between Markdown's structure (mdast) and the editor's document.
 
 import type { JSONContent } from '@tiptap/core'
-import type {
-  Definition, List, ListItem, Nodes, PhrasingContent, RootContent, TableRow,
-} from 'mdast'
-import { gfmFromMarkdown, gfmToMarkdown } from 'mdast-util-gfm'
+import type { Definition, List, ListItem, Nodes, PhrasingContent, RootContent, TableRow } from 'mdast'
 import { fromMarkdown } from 'mdast-util-from-markdown'
-import { toMarkdown, type Options } from 'mdast-util-to-markdown'
+import { gfmFromMarkdown, gfmToMarkdown } from 'mdast-util-gfm'
+import { type Options, toMarkdown } from 'mdast-util-to-markdown'
 import { gfm } from 'micromark-extension-gfm'
 
 export type Definitions = Map<string, Definition>
@@ -27,13 +25,13 @@ const style: Options = {
 }
 
 /** The characters that start list items, such as "-" and the "." in "1." */
-export interface Markers { bullet: '-' | '*' | '+'; number: '.' | ')' }
+export interface Markers {
+  bullet: '-' | '*' | '+'
+  number: '.' | ')'
+}
 
 export const writeMarkdown = (node: RootContent, { bullet, number }: Markers) =>
-  toMarkdown(
-    { type: 'root', children: [node] },
-    { ...style, bullet, bulletOrdered: number },
-  ).replace(/\n$/, '')
+  toMarkdown({ type: 'root', children: [node] }, { ...style, bullet, bulletOrdered: number }).replace(/\n$/, '')
 
 // ---------------------------------------------------------------- to the editor
 
@@ -46,10 +44,7 @@ export function blockToEditor(node: Nodes, defs: Definitions): JSONContent {
     case 'paragraph':
       return withContent({ type: 'paragraph' }, inlineToEditor(node.children, defs))
     case 'heading':
-      return withContent(
-        { type: 'heading', attrs: { level: node.depth } },
-        inlineToEditor(node.children, defs),
-      )
+      return withContent({ type: 'heading', attrs: { level: node.depth } }, inlineToEditor(node.children, defs))
     case 'thematicBreak':
       return { type: 'horizontalRule' }
     case 'blockquote':
@@ -77,8 +72,7 @@ export function blockToEditor(node: Nodes, defs: Definitions): JSONContent {
   }
 }
 
-const withContent = (node: JSONContent, content: JSONContent[]) =>
-  content.length ? { ...node, content } : node
+const withContent = (node: JSONContent, content: JSONContent[]) => (content.length ? { ...node, content } : node)
 
 const blocksToEditor = (nodes: Nodes[], defs: Definitions) =>
   nodes.length ? nodes.map(node => blockToEditor(node, defs)) : [{ type: 'paragraph' }]
@@ -104,17 +98,13 @@ function itemToEditor(item: ListItem, defs: Definitions): JSONContent {
     : { type: 'taskItem', attrs: { checked: item.checked }, content }
 }
 
-const rowToEditor = (
-  row: TableRow, header: boolean, align: (string | null)[], defs: Definitions,
-): JSONContent => ({
+const rowToEditor = (row: TableRow, header: boolean, align: (string | null)[], defs: Definitions): JSONContent => ({
   type: 'tableRow',
   // A short row is filled up, as every Markdown reader does.
   content: Array.from({ length: Math.max(align.length, row.children.length) }, (_, i) => ({
     type: header ? 'tableHeader' : 'tableCell',
     attrs: { align: align[i] ?? null },
-    content: [
-      withContent({ type: 'paragraph' }, inlineToEditor(row.children[i]?.children ?? [], defs)),
-    ],
+    content: [withContent({ type: 'paragraph' }, inlineToEditor(row.children[i]?.children ?? [], defs))],
   })),
 })
 
@@ -201,8 +191,11 @@ export function blockFromEditor(node: JSONContent): RootContent | undefined {
     case 'orderedList':
     case 'taskList': {
       // A second paragraph in an item needs a blank line, which makes the whole list loose.
-      const spread = Boolean(node.attrs?.loose) || children.some(item =>
-        item.content?.some((part, i) => i > 0 && part.type === 'paragraph' && blockFromEditor(part)))
+      const spread =
+        Boolean(node.attrs?.loose) ||
+        children.some(item =>
+          item.content?.some((part, i) => i > 0 && part.type === 'paragraph' && blockFromEditor(part)),
+        )
       return {
         type: 'list',
         ordered: node.type === 'orderedList',
@@ -225,7 +218,8 @@ export function blockFromEditor(node: JSONContent): RootContent | undefined {
           children: (row.content ?? []).map(cell => ({
             type: 'tableCell',
             children: inlineFromEditor(
-              (cell.content ?? []).flatMap(part => part.content ?? [])
+              (cell.content ?? [])
+                .flatMap(part => part.content ?? [])
                 .map(part => (part.type === 'hardBreak' ? { type: 'text', text: ' ' } : part)),
             ),
           })),
@@ -238,13 +232,15 @@ export function blockFromEditor(node: JSONContent): RootContent | undefined {
   }
 }
 
-const blocksFromEditor = (nodes: JSONContent[]) =>
-  nodes.map(blockFromEditor).filter(node => node !== undefined)
+const blocksFromEditor = (nodes: JSONContent[]) => nodes.map(blockFromEditor).filter(node => node !== undefined)
 
 /** [[Page]] is written as it is. Escaping it, as Markdown would, breaks it for notes apps. */
 const wikiLink = /(!?\[\[[^[\]\n*<>&\\`~]+\]\](?![([:]))/
 
-interface Piece { node: PhrasingContent; marks: Mark[] }
+interface Piece {
+  node: PhrasingContent
+  marks: Mark[]
+}
 
 function inlineFromEditor(nodes: JSONContent[]): PhrasingContent[] {
   const pieces = nodes.flatMap((node): Piece[] => {
@@ -257,10 +253,13 @@ function inlineFromEditor(nodes: JSONContent[]): PhrasingContent[] {
     }
     const value = oneLine(node.text ?? '')
     if (marks.length !== rest.length) return [{ node: { type: 'inlineCode', value }, marks: rest }]
-    return value.split(wikiLink).filter(Boolean).map(part => ({
-      node: { type: wikiLink.test(part) ? 'html' : 'text', value: part },
-      marks,
-    }))
+    return value
+      .split(wikiLink)
+      .filter(Boolean)
+      .map(part => ({
+        node: { type: wikiLink.test(part) ? 'html' : 'text', value: part },
+        marks,
+      }))
   })
   return nest(trimEdges(pieces))
 }
@@ -292,8 +291,9 @@ function nest(pieces: Piece[]): PhrasingContent[] {
       return end < 0 ? rest.length : end
     }
     // When two cover the same stretch, the link goes inside: **[like this](...)**
-    const [mark] = [...piece.marks].sort((a, b) =>
-      reach(b) - reach(a) || Number(a.type === 'link') - Number(b.type === 'link'))
+    const [mark] = [...piece.marks].sort(
+      (a, b) => reach(b) - reach(a) || Number(a.type === 'link') - Number(b.type === 'link'),
+    )
 
     if (!mark) {
       const last = out.at(-1)
@@ -303,7 +303,8 @@ function nest(pieces: Piece[]): PhrasingContent[] {
       continue
     }
 
-    const run = rest.splice(0, reach(mark))
+    const run = rest
+      .splice(0, reach(mark))
       .map(({ node, marks }) => ({ node, marks: marks.filter(other => !sameMark(other, mark)) }))
     if (mark.type === 'link') {
       out.push(wrap(mark, nest(run)))
@@ -341,12 +342,21 @@ function takeSpaces(run: Piece[], end: 0 | -1, edge: RegExp): Piece[] {
 
 function wrap(mark: Mark, children: PhrasingContent[]): PhrasingContent {
   switch (mark.type) {
-    case 'bold': return { type: 'strong', children }
-    case 'italic': return { type: 'emphasis', children }
-    case 'strike': return { type: 'delete', children }
+    case 'bold':
+      return { type: 'strong', children }
+    case 'italic':
+      return { type: 'emphasis', children }
+    case 'strike':
+      return { type: 'delete', children }
     case 'link':
-      return { type: 'link', url: mark.attrs?.href ?? '', title: mark.attrs?.title ?? null, children: children as never }
-    default: throw new Error(`The editor has unknown formatting: ${mark.type}`)
+      return {
+        type: 'link',
+        url: mark.attrs?.href ?? '',
+        title: mark.attrs?.title ?? null,
+        children: children as never,
+      }
+    default:
+      throw new Error(`The editor has unknown formatting: ${mark.type}`)
   }
 }
 
@@ -363,16 +373,25 @@ export function meaning(node: Nodes, defs: Definitions): unknown {
     case 'code':
       return ['code', node.lang ?? '', node.meta ?? '', node.value.replace(/\r\n?/g, '\n')]
     case 'list':
-      return ['list', node.ordered ? (node.start ?? 1) : false,
+      return [
+        'list',
+        node.ordered ? (node.start ?? 1) : false,
         Boolean(node.spread || node.children.some(item => item.spread)),
-        node.children.map(item => meaning(item, defs))]
+        node.children.map(item => meaning(item, defs)),
+      ]
     case 'listItem':
       return ['item', node.checked ?? null, node.children.map(child => meaning(child, defs))]
     case 'table': {
       const columns = node.align?.length ?? 0
-      return ['table', node.align ?? [], node.children.map(row =>
-        Array.from({ length: Math.max(columns, row.children.length) }, (_, i) =>
-          inlineMeaning(row.children[i]?.children ?? [], defs)))]
+      return [
+        'table',
+        node.align ?? [],
+        node.children.map(row =>
+          Array.from({ length: Math.max(columns, row.children.length) }, (_, i) =>
+            inlineMeaning(row.children[i]?.children ?? [], defs),
+          ),
+        ),
+      ]
     }
     case 'html':
       return ['html', node.value]
@@ -396,14 +415,20 @@ function inlineMeaning(nodes: Nodes[], defs: Definitions): [string, string][] {
     }
     const address = (to?: { url: string; title?: string | null }) => JSON.stringify([to?.url, to?.title ?? ''])
     switch (node.type) {
-      case 'text': return add(oneLine(node.value), marks)
-      case 'inlineCode': return add(oneLine(node.value), [...marks, 'code'])
-      case 'link': return inside(`link${address(node)}`)
-      case 'linkReference': return inside(`link${address(defs.get(node.identifier))}`)
-      case 'image': return add(`image${address(node)}${node.alt ?? ''}`, [...marks, 'image'])
+      case 'text':
+        return add(oneLine(node.value), marks)
+      case 'inlineCode':
+        return add(oneLine(node.value), [...marks, 'code'])
+      case 'link':
+        return inside(`link${address(node)}`)
+      case 'linkReference':
+        return inside(`link${address(defs.get(node.identifier))}`)
+      case 'image':
+        return add(`image${address(node)}${node.alt ?? ''}`, [...marks, 'image'])
       case 'imageReference':
         return add(`image${address(defs.get(node.identifier))}${node.alt ?? ''}`, [...marks, 'image'])
-      case 'break': return add('\n', ['break'])
+      case 'break':
+        return add('\n', ['break'])
       default:
         return 'children' in node ? inside(node.type) : add(JSON.stringify(node), [node.type])
     }

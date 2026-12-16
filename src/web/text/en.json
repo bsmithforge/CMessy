@@ -1,0 +1,19 @@
+{
+  "close": "Close",
+  "cancel": "Cancel",
+  "tryAgain": "Try again",
+  "theme": {
+    "label": "Light or dark",
+    "system": "Same as this device",
+    "light": "Light",
+    "dark": "Dark"
+  },
+  "start": {
+    "title": "CMessy is running",
+    "next": "Setting up your account comes in the next version. There is nothing else to do here yet.",
+    "checking": "Checking the database",
+    "working": "The database is working",
+    "problemTitle": "CMessy can't reach its server",
+    "problem": "It may be restarting. If this doesn't go away, look at the server's log."
+  }
+}

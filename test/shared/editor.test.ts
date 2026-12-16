@@ -6,7 +6,10 @@ import { splitFile } from '../../src/shared/text/file.ts'
 import { textExtensions } from '../../src/shared/text/schema.ts'
 
 const folder = new URL('../content/', import.meta.url)
-const files = readdirSync(folder).map(name => ({ name, text: splitFile(readFileSync(new URL(name, folder), 'utf8')).text }))
+const files = readdirSync(folder).map(name => ({
+  name,
+  text: splitFile(readFileSync(new URL(name, folder), 'utf8')).text,
+}))
 
 function open(markdown: string) {
   const editor = new Editor({ element: null, extensions: textExtensions, content: openText(markdown).doc })
@@ -50,8 +53,9 @@ describe('in the real editor', () => {
     cursorAfter(editor, 'Some words')
     editor.commands.splitBlock()
     type(editor, 'New one.')
-    expect(saveText(before, editor.getJSON()))
-      .toBe('* One\n* Two\n\nSome words here.\n\nNew one.\n\n\nLast __line__.\n')
+    expect(saveText(before, editor.getJSON())).toBe(
+      '* One\n* Two\n\nSome words here.\n\nNew one.\n\n\nLast __line__.\n',
+    )
   })
 
   test('adding a list item keeps the style of the list', () => {

@@ -1,0 +1,103 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/bricolage-grotesque/wght.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Every colour follows from --brand, so changing the look means changing one value. */
+:root {
+  --brand: oklch(0.47 0.085 220);
+  color-scheme: light;
+
+  --background: oklch(from var(--brand) 0.982 min(c, 0.005) h);
+  --foreground: oklch(from var(--brand) 0.24 min(c, 0.02) h);
+  --card: oklch(1 0 0);
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --primary: var(--brand);
+  /* Black or white, whichever can be read on the brand colour. */
+  --primary-foreground: oklch(from var(--primary) clamp(0, (0.564 - l) * 1000, 1) 0 0);
+  --link: oklch(from var(--brand) min(l, 0.53) c h);
+  --secondary: oklch(from var(--brand) 0.945 min(c, 0.014) h);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(from var(--brand) 0.96 min(c, 0.008) h);
+  --muted-foreground: oklch(from var(--brand) 0.5 min(c, 0.022) h);
+  --accent: oklch(from var(--brand) 0.945 min(c, 0.018) h);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.54 0.2 27);
+  --border: oklch(from var(--brand) 0.905 min(c, 0.01) h);
+  --input: oklch(from var(--brand) 0.8 min(c, 0.015) h);
+  --ring: var(--primary);
+  --radius: 0.5rem;
+}
+
+.dark {
+  color-scheme: dark;
+
+  --background: oklch(from var(--brand) 0.185 min(c, 0.01) h);
+  --foreground: oklch(from var(--brand) 0.945 min(c, 0.006) h);
+  --card: oklch(from var(--brand) 0.225 min(c, 0.013) h);
+  --primary: oklch(from var(--brand) max(l, 0.74) c h);
+  --link: var(--primary);
+  --secondary: oklch(from var(--brand) 0.3 min(c, 0.018) h);
+  --muted: oklch(from var(--brand) 0.265 min(c, 0.014) h);
+  --muted-foreground: oklch(from var(--brand) 0.73 min(c, 0.018) h);
+  --accent: oklch(from var(--brand) 0.3 min(c, 0.025) h);
+  --destructive: oklch(0.72 0.17 25);
+  --border: oklch(from var(--brand) 0.32 min(c, 0.016) h);
+  --input: oklch(from var(--brand) 0.42 min(c, 0.02) h);
+}
+
+@theme inline {
+  --font-heading: "Bricolage Grotesque Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-link: var(--link);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.5);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-heading text-balance;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

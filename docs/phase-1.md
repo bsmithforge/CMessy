@@ -78,6 +78,7 @@ One package, not many. It can be split later if there is a reason.
 ```
 src/
   server/
+    main.ts         the command line: start, back up, restore
     start.ts        starts and stops the app
     settings.ts     reads and checks the environment
     routes/         addresses, input checks, error format
@@ -92,9 +93,13 @@ src/
     errors.ts       the list of error codes
     text/           splitting, converting and protecting Markdown
   web/
-    screens/  parts/  editor/  text/
+    screens/        one file per screen
+    parts/          buttons, fields, menus and so on
+    editor/         formatted text
+    text/           every word in the interface, for translation
+    look.css        every colour, all from one brand colour
 test/
-  server/  shared/  browser/  content/
+  server/  shared/  web/  browser/  container/  content/
 Dockerfile
 ```
 
@@ -214,11 +219,25 @@ Collect about 30 Markdown files: blog posts with embeds, footnotes, tables, link
 
 **Still limited:** a paragraph with HTML or a footnote marker inside it is locked as a whole, so its words can't be edited. Step 8 improves this.
 
-### 2. Foundations
+### 2. Foundations (done)
 
 Project, settings, database, migrations, transaction helper, error format, jobs, health address, shutdown, backup command, container, automatic checks, and the basic look: components, light and dark, translation.
 
 **Done when** a container starts in under 2 seconds, survives being stopped halfway through a save, refuses a damaged database, and can be restored from a backup by following written steps.
+
+**Result:** all four hold. Measured on 15 December 2026 on the same laptop:
+
+| | Result | Limit |
+|---|---|---|
+| Ready after starting | 0.25 seconds | 2 seconds |
+| Memory when idle | 28 MB | 150 MB |
+| Image | 162 MB | 250 MB |
+
+The steps are in [running.md](running.md), and a test follows them with the real image. Three decisions were made along the way:
+
+- **A backup is a folder laid out like the data folder.** A `restore` command puts it back, after checking it and setting aside what was there. The single-file archive still comes in phase 4.
+- **Only one copy can use a data folder.** A second one refuses to start.
+- **The container starts as root, then gives that up.** It needs root only to use whatever folder it was given. The app itself runs as an ordinary user.
 
 ### 3. Setup and people
 

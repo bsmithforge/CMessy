@@ -102,7 +102,8 @@ Everything has a working default in Docker. These settings change it:
 | Setting | Default | Use |
 |---|---|---|
 | `APP_URL` | The address used at first run | The public address, used in links and sign-in |
-| `DATA_DIR` | `/data` | Where the database and uploads live |
+| `DATA_DIR` | `/data` | Where the database, uploads and backups live |
+| `PORT` | `3000` | The port the app listens on |
 | `APP_SECRET` | Generated and saved in the data folder | Protects sessions and stored keys |
 | `SETUP_CODE` | Generated and printed in the log | Claims a new install |
 | `DATABASE_URL` | Not used in version 1 | Reserved for PostgreSQL |

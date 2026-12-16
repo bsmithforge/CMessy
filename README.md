@@ -2,7 +2,7 @@
 
 One tidy home for whatever you need to keep track of. You define the kinds of things that exist and what to record about each, whether that's contacts, events, blog posts, songs or craft projects. Small, self-hosted and open source.
 
-**Status: early development.** There is nothing to run yet. The full design is in [SPEC.md](SPEC.md), and the first version is being built in the order set out in [docs/phase-1.md](docs/phase-1.md).
+**Status: early development.** It starts, but there is nothing to use yet. The full design is in [SPEC.md](SPEC.md), and the first version is being built in the order set out in [docs/phase-1.md](docs/phase-1.md).
 
 ## What it will do
 
@@ -17,6 +17,33 @@ One tidy home for whatever you need to keep track of. You define the kinds of th
 - Keep one brand simple, and hold several if you need them, with permissions set for each person
 - Run as a single Docker container with its own database built in
 - Carry your branding instead of ours
+
+## Run it
+
+You need Docker. From a copy of this repository:
+
+```sh
+docker compose up -d --build
+```
+
+Then open http://localhost:3000. Settings, backups and updates are covered in [docs/running.md](docs/running.md).
+
+## Work on it
+
+You need Node.js 24 or newer.
+
+```sh
+npm install
+npm run dev
+```
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Runs the app and updates it as you edit. `/parts` shows every part of the interface |
+| `npm run check` | Checks types, formatting and code rules |
+| `npm test` | Runs the tests on SQLite and PostgreSQL. Nothing to install |
+| `npm run test:browser` | Tests the built app in a browser. Run `npx playwright install chromium` once first |
+| `npm run test:container` | Builds the image and tests it. Needs Docker |
 
 ## License
 

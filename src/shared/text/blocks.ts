@@ -6,8 +6,14 @@
 import type { JSONContent } from '@tiptap/core'
 import type { Nodes, RootContent } from 'mdast'
 import {
-  CannotEdit, blockFromEditor, blockToEditor, meaning, parseMarkdown, writeMarkdown,
-  type Definitions, type Markers,
+  blockFromEditor,
+  blockToEditor,
+  CannotEdit,
+  type Definitions,
+  type Markers,
+  meaning,
+  parseMarkdown,
+  writeMarkdown,
 } from './convert.ts'
 import { textSchema } from './schema.ts'
 
@@ -71,14 +77,14 @@ function openBlock(node: RootContent, source: string, start: number, defs: Defin
     const opened = normalise({ ...blockToEditor(node, defs) }, block)
     const written = writeBlock(opened)
     const again = parseMarkdown(written).children
-    const same = again.length === 1 &&
-      JSON.stringify(meaning(again[0]!, new Map())) === JSON.stringify(meaning(node, defs))
+    const same =
+      again.length === 1 && JSON.stringify(meaning(again[0]!, new Map())) === JSON.stringify(meaning(node, defs))
     if (!same) throw new CannotEdit('formatting the editor would change')
     if (!keepsSpecialText(node, source, start, written)) throw new CannotEdit('special code')
     return { node: opened, locked: '' }
   } catch (error) {
     if (!(error instanceof CannotEdit || error instanceof RangeError)) throw error
-    const reason = error instanceof CannotEdit ? error.message : 'formatting the editor doesn\'t have'
+    const reason = error instanceof CannotEdit ? error.message : "formatting the editor doesn't have"
     return { node: normalise({ type: 'locked', attrs: { source, reason } }, block), locked: reason }
   }
 }
@@ -109,22 +115,25 @@ const markersLike = (mark: string): Markers => ({
 
 // Codes that other tools read but Markdown sees as plain text, such as {{< video >}},
 // $x_1$ or [[Page]]. Rewriting the text around one must leave it exactly as it was.
-const specialText = new RegExp([
-  String.raw`\{\{[\s\S]*?\}\}`,
-  String.raw`\{%[\s\S]*?%\}`,
-  String.raw`\{[^{}\n]+\}`,
-  String.raw`\$\$[\s\S]+?\$\$`,
-  String.raw`\$(?!\s)[^$\n]+?(?<!\s)\$(?!\d)`,
-  String.raw`!?\[\[[^\]\n]+\]\]`,
-  String.raw`\[[\^!][^\]\n]+\]`,
-  String.raw`\^\[[^\]\n]+\]`,
-  String.raw`^\[(?:TOC|toc)\]`,
-  String.raw`^[ \t]*:::.*$`,
-  String.raw`==[^=\n]+==`,
-  String.raw`:[a-z0-9][a-z0-9_+-]*:`,
-  String.raw`</?[A-Za-z][^>\n]*>`,
-  String.raw`^(?:import|export)\s.+$`,
-].join('|'), 'gm')
+const specialText = new RegExp(
+  [
+    String.raw`\{\{[\s\S]*?\}\}`,
+    String.raw`\{%[\s\S]*?%\}`,
+    String.raw`\{[^{}\n]+\}`,
+    String.raw`\$\$[\s\S]+?\$\$`,
+    String.raw`\$(?!\s)[^$\n]+?(?<!\s)\$(?!\d)`,
+    String.raw`!?\[\[[^\]\n]+\]\]`,
+    String.raw`\[[\^!][^\]\n]+\]`,
+    String.raw`\^\[[^\]\n]+\]`,
+    String.raw`^\[(?:TOC|toc)\]`,
+    String.raw`^[ \t]*:::.*$`,
+    String.raw`==[^=\n]+==`,
+    ':[a-z0-9][a-z0-9_+-]*:',
+    String.raw`</?[A-Za-z][^>\n]*>`,
+    String.raw`^(?:import|export)\s.+$`,
+  ].join('|'),
+  'gm',
+)
 
 function keepsSpecialText(node: RootContent, source: string, start: number, written: string) {
   let text = source
@@ -158,25 +167,33 @@ const isWholeLine = (text: string, at: number, special: string) =>
 
 // ------------------------------------------------------------------------ save
 
-interface Part { text: string; node: JSONContent; was: number; kept: boolean; gap: string; stuck?: boolean }
+interface Part {
+  text: string
+  node: JSONContent
+  was: number
+  kept: boolean
+  gap: string
+  stuck?: boolean
+}
 
 /** Turns the edited document back into Markdown, changing only the blocks that changed. */
 export function saveText(original: string, doc: JSONContent): string {
   const { blocks, head, newline } = openText(original)
   const nodes = doc.content ?? []
-  const provided = new Set(nodes
-    .map(node => blocks[node.attrs?.block]?.provides)
-    .filter(name => name !== undefined))
+  const provided = new Set(nodes.map(node => blocks[node.attrs?.block]?.provides).filter(name => name !== undefined))
 
   const parts = nodes.flatMap((json): Part[] => {
     const was: number = json.attrs?.block ?? -1
     const before = blocks[was]
     const node = normalise(json, json.attrs?.block ?? null)
-    const kept = before !== undefined &&
+    const kept =
+      before !== undefined &&
       JSON.stringify(node) === JSON.stringify(before.node) &&
       (before.locked !== '' || before.needs.every(name => provided.has(name)))
-    const text = kept ? before.source
-      : node.type === 'locked' ? node.attrs!.source
+    const text = kept
+      ? before.source
+      : node.type === 'locked'
+        ? node.attrs!.source
         : writeBlock(node, markersLike(listMark(before?.source))).replaceAll('\n', newline)
     return text ? [{ text, node, was, kept, gap: newline + newline }] : []
   })
@@ -186,8 +203,7 @@ export function saveText(original: string, doc: JSONContent): string {
     const next = parts[i + 1]
     if (part.was >= 0 && next?.was === part.was + 1) part.gap = blocks[part.was]!.gap
     // The Markdown reader misses a list that starts above 1 straight after indented code.
-    else if (part.node.type === 'codeBlock' && /^(\t| {4})/.test(part.text) &&
-      /^\d+[.)]\s/.test(next?.text ?? ''))
+    else if (part.node.type === 'codeBlock' && /^(\t| {4})/.test(part.text) && /^\d+[.)]\s/.test(next?.text ?? ''))
       Object.assign(part, { text: writeBlock(part.node, markersLike('')).replaceAll('\n', newline), kept: false })
   })
   const last = parts.at(-1)
@@ -224,8 +240,8 @@ function separate(parts: Part[], i: number, newline: string): boolean {
   // Two lists in a row need different marks. Working downwards, a mark that differs from both
   // neighbours always exists. An untouched list is left alone when the one above was edited.
   const bothLists = listMark(before.text) && listMark(part.text)
-  const changeAbove = part.node.type === 'locked' ||
-    (bothLists && part.kept && !before.kept && !listMark(parts[i - 2]?.text))
+  const changeAbove =
+    part.node.type === 'locked' || (bothLists && part.kept && !before.kept && !listMark(parts[i - 2]?.text))
   const change = changeAbove && before.node.type !== 'locked' ? i - 1 : i
   const each = parts[change]!
   if (each.node.type === 'locked') return false

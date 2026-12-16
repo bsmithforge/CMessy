@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import type { JSONContent } from '@tiptap/core'
 import { describe, expect, test } from 'vitest'
 import { openText, saveText } from '../../src/shared/text/blocks.ts'
@@ -7,7 +7,8 @@ import { splitFile } from '../../src/shared/text/file.ts'
 import { textSchema } from '../../src/shared/text/schema.ts'
 
 const folder = new URL('../content/', import.meta.url)
-const files = readdirSync(folder).filter(name => name.endsWith('.md'))
+const files = readdirSync(folder)
+  .filter(name => name.endsWith('.md'))
   .map(name => ({ name, file: readFileSync(new URL(name, folder), 'utf8') }))
   .map(({ name, file }) => ({ name, file, ...splitFile(file) }))
 
@@ -15,7 +16,9 @@ const copy = <T>(value: T): T => structuredClone(value)
 
 /** What a document says, read from the editor and from saved Markdown. */
 const inEditor = (doc: JSONContent) =>
-  (doc.content ?? []).map(blockFromEditor).filter(node => node !== undefined)
+  (doc.content ?? [])
+    .map(blockFromEditor)
+    .filter(node => node !== undefined)
     .map(node => meaning(node, new Map()))
 const inMarkdown = (markdown: string) => {
   const { doc } = openText(markdown)
@@ -99,24 +102,69 @@ describe('what gets locked', () => {
 
 const text = (value: string, ...marks: string[]): JSONContent =>
   marks.length ? { type: 'text', text: value, marks: marks.map(type => ({ type })) } : { type: 'text', text: value }
-const linked = (value: string, href: string, ...marks: string[]): JSONContent =>
-  ({ type: 'text', text: value, marks: [{ type: 'link', attrs: { href } }, ...marks.map(type => ({ type }))] })
+const linked = (value: string, href: string, ...marks: string[]): JSONContent => ({
+  type: 'text',
+  text: value,
+  marks: [{ type: 'link', attrs: { href } }, ...marks.map(type => ({ type }))],
+})
 const block = (type: string, ...content: JSONContent[]): JSONContent => ({ type, content })
 const paragraph = (...content: JSONContent[]) => block('paragraph', ...content)
 const item = (...content: JSONContent[]) => block('listItem', ...content)
 const reopens = (...content: JSONContent[]) => {
   const saved = saveText('', { type: 'doc', content })
   expect(inMarkdown(saved), saved).toEqual(inEditor({ content }))
-  expect(openText(saved).blocks.filter(each => each.locked), saved).toEqual([])
+  expect(
+    openText(saved).blocks.filter(each => each.locked),
+    saved,
+  ).toEqual([])
   return saved
 }
 
 describe('writing in the editor', () => {
   test.each([
-    '1986. A year', '1) x', '# hi', '- hi', '+ hi', '* hi', '> hi', '---', '===', '```', '~~~ a',
-    '| a | b |', 'a | b', '[x] y', '[ ] y', '*', '**', '_a_', 'a_b_c', 'back\\slash', 'end\\',
-    '[ref]: /x', '&copy; &lt;', '&', '<b>x</b>', '<!-- c -->', 'a  b', '[a](b)', '![a](b)', '`tick`', '``', '~~x~~', 'a*b*c', '1.', 'a ** b', ':::', '~',
-    '!', '[', ']', 'a:b', 'x\u00a0y', '«\u202fa\u202f»',
+    '1986. A year',
+    '1) x',
+    '# hi',
+    '- hi',
+    '+ hi',
+    '* hi',
+    '> hi',
+    '---',
+    '===',
+    '```',
+    '~~~ a',
+    '| a | b |',
+    'a | b',
+    '[x] y',
+    '[ ] y',
+    '*',
+    '**',
+    '_a_',
+    'a_b_c',
+    'back\\slash',
+    'end\\',
+    '[ref]: /x',
+    '&copy; &lt;',
+    '&',
+    '<b>x</b>',
+    '<!-- c -->',
+    'a  b',
+    '[a](b)',
+    '![a](b)',
+    '`tick`',
+    '``',
+    '~~x~~',
+    'a*b*c',
+    '1.',
+    'a ** b',
+    ':::',
+    '~',
+    '!',
+    '[',
+    ']',
+    'a:b',
+    'x\u00a0y',
+    '«\u202fa\u202f»',
   ])('plain text stays plain: %s', value => {
     reopens(paragraph(text(value)))
     reopens(paragraph(text('before')), paragraph(text(value)), paragraph(text('after')))
@@ -124,9 +172,13 @@ describe('writing in the editor', () => {
     reopens(block('bulletList', item(paragraph(text(value)))))
     reopens({ type: 'heading', attrs: { level: 2 }, content: [text(value)] })
     reopens(block('blockquote', paragraph(text(value))))
-    reopens(block('table',
-      block('tableRow', block('tableHeader', paragraph(text(value)))),
-      block('tableRow', block('tableCell', paragraph(text(value))))))
+    reopens(
+      block(
+        'table',
+        block('tableRow', block('tableHeader', paragraph(text(value)))),
+        block('tableRow', block('tableCell', paragraph(text(value)))),
+      ),
+    )
   })
 
   test.each(['http://x.test', 'www.x.test', 'me@x.test'])('a plain web address becomes a link: %s', value => {
@@ -159,8 +211,12 @@ describe('writing in the editor', () => {
 
   test('a second paragraph in a list item stays in it', () => {
     reopens(block('bulletList', item(paragraph(text('a')), paragraph(text('b'))), item(paragraph(text('c')))))
-    reopens(block('bulletList',
-      item(paragraph(text('a')), block('bulletList', item(paragraph(text('b')))), paragraph(text('c')))))
+    reopens(
+      block(
+        'bulletList',
+        item(paragraph(text('a')), block('bulletList', item(paragraph(text('b')))), paragraph(text('c'))),
+      ),
+    )
   })
 
   test('lists side by side stay apart', () => {
@@ -211,8 +267,7 @@ describe('random edits', () => {
     seed = (seed * 1103515245 + 12345) & 0x7fffffff
     return seed / 0x7fffffff
   }
-  const pool = files.flatMap(({ text: each }) => openText(each).doc.content!)
-    .filter(node => node.type !== 'locked')
+  const pool = files.flatMap(({ text: each }) => openText(each).doc.content!).filter(node => node.type !== 'locked')
 
   test.each(files)('$name says the same after saving', ({ text: original }) => {
     const next = random(original.length + 1)
