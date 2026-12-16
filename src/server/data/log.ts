@@ -1,0 +1,445 @@
+// The log: notes, and every value that running fields have had.
+
+import { sql } from 'kysely'
+import type { Last, Trace } from '../../shared/entries.ts'
+import { same } from '../../shared/same.ts'
+import type { Field, Kind } from '../../shared/types.ts'
+import { logWords } from './copies.ts'
+import type { Database } from './database.ts'
+import { newId } from './ids.ts'
+import { readJson } from './tables.ts'
+import type { StoredField } from './types.ts'
+import { placeOf, readField } from './values.ts'
+
+/** What an item says. */
+export interface Saying {
+  /** The moment to sort by. If only a day was given, the middle of it. */
+  at: string
+  day: string | null
+  /** Missing for a note, and when a field was emptied. The values of links are in "links". */
+  value?: unknown
+  text: string
+  links: string[]
+}
+
+/** What an item said before it was corrected, who corrected it, and when. */
+export interface StoredEarlier extends Saying {
+  by: string
+  on: string
+}
+
+export interface StoredItem extends Saying {
+  id: string
+  entry: string
+  field: string | null
+  marker: number
+  added: Trace
+  earlier: StoredEarlier[]
+  removed: Trace | undefined
+}
+
+export interface NewItem extends Saying {
+  entry: string
+  /** Nothing for a note. */
+  field?: Pick<Field, 'id' | 'kind'> | undefined
+  /** Who adds it, and when. */
+  by: string
+  on: string
+  once?: string | undefined
+  earlier?: StoredEarlier[]
+  removed?: Trace | undefined
+}
+
+// As text, because one of the databases would otherwise give back text without its quotes.
+const valueText = sql<string | null>`cast(${sql.ref('log.value')} as text)`
+const readValue = (value: string | null) => (value === null ? {} : { value: JSON.parse(value) })
+const writeValue = (value: unknown) => (value === undefined ? null : JSON.stringify(value))
+
+const select = (db: Database, brand: string) =>
+  db
+    .selectFrom('log')
+    .innerJoin('users as adder', 'adder.id', 'log.added_by')
+    .leftJoin('users as remover', 'remover.id', 'log.removed_by')
+    .select(['log.id', 'log.entry_id', 'log.field_id', 'log.at', 'log.day', 'log.text', 'log.earlier', 'log.marker'])
+    .select(['log.added_at', 'log.added_by', 'adder.name as adder_name'])
+    .select(['log.removed_at', 'log.removed_by', 'remover.name as remover_name'])
+    .select(valueText.as('value'))
+    .where('log.brand_id', '=', brand)
+
+async function readItems(
+  db: Database,
+  rows: Awaited<ReturnType<ReturnType<typeof select>['execute']>>,
+): Promise<StoredItem[]> {
+  if (!rows.length) return []
+  const ids = rows.map(each => each.id)
+  const links = await db.selectFrom('log_links').selectAll().where('log_id', 'in', ids).orderBy('place').execute()
+  return rows.map(row => ({
+    id: row.id,
+    entry: row.entry_id,
+    field: row.field_id,
+    at: row.at,
+    day: row.day,
+    ...readValue(row.value),
+    text: row.text,
+    links: links.filter(each => each.log_id === row.id).map(each => each.to_id),
+    marker: row.marker,
+    added: { at: row.added_at, by: { id: row.added_by, name: row.adder_name } },
+    earlier: readJson(row.earlier),
+    removed: row.removed_at
+      ? { at: row.removed_at, by: { id: row.removed_by!, name: row.remover_name ?? '' } }
+      : undefined,
+  }))
+}
+
+/** Where a page of a log ends: when the last item was, and its ID. */
+export type LogPlace = [at: string, id: string]
+
+export async function readLog(
+  db: Database,
+  brand: string,
+  entry: string,
+  {
+    only,
+    hidden,
+    seen,
+    removed,
+    after,
+    limit,
+  }: {
+    /** The ID of one field, or null for only the notes. */
+    only: string | null | undefined
+    /** Fields that were removed from the type. */
+    hidden: string[]
+    /** The types whose entries may be mentioned. */
+    seen: string[]
+    /** Whether to show what was removed as well. */
+    removed: boolean
+    after: LogPlace | undefined
+    limit: number
+  },
+): Promise<StoredItem[]> {
+  const rows = await select(db, brand)
+    .where(({ and, eb, or, selectFrom }) => {
+      const own = and([
+        eb('log.entry_id', '=', entry),
+        ...(removed ? [] : [eb('log.removed_at', 'is', null)]),
+        ...(only ? [eb('log.field_id', '=', only)] : []),
+        ...(only === null ? [eb('log.field_id', 'is', null)] : []),
+        ...(hidden.length ? [or([eb('log.field_id', 'is', null), eb('log.field_id', 'not in', hidden)])] : []),
+      ])
+      if (only || !seen.length) return own
+      const linked = and([
+        eb('log.id', 'in', selectFrom('log_links').select('log_id').where('to_id', '=', entry)),
+        eb('log.field_id', 'is', null),
+        eb('log.removed_at', 'is', null),
+        eb(
+          'log.entry_id',
+          'in',
+          selectFrom('entries').select('id').where('type_id', 'in', seen).where('trashed_at', 'is', null),
+        ),
+      ])
+      return or([own, linked])
+    })
+    .$if(after !== undefined, query =>
+      query.where(({ and, eb, or }) => {
+        const [at, id] = after!
+        return or([eb('log.at', '<', at), and([eb('log.at', '=', at), eb('log.id', '<', id)])])
+      }),
+    )
+    .orderBy('log.at', 'desc')
+    .orderBy('log.id', 'desc')
+    .limit(limit)
+    .execute()
+  return readItems(db, rows)
+}
+
+export async function findItem(db: Database, brand: string, entry: string, id: string) {
+  const rows = await select(db, brand).where('log.entry_id', '=', entry).where('log.id', '=', id).execute()
+  return (await readItems(db, rows))[0]
+}
+
+/** The item that was added with this, if there is one. */
+export async function findOnce(db: Database, brand: string, entry: string, once: string) {
+  const row = await db
+    .selectFrom('log')
+    .select('id')
+    .where('brand_id', '=', brand)
+    .where('entry_id', '=', entry)
+    .where('once', '=', once)
+    .executeTakeFirst()
+  return row?.id
+}
+
+/** Every record of a field, across all entries of a type, also those that were removed. */
+export const readRecords = async (db: Database, brand: string, type: string, field: string) =>
+  readItems(
+    db,
+    await select(db, brand)
+      .where('log.field_id', '=', field)
+      .where('log.entry_id', 'in', db.selectFrom('entries').select('id').where('type_id', '=', type))
+      .orderBy('log.id')
+      .execute(),
+  )
+
+export async function addItems(db: Database, brand: string, items: NewItem[]): Promise<string[]> {
+  const rows = items.map(item => ({ ...item, id: newId() }))
+  for (let i = 0; i < rows.length; i += 500) {
+    const some = rows.slice(i, i + 500)
+    await db
+      .insertInto('log')
+      .values(
+        some.map(({ id, entry, field, at, day, value, text, by, on, once, earlier = [], removed }) => ({
+          id,
+          brand_id: brand,
+          entry_id: entry,
+          field_id: field?.id ?? null,
+          at,
+          day,
+          value: writeValue(value),
+          text,
+          words: logWords(field?.kind, value, text),
+          earlier: JSON.stringify(earlier),
+          once: once ?? null,
+          marker: 1,
+          added_by: by,
+          added_at: on,
+          removed_by: removed?.by.id ?? null,
+          removed_at: removed?.at ?? null,
+        })),
+      )
+      .execute()
+    const links = some.flatMap(({ id, links }) =>
+      links.map((to_id, place) => ({ brand_id: brand, log_id: id, to_id, place })),
+    )
+    if (links.length) await db.insertInto('log_links').values(links).execute()
+  }
+  return rows.map(each => each.id)
+}
+
+/** Changes what an item says. Returns false when someone else changed it first. */
+export async function changeItem(
+  db: Database,
+  brand: string,
+  { id, marker }: Pick<StoredItem, 'id' | 'marker'>,
+  kind: Kind | undefined,
+  { at, day, value, text, links }: Saying,
+  earlier: StoredEarlier[],
+): Promise<boolean> {
+  const { numUpdatedRows } = await db
+    .updateTable('log')
+    .set({
+      at,
+      day,
+      value: writeValue(value),
+      text,
+      words: logWords(kind, value, text),
+      earlier: JSON.stringify(earlier),
+      marker: marker + 1,
+    })
+    .where('brand_id', '=', brand)
+    .where('id', '=', id)
+    .where('marker', '=', marker)
+    .executeTakeFirst()
+  if (!numUpdatedRows) return false
+  await db.deleteFrom('log_links').where('log_id', '=', id).execute()
+  const rows = links.map((to_id, place) => ({ brand_id: brand, log_id: id, to_id, place }))
+  if (rows.length) await db.insertInto('log_links').values(rows).execute()
+  return true
+}
+
+/** Removes an item, or puts it back with nothing. */
+export async function setRemoved(db: Database, brand: string, id: string, by: string | undefined, on: string) {
+  await db
+    .updateTable('log')
+    .set(({ eb }) => ({
+      removed_by: by ?? null,
+      removed_at: by ? on : null,
+      marker: eb('marker', '+', 1),
+    }))
+    .where('brand_id', '=', brand)
+    .where('id', '=', id)
+    .execute()
+}
+
+export const deleteItem = (db: Database, brand: string, id: string) =>
+  db.deleteFrom('log').where('brand_id', '=', brand).where('id', '=', id).execute()
+
+/** All entries of a type, or a single one. */
+type Where = { type: string } | { entry: string }
+const entriesOf = (db: Database, where: Where) =>
+  db
+    .selectFrom('entries')
+    .select('id')
+    .$if('type' in where, query => query.where('type_id', '=', (where as { type: string }).type))
+    .$if('entry' in where, query => query.where('id', '=', (where as { entry: string }).entry))
+
+/** Deletes every record of a field. */
+export const clearRecords = (db: Database, where: Where, field: string) =>
+  db.deleteFrom('log').where('field_id', '=', field).where('entry_id', 'in', entriesOf(db, where)).execute()
+
+/** Gives the records that one entry has for a field of its own to a field of its type. */
+export const moveRecords = (db: Database, entry: string, from: string, to: string) =>
+  db.updateTable('log').set({ field_id: to }).where('entry_id', '=', entry).where('field_id', '=', from).execute()
+
+/** What a field says in each entry, as a value or as links. Nothing if it says nothing. */
+export type Newest = Pick<Saying, 'value' | 'links'>
+
+/** The newest record of a field. It is what the entry shows. */
+export async function newestOf(db: Database, where: Where, field: string): Promise<Map<string, Newest>> {
+  const records = db
+    .selectFrom('log')
+    .where('field_id', '=', field)
+    .where('removed_at', 'is', null)
+    .where('entry_id', 'in', entriesOf(db, where))
+  const rows = await db
+    .selectFrom(
+      records
+        .select(['id', 'entry_id', valueText.as('value')])
+        .select(
+          sql<number>`row_number() over (partition by entry_id order by ${sql.ref('at')} desc, id desc)`.as('place'),
+        )
+        .as('numbered'),
+    )
+    .select(['id', 'entry_id', 'value'])
+    .where('place', '=', 1)
+    .execute()
+  const links = await db
+    .selectFrom('log_links')
+    .select(['log_id', 'to_id'])
+    .where('log_id', 'in', records.select('id'))
+    .orderBy('place')
+    .execute()
+  const to = Map.groupBy(links, each => each.log_id)
+  return new Map(
+    rows.map(each => [
+      each.entry_id,
+      { ...readValue(each.value), links: (to.get(each.id) ?? []).map(each => each.to_id) },
+    ]),
+  )
+}
+
+/** What a field says now in every entry of a type that has a value for it. */
+async function readNow(db: Database, type: string, field: StoredField): Promise<Map<string, Newest>> {
+  if (placeOf(field) !== 'links')
+    return new Map((await readField(db, type, field)).map(each => [each.entry, { value: each.value, links: [] }]))
+  const links = await db
+    .selectFrom('links')
+    .select(['from_id', 'to_id'])
+    .where('field_id', '=', field.id)
+    .where('from_id', 'in', entriesOf(db, { type }))
+    .orderBy('place')
+    .execute()
+  const by = Map.groupBy(links, each => each.from_id)
+  return new Map([...by].map(([entry, links]) => [entry, { links: links.map(each => each.to_id) }]))
+}
+
+/**
+ * Makes what each entry says now the newest record of a field, unless it is already.
+ * It has been so since the last change of the entry, or longer.
+ */
+export async function startRunning(db: Database, brand: string, type: string, field: StoredField) {
+  const now = await readNow(db, type, field)
+  const newest = await newestOf(db, { type }, field.id)
+  const nothing: Newest = { links: [] }
+  const left = [...new Set([...now.keys(), ...newest.keys()])].filter(
+    each => !same(now.get(each) ?? nothing, newest.get(each) ?? nothing),
+  )
+  if (!left.length) return
+  const entries = await db
+    .selectFrom('entries')
+    .select(['id', 'changed_at', 'changed_by'])
+    .where('type_id', '=', type)
+    .execute()
+  const byId = new Map(entries.map(each => [each.id, each]))
+  await addItems(
+    db,
+    brand,
+    left.sort().map(entry => {
+      const { changed_at: at, changed_by: by } = byId.get(entry)!
+      return { ...(now.get(entry) ?? nothing), entry, field, at, day: null, text: '', by, on: at }
+    }),
+  )
+}
+
+/** Items of these entries that have any of some words in them, or one of some options. The newest few of each. */
+export async function itemsWith(
+  db: Database,
+  brand: string,
+  entries: string[],
+  { words, options, hidden }: { words: string[]; options: string[]; hidden: string[] },
+): Promise<StoredItem[]> {
+  const like = (text: ReturnType<typeof sql>, word: string) =>
+    sql<boolean>`${text} like ${`%${word.replace(/[\\%_]/g, '\\$&')}%`} escape '\\'`
+  const numbered = db
+    .selectFrom('log')
+    .select('id')
+    .select(sql<number>`row_number() over (partition by entry_id order by ${sql.ref('at')} desc, id desc)`.as('place'))
+    .where('entry_id', 'in', entries)
+    .where('removed_at', 'is', null)
+    .where(({ eb, or }) => or([eb('field_id', 'is', null), eb('field_id', 'not in', [...hidden, ''])]))
+    .where(({ or }) =>
+      or([
+        ...words.map(each => like(sql.ref('words'), each)),
+        ...options.map(each => like(sql`cast(value as text)`, each)),
+      ]),
+    )
+  const rows = await select(db, brand)
+    .where('log.id', 'in', db.selectFrom(numbered.as('numbered')).select('id').where('place', '<=', 5))
+    .orderBy('log.at', 'desc')
+    .execute()
+  return readItems(db, rows)
+}
+
+/** When something was last added to the log of each entry, by field, and under "" for its notes. */
+export async function lastOf(
+  db: Database,
+  brand: string,
+  entries: string[],
+  seen: string[],
+): Promise<Map<string, Map<string, Last>>> {
+  const found = new Map<string, Map<string, Last>>()
+  if (!entries.length) return found
+  const { rows } = await sql<{
+    entry: string
+    field: string
+    at: string
+    by: string
+    name: string
+    count: number | string
+  }>`
+    select numbered.entry as entry, numbered.field as field, numbered.at as at, numbered.by as by, users.name as name,
+      numbered.count as count
+    from (
+      select items.entry as entry, items.field as field, coalesce(log.day, log.at) as at, log.added_by as by,
+        row_number() over (partition by items.entry, items.field order by log.at desc, log.id desc) as place,
+        count(*) over (partition by items.entry, items.field) as count
+      from (${itemsOf(sql`in (${sql.join(entries)})`, seen)}) as items
+      inner join log on log.id = items.id
+      where log.brand_id = ${brand}
+    ) as numbered
+    inner join users on users.id = numbered.by
+    where numbered.place = 1`.execute(db)
+  for (const { entry, field, at, by, name, count } of rows) {
+    if (!found.has(entry)) found.set(entry, new Map())
+    found.get(entry)!.set(field, { at, by: { id: by, name }, count: Number(count) })
+  }
+  return found
+}
+
+/**
+ * Everything in the logs of some entries, by the entry that shows it. Notes show up on the
+ * entries they link to as well, unless they were written in something this person can't see.
+ */
+export const itemsOf = (entries: ReturnType<typeof sql>, seen: string[], only?: 'notes') => sql`
+  select log.id as id, log.entry_id as entry, coalesce(log.field_id, '') as field, log.at as at
+  from log where log.removed_at is null and log.entry_id ${entries}
+${only ? sql`and log.field_id is null` : sql``}
+  ${
+    seen.length
+      ? sql`union all
+  select log.id, log_links.to_id, '', log.at
+  from log_links inner join log on log.id = log_links.log_id inner join entries as source on source.id = log.entry_id
+  where log_links.to_id ${entries} and log.field_id is null and log.removed_at is null
+    and source.trashed_at is null and source.type_id in (${sql.join(seen)})`
+      : sql``
+  }`

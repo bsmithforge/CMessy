@@ -10,7 +10,7 @@ import type { Field } from '../../shared/types.ts'
  * it has as "extra.<ID>", and "key".
  */
 export type Parts = Record<string, unknown>
-export type ExtraPart = Omit<ExtraField, 'id'>
+export type ExtraPart = Omit<ExtraField, 'id' | 'last'>
 
 export interface Draft {
   /** What the server last said. */
@@ -25,10 +25,13 @@ export interface Draft {
 
 export const draftFrom = (base: Parts): Draft => ({ base, mine: {}, refused: {}, clashes: {} })
 
+/** Leaves out the values of running fields. They are added to the log, and never saved by themselves. */
 export function partsOf(entry: Entry, fields: Field[]): Parts {
   const parts: Parts = { key: entry.key }
-  for (const { id, key } of fields) if (entry.values[key] !== undefined) parts[id] = entry.values[key]
-  for (const { id, ...extra } of entry.extra) parts[`extra.${id}`] = extra
+  for (const { id, key, running } of fields)
+    if (!running && entry.values[key] !== undefined) parts[id] = entry.values[key]
+  for (const { id, last: _, value, ...extra } of entry.extra)
+    parts[`extra.${id}`] = extra.running || value === undefined ? extra : { ...extra, value }
   return parts
 }
 
@@ -93,8 +96,11 @@ export function toSend(draft: Draft): Sending | undefined {
     .filter(part => part.startsWith('extra.'))
     .map(part => {
       const id = part.slice('extra.'.length)
-      const value = parts[part] as ExtraPart | undefined
-      return value ? { id, ...value, value: value.value ?? null } : { id, remove: true }
+      const extra = parts[part] as ExtraPart | undefined
+      if (!extra) return { id, remove: true }
+      const { value, running = false, ...rest } = extra
+      // One that was just turned into a running field can still have a value, which starts its log.
+      return { id, ...rest, running, ...(running && isEmpty(value) ? {} : { value: value ?? null }) }
     })
   const values = Object.fromEntries(
     names.filter(part => part !== 'key' && !part.startsWith('extra.')).map(part => [part, parts[part] ?? null]),

@@ -12,8 +12,20 @@ export interface ExtraField {
   name: string
   kind: Kind
   unit?: string
+  running?: boolean
   /** Missing while it is empty. */
   value?: unknown
+  /** When it last got a value, if it runs or used to. */
+  last?: Last
+}
+
+/** When something was last added to the log. */
+export interface Last {
+  /** A moment, or only a day such as 2026-12-15. */
+  at: string
+  by: { id: string; name: string }
+  /** How many there are altogether. */
+  count: number
 }
 
 /** Kinds that need no settings. Formatted text and choices belong to a type. */
@@ -64,6 +76,10 @@ export interface Entry {
   trashed?: string
   /** Fields that only this one has. */
   extra: ExtraField[]
+  /** When each running field last got a value, by the key of the field. */
+  last: Record<string, Last>
+  /** The same for its notes, also those written elsewhere that link here. */
+  lastNote?: Last
 }
 
 /** An entry in a list. Formatted text is left out. In groups by tag, it is there once for each of its tags. */
@@ -72,8 +88,8 @@ export interface ListedEntry extends Entry {
 }
 
 export interface SearchResult extends Linked {
-  /** Where the words are, unless its title has them all. */
-  found?: { field: string; text: string } | undefined
+  /** Where the words are, unless its title has them all. A note has no field. */
+  found?: { field?: string; text: string } | undefined
 }
 
 /** Something that links to an entry, and the names of the fields it does that with. */

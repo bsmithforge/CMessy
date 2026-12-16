@@ -45,7 +45,9 @@ export function SearchScreen() {
                     <span className="truncate font-medium">{each.title || t('entry.untitled')}</span>
                     {each.found && (
                       <span className="line-clamp-2 text-sm break-words text-muted-foreground">
-                        {t('search.found', each.found)}
+                        {each.found.field
+                          ? t('search.found', { field: each.found.field, text: each.found.text })
+                          : t('search.foundInNote', { text: each.found.text })}
                       </span>
                     )}
                   </span>

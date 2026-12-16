@@ -11,7 +11,7 @@ import { Button } from './button.tsx'
 import { Field, FieldDescription, FieldError, FieldLabel } from './field.tsx'
 import { Input } from './input.tsx'
 
-const problemsIn = (error: unknown): Problem[] =>
+export const problemsIn = (error: unknown): Problem[] =>
   error instanceof Refused ? error.problems : error ? [{ code: 'not_ready', message: '' }] : []
 
 /** Our own words for a problem. The server's are only for one we don't know. */

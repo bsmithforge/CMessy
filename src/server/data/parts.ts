@@ -18,6 +18,22 @@ export async function extrasOf(db: Database, type: string): Promise<StoredExtra[
   return rows.flatMap(each => readJson(each.extra))
 }
 
+/** Every entry that has fields for itself, also in the trash. */
+export async function entriesWithExtra(db: Database, type: string): Promise<string[]> {
+  const rows = await db
+    .selectFrom('entries')
+    .select('id')
+    .where('type_id', '=', type)
+    .where(sql<boolean>`${sql.ref('extra')} <> '[]'`)
+    .orderBy('id')
+    .execute()
+  return rows.map(each => each.id)
+}
+
+/** What some people are called, also those who left. */
+export const namesOf = async (db: Database, ids: string[]) =>
+  ids.length ? db.selectFrom('users').select(['id', 'name']).where('id', 'in', ids).execute() : []
+
 /** Everyone who belongs here, and everyone who wrote in an entry of this type before they left. */
 export const peopleOf = (db: Database, brand: string, type: string) =>
   db

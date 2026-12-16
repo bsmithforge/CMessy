@@ -4,6 +4,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import { colors, isIcon } from '../../shared/looks.ts'
 import { kinds, most } from '../../shared/types.ts'
+import { adoptField } from '../actions/adopt.ts'
 import { convertField, deleteField } from '../actions/fields.ts'
 import { deleteType, editType, makeType, oneType, visibleTypes } from '../actions/types.ts'
 import type { Tools } from '../tools.ts'
@@ -23,6 +24,7 @@ const field = z.strictObject({
   required: z.boolean().default(false),
   inList: z.boolean().default(false),
   hidden: z.boolean().default(false),
+  running: z.boolean().default(false),
   default: z.unknown().optional(),
   options: z
     .array(z.strictObject({ id: z.string().optional(), name, hidden: z.boolean().default(false) }))
@@ -54,6 +56,7 @@ const convertShape = z.strictObject({
   marker,
   apply: z.boolean(),
 })
+const adoptShape = z.strictObject({ ref: z.string().max(200), marker })
 const deleteQuery = z.strictObject({ marker: z.coerce.number().int() })
 
 export function typeRoutes(tools: Tools) {
@@ -68,6 +71,9 @@ export function typeRoutes(tools: Tools) {
       await deleteType(tools, c.get('person'), c.req.param('id'))
       return c.body(null, 204)
     })
+    .post('/types/:id/extra-fields/adopt', async c =>
+      c.json(await adoptField(tools, c.get('person'), c.req.param('id'), await readBody(c, adoptShape))),
+    )
     .post('/types/:id/fields/:field/convert', async c => {
       const { id, field } = c.req.param()
       return c.json(await convertField(tools, c.get('person'), id, field, await readBody(c, convertShape)))

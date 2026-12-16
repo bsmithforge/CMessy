@@ -48,6 +48,7 @@ const addresses: Record<string, ['open' | 'own' | 'people' | 'types' | 'edit' | 
   'DELETE /types/:id': ['types'],
   'POST /types/:id/fields/:field/convert': ['types', { kind: 'number', marker: 1, apply: true }],
   'DELETE /types/:id/fields/:field?marker=1': ['types'],
+  'POST /types/:id/extra-fields/adopt': ['types', { ref: 'extra:text:nickname', marker: 1 }],
   // These show only what someone can see too. The tests for entries look at that closely.
   'GET /entries?type=:type': ['own'],
   'GET /entries/:id': ['own'],
@@ -64,6 +65,12 @@ const addresses: Record<string, ['open' | 'own' | 'people' | 'types' | 'edit' | 
   'DELETE /entries/:id': ['edit'],
   'POST /entries/:id/restore': ['edit'],
   'POST /entries/:id/delete-for-good': ['purge'],
+  'GET /entries/:id/log': ['own'],
+  'POST /entries/:id/log': ['edit', { text: 'Other' }],
+  'PATCH /entries/:id/log/:item': ['edit', { marker: 1, text: 'Other' }],
+  'DELETE /entries/:id/log/:item': ['edit'],
+  'POST /entries/:id/log/:item/restore': ['edit'],
+  'POST /entries/:id/log/:item/delete-for-good': ['purge'],
 }
 
 onBothEngines('every address', db => {
@@ -88,6 +95,7 @@ onBothEngines('every address', db => {
     }
     const thing = (await owner.ask('POST', '/types', { ...type, fields })).json
     const entry = (await owner.ask('POST', '/entries', { type: thing.id, values: { name: 'One' } })).json
+    const item = (await owner.ask('POST', `/entries/${entry.id}/log`, { text: 'One' })).json
     const view = (await owner.ask('POST', '/views', { type: thing.id, name: 'Mine' })).json
     const al = await add('Al')
     const invitation = (await owner.ask('POST', '/invitations', { email: 'a@example.com', access })).json
@@ -97,6 +105,7 @@ onBothEngines('every address', db => {
       (await owner.ask('GET', '/invitations')).json,
       (await owner.ask('GET', '/types')).json,
       (await owner.ask('GET', `/entries/${entry.id}`)).json,
+      (await owner.ask('GET', `/entries/${entry.id}/log`)).json,
       (await owner.ask('GET', '/views')).json,
     ]
     const before = await everything()
@@ -114,6 +123,7 @@ onBothEngines('every address', db => {
       const path = pattern
         .replace(':id', ids[pattern.split('/')[1]!]!)
         .replace(':field', thing.fields[1].id)
+        .replace(':item', item.id)
         .replace(':type', thing.id)
       const sent = body && JSON.parse(JSON.stringify(body).replace(':type', thing.id))
       const stranger = await openBrowser(app).ask(method, path, sent)

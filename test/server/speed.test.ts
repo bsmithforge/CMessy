@@ -84,6 +84,22 @@ async function fill(db: Database, brand: string, user: string, typeId: string, c
         ),
       )
       .execute()
+    // Five things in each log: two notes and three values.
+    const log = rows.flatMap(({ entry, i }) =>
+      Array.from({ length: 5 }, (_, at) => {
+        const when = new Date(Date.UTC(2010 + ((i + at) % 17), (i * at) % 12, 1 + (i % 28), 9)).toISOString()
+        const text = at < 2 ? sentence(i + at, 20) : ''
+        const about = { brand_id: brand, entry_id: entry, field_id: at < 2 ? null : id('size') }
+        const added = { marker: 1, added_by: user, added_at: when }
+        const value = at < 2 ? null : JSON.stringify((i * at) % 1000)
+        return { id: newId(), ...about, at: when, day: null, value, text, words: text, once: null, ...added }
+      }),
+    )
+    for (const some of [log.slice(0, 1250), log.slice(1250)])
+      await db
+        .insertInto('log')
+        .values(some.map(each => ({ ...each, removed_by: null, removed_at: null })))
+        .execute()
     if (targets.length)
       await db
         .insertInto('links')
@@ -110,7 +126,7 @@ onBothEngines('with 10,000 entries', db => {
     const fields = [
       { name: 'Name', kind: 'text', title: true },
       { name: 'Text', kind: 'rich_text' },
-      { name: 'Size', kind: 'number' },
+      { name: 'Size', kind: 'number', running: true },
       { name: 'Day', kind: 'date' },
       { name: 'Status', kind: 'choice', options: [{ name: 'To do' }, { name: 'Doing' }, { name: 'Done' }] },
       { name: 'Tags', kind: 'tags' },
@@ -160,6 +176,20 @@ onBothEngines('with 10,000 entries', db => {
       ['grouped by month', shape({ group: { field: 'day' } }), 150],
       ['grouped by tags', shape({ group: { field: 'tags' } }), 150],
       ['grouped by a link', shape({ group: { field: 'about' } }), 150],
+      ['without a new note', shape({ conditions: [{ field: 'entry:noted', is: 'not_last_days', value: 365 }] }), 150],
+      [
+        'without a new value or a new note',
+        shape({
+          match: 'any',
+          conditions: [
+            { field: 'entry:noted', is: 'not_last_days', value: 365 },
+            { field: 'log:size', is: 'not_last_days', value: 30 },
+          ],
+          sort: [{ field: 'log:size' }],
+        }),
+        150,
+      ],
+      ['grouped by the last value', shape({ group: { field: 'log:size' } }), 150],
       ['searched in one list', `${shape({})}&text=lantern42`, 600],
       ['searched everywhere', '/search?text=lantern42+spring', 600],
       ['searched for nothing that is there', '/search?text=elephant', 600],

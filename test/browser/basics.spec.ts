@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 import { kinds } from '../../src/shared/types.ts'
 import { addEntry, addType, openAsOwner, removeTypes } from './people.ts'
 
@@ -44,9 +44,15 @@ const words = () => {
       if (each.getAttribute(name)) found.push(each.getAttribute(name)!)
   return found
 }
+/** A day, with or without a time, as the browser writes it. */
+const date = /^[A-Z][a-z]{2} \d{1,2}, \d{4}(, [\d:]+\s[AP]M)?$/
+/** Finds everything that isn't in the pretend language. What people typed themselves stays as it is. */
+const checker = (page: Page, typed: string[]) => async (what: string) => {
+  const isPlain = (each: string) => !/^(⟦.*⟧|\d+$)/s.test(each) && !date.test(each) && !typed.includes(each)
+  expect((await page.evaluate(words)).filter(isPlain), what).toEqual([])
+}
 
 test('every word is translated', async ({ page }) => {
-  // What people typed themselves stays as it is.
   const typed = [
     'Harbour',
     'Sam Lee',
@@ -61,10 +67,7 @@ test('every word is translated', async ({ page }) => {
     'Calm',
     'Old',
   ]
-  const check = async (what: string) => {
-    const plain = (await page.evaluate(words)).filter(each => !/^(⟦.*⟧|\d+$)/s.test(each) && !typed.includes(each))
-    expect(plain, what).toEqual([])
-  }
+  const check = checker(page, typed)
   const open = async (path: string) => {
     await page.goto(path.includes('#') ? path.replace('#', '?lang=test#') : `${path}?lang=test`)
     await expect(page.getByRole('heading', { level: 1 })).toContainText(/⟦|Sam Lee/)
@@ -150,7 +153,6 @@ test('every word is translated', async ({ page }) => {
 
   const linked = await addEntry(page, type, { title: 'Old' })
   const entry = await addEntry(page, type, { title: 'Title', mood_toggle: true, mood_link: [linked.id] })
-  // Dates and names in a sentence are for the browser and for people to write.
   for (const [path, what] of [
     [`/entries/${entry.id}`, 'an entry'],
     [`/entries/${linked.id}`, 'an entry that is linked to'],
@@ -159,11 +161,6 @@ test('every word is translated', async ({ page }) => {
     await page.goto(`${path}?lang=test`)
     await page.waitForLoadState('networkidle')
     await expect(page.getByText('⟦').first()).toBeVisible()
-    typed.push(
-      new Intl.DateTimeFormat(await page.evaluate(() => navigator.language), { dateStyle: 'medium' }).format(
-        new Date(),
-      ),
-    )
     await check(what)
   }
   // Every way to shape a list, for every kind of field.
@@ -258,6 +255,78 @@ test('every word is translated', async ({ page }) => {
   await page.getByRole('main').locator('[aria-haspopup=menu]').click()
   await expect(page.getByRole('menu')).toBeVisible()
   await check('a new type, and the kinds of fields')
+})
+
+test('every word about the log is translated', async ({ page }) => {
+  await openAsOwner(page)
+  const typed = ['Harbour', 'Sam Lee', 'Knots', 'Knot', 'Title', 'Size', 'Twist', 'One', 'Two', 'Calm', 'kg', '3 kg']
+  typed.push('4 kg', '5 kg', 'knot', 'size', 'twist')
+  const check = checker(page, typed)
+  const fields = [
+    { name: 'Title', kind: 'text', title: true },
+    { name: 'Size', kind: 'number', unit: 'kg', running: true, required: true },
+  ]
+  const type = await addType(page, { name: 'Knot', plural: 'Knots', fields })
+  const extra = [{ name: 'Twist', kind: 'text', running: true, value: 'Calm' }]
+  const one = await addEntry(page, type, { title: 'One' }, extra)
+  const two = await addEntry(page, type, { title: 'Two', size: 5 }, extra)
+  const log = `/api/v1/entries/${one.id}/log`
+  const said = async (data: object) => (await page.request.post(log, { data })).json()
+  await said({ field: 'size', value: 3, at: '2026-01-05' })
+  const wrong = await said({ field: 'size', value: 4, text: 'Calm' })
+  await page.request.patch(`${log}/${wrong.id}`, { data: { marker: wrong.marker, value: null, at: '2026-01-06' } })
+  const gone = await said({ text: 'Calm' })
+  await page.request.delete(`${log}/${gone.id}`)
+  await said({ text: 'Calm', links: [two.id] })
+  const open = async (path: string) => {
+    await page.goto(`${path}?lang=test`)
+    await page.waitForLoadState('networkidle')
+    await expect(page.getByText('⟦').first()).toBeVisible()
+  }
+  await open(`/entries/${one.id}`)
+  const section = page.getByRole('region').filter({ has: page.locator('ol') })
+  for (const each of await section.locator('summary').all()) await each.click()
+  await check('an entry with a log')
+  await page.locator('[data-part] button[aria-labelledby]').first().click()
+  await check('a new value')
+  for (const [name, wrongly] of [
+    ['Size', 'much'],
+    ['Twist', ''],
+  ] as const) {
+    if (wrongly) await page.getByLabel(name).first().fill(wrongly)
+    await page.keyboard.press('Enter')
+  }
+  await expect(page.getByRole('alert').first()).toBeVisible()
+  await check('a value that does not fit')
+  await page.locator('[data-part] button:has(.lucide-calendar)').first().click()
+  await expect(page.locator('input[type=time]')).toBeVisible()
+  await check('choosing when')
+  await page.keyboard.press('Escape')
+  await page.locator('[data-part^=extra] [data-slot=dialog-trigger]').click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await check('removing a field with a log')
+  await page.keyboard.press('Escape')
+  await section.locator('li [aria-haspopup=menu]').first().click()
+  await expect(page.getByRole('menu')).toBeVisible()
+  await check('the menu of something in the log')
+  await page.getByRole('menuitem').first().click()
+  await check('correcting')
+  await section.locator('li [data-slot=dialog-trigger]').click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await check('deleting from the log')
+
+  await open(`/types/${type.id}`)
+  await page.locator('[data-field] [aria-expanded]').nth(1).click()
+  const adopt = page.getByRole('button', { name: 'Twist' })
+  await expect(adopt).toBeVisible()
+  await check('a field that several entries have')
+  await adopt.click()
+  await expect(page.getByRole('status').filter({ hasText: 'Twist' })).toBeVisible()
+  await check('a field that was given to the type')
+  await page.request.delete(`/api/v1/entries/${two.id}`)
+  await open(`/entries/${two.id}`)
+  await check('reading a log')
+  await removeTypes(page)
 })
 
 test('text can be read whatever the brand colour', async ({ page }) => {

@@ -1,21 +1,25 @@
 // Lists that arrive part by part.
 
-import { useInfiniteQuery } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import type { List } from '../../shared/people.ts'
 import { ask } from '../api.ts'
 import { Button } from './button.tsx'
 
-/** The name groups lists that change together. */
-export function useList<Item>(name: string, path: string, enabled = true) {
+/**
+ * The name groups lists that change together. "keep" shows the last answer until the next one is
+ * there, for a list that can be narrowed. "Page" is for what comes along with the items.
+ */
+export function useList<Item, Page = unknown>(name: string, path: string, enabled = true, keep = false) {
   const { data, ...rest } = useInfiniteQuery({
     queryKey: [name, path],
-    queryFn: ({ pageParam }) => ask<List<Item>>(`${path}${path.includes('?') ? '&' : '?'}after=${pageParam}`),
+    queryFn: ({ pageParam }) => ask<List<Item> & Page>(`${path}${path.includes('?') ? '&' : '?'}after=${pageParam}`),
     initialPageParam: '',
     getNextPageParam: page => page.next,
     enabled,
+    ...(keep ? { placeholderData: keepPreviousData } : {}),
   })
-  return { items: data?.pages.flatMap(page => page.items), ...rest }
+  return { pages: data?.pages, items: data?.pages.flatMap(page => page.items), ...rest }
 }
 
 export function ShowMore({

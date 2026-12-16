@@ -19,6 +19,7 @@ const extra = z.strictObject({
   name: name.optional(),
   kind: z.enum(kinds).optional(),
   unit: z.string().trim().max(most.unit).optional(),
+  running: z.boolean().optional(),
   value: z.unknown().optional(),
   remove: z.boolean().optional(),
 })

@@ -1,7 +1,7 @@
 // A type while someone is working on it, before anything is saved.
 
 import { number } from '../../shared/fields/number.ts'
-import { type EntryType, type Field, type Kind, type Option, settingsOf } from '../../shared/types.ts'
+import { canRun, type EntryType, type Field, type Kind, type Option, settingsOf } from '../../shared/types.ts'
 
 /** Like a type, but what was just added has a temporary ID, and an empty key means "make one". */
 export interface Draft {
@@ -45,11 +45,17 @@ export const newField = (kind: Kind, more: Partial<Field> = {}): Field => ({
 
 /** Another kind for a field that isn't saved yet. Keeps its options between the two kinds of choice. */
 export const withKind = (
-  { default: _, options, unit: __, to: ___, many: ____, ...field }: Field,
+  { default: _, options, unit: __, to: ___, many: ____, running, ...field }: Field,
   kind: Kind,
 ): Field => {
   const start = startOf(kind)
-  return { ...field, kind, ...start, ...(start.options && options ? { options } : {}) }
+  return {
+    ...field,
+    kind,
+    ...start,
+    ...(start.options && options ? { options } : {}),
+    ...(running && canRun(kind) ? { running } : {}),
+  }
 }
 
 export const draftOf = ({ key, name, plural, icon, color, private: closed, guidance, fields }: EntryType): Draft => ({
@@ -69,7 +75,7 @@ export function toSend({ key, fields, ...draft }: Draft) {
     ...draft,
     ...(key.trim() ? { key: key.trim() } : {}),
     fields: fields.map(field => {
-      const { id, key, kind, options, default: start, unit, ...rest } = field
+      const { id, key, kind, options, default: start, unit, running, ...rest } = field
       const value = defaultToSend(field, start)
       return {
         ...rest,
@@ -77,6 +83,7 @@ export function toSend({ key, fields, ...draft }: Draft) {
         ...(isNew(field) ? {} : { id }),
         ...(key.trim() ? { key: key.trim() } : {}),
         ...(unit?.trim() ? { unit: unit.trim() } : {}),
+        ...(running ? { running } : {}),
         ...(value === undefined ? {} : { default: value }),
         ...(options
           ? {

@@ -14,7 +14,7 @@ import { mainLanguage, placeOf } from './values.ts'
 /** By the ID of the field, wherever they are stored. */
 export type StoredValues = Record<string, unknown>
 /** Links of such a field are with all the others. */
-export type StoredExtra = ExtraField
+export type StoredExtra = Omit<ExtraField, 'last'>
 
 export interface StoredEntry {
   id: string
@@ -206,7 +206,8 @@ export async function changeEntry(
   fields: StoredField[],
   { id, markers: [shared, own] }: StoredEntry,
   writing: Writing,
-  { by, raises }: { by: string; raises: { shared: boolean; own: boolean } },
+  // Without a name, it doesn't count as a change to the entry itself.
+  { by, raises }: { by?: string; raises: { shared: boolean; own: boolean } },
 ): Promise<boolean> {
   const copies = copiesOf(fields, writing)
   const entry = await db
@@ -219,8 +220,7 @@ export async function changeEntry(
       extra: JSON.stringify(writing.extra),
       extra_values: JSON.stringify(copies.extra),
       marker: shared + (raises.shared ? 1 : 0),
-      changed_by: by,
-      changed_at: new Date().toISOString(),
+      ...(by ? { changed_by: by, changed_at: new Date().toISOString() } : {}),
     })
     .where('brand_id', '=', brand)
     .where('id', '=', id)
@@ -245,6 +245,18 @@ export async function changeEntry(
   await writeLinks(db, brand, id, writing.links)
   return true
 }
+
+/**
+ * Says that an entry was changed, which also keeps anyone else from changing it until the save is over.
+ * What was read before that may be out of date.
+ */
+export const touchEntry = (db: Database, brand: string, id: string, by: string, at: string) =>
+  db
+    .updateTable('entries')
+    .set({ changed_by: by, changed_at: at })
+    .where('brand_id', '=', brand)
+    .where('id', '=', id)
+    .execute()
 
 async function writeTexts(db: Database, entry: string, texts: Record<string, string>) {
   for (const [field, text] of Object.entries(texts)) {

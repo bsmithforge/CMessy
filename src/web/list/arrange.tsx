@@ -23,6 +23,7 @@ const directionsOf = (kind: PartKind) => {
     case 'date':
     case 'date_time':
     case 'moment':
+    case 'last':
       return 'days'
     case 'choice':
     case 'choices':

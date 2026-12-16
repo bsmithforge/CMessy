@@ -4,7 +4,7 @@ import type { Problem } from '../../shared/errors.ts'
 import { findOption } from '../../shared/fields/choice.ts'
 import { isEmpty, rules } from '../../shared/fields/index.ts'
 import { freeKey, isKey, makeKey, plain } from '../../shared/keys.ts'
-import { type Field, type Kind, type Option, settingsOf } from '../../shared/types.ts'
+import { canRun, type Field, type Kind, type Option, settingsOf } from '../../shared/types.ts'
 import { newId } from '../data/ids.ts'
 import type { StoredField } from '../data/types.ts'
 
@@ -18,6 +18,7 @@ export interface FieldInput {
   required: boolean
   inList: boolean
   hidden: boolean
+  running?: boolean | undefined
   default?: unknown
   options?: { id?: string | undefined; name: string; hidden: boolean }[] | undefined
   unit?: string | undefined
@@ -62,6 +63,8 @@ export async function checkFields(inputs: FieldInput[], around: Circumstances) {
       wrong('invalid_value', `${at}.kind`, 'To change the kind of a field, convert it, so that its values change too.')
     if (input.title && (input.kind !== 'text' || input.hidden))
       wrong('invalid_value', `${at}.title`, 'The title must be short text, and not hidden.')
+    if (input.running && (input.title || !canRun(input.kind)))
+      wrong('invalid_value', `${at}.running`, "The title and long text can't keep every value.")
     if (old) seen.ids.add(old.id)
 
     const key = input.key ?? old?.key ?? freeKey(makeKey(input.name, '_').replace(/^[\d_]+/, '') || 'field', keys, '_')
@@ -86,8 +89,12 @@ export async function checkFields(inputs: FieldInput[], around: Circumstances) {
       required: input.required || input.title,
       inList: input.inList || input.title,
       hidden: input.hidden,
+      ...(input.running ? { running: true } : {}),
       // A title is always looked up in the same place, so a field that becomes one moves there.
-      perLanguage: input.title || (old?.perLanguage ?? (input.kind === 'long_text' || input.kind === 'rich_text')),
+      // The log belongs to the whole entry, so a running field has the same value in every language.
+      perLanguage:
+        input.title ||
+        (!input.running && (old?.perLanguage ?? (input.kind === 'long_text' || input.kind === 'rich_text'))),
     }
     for (const setting of ['options', 'unit', 'to', 'many', 'default'] as const) {
       if (input[setting] === undefined) continue

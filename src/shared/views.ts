@@ -20,6 +20,7 @@ export const tests = [
   'after',
   'next_days',
   'last_days',
+  'not_last_days',
   'any_of',
   'none_of',
   'yes',
@@ -54,14 +55,18 @@ export interface Shape {
 export const emptyShape: Shape = { match: 'all', conditions: [], sort: [], group: null, columns: null }
 export const mostOf = { conditions: 20, sort: 3, columns: 30, values: 50, shape: 4000, views: 100, words: 200 }
 
-/** Two facts that every entry has aren't fields: when something happened, and who did it. */
-export type PartKind = Kind | 'moment' | 'person'
+/**
+ * Some facts that every entry has aren't fields: when something happened, and who did it.
+ * "last" is when something was last added to the log, if ever.
+ */
+export type PartKind = Kind | 'moment' | 'person' | 'last'
 
 /** Anything a list can be shaped by. */
 export interface Part extends Pick<Field, 'options' | 'unit' | 'to' | 'many'> {
   /**
    * What shapes and the API call it. A field of the type goes by its ID, and the API takes its key
    * too. One that only some entries have is "extra:number:shirt size", and a fact "entry:added".
+   * With "log:" before it, it is when a running field last got a value.
    */
   ref: string
   kind: PartKind
@@ -76,6 +81,7 @@ export const facts = {
   'entry:changed': 'moment',
   'entry:added_by': 'person',
   'entry:changed_by': 'person',
+  'entry:noted': 'last',
 } as const satisfies Record<string, PartKind>
 export type Fact = keyof typeof facts
 export const isFact = (ref: string): ref is Fact => Object.hasOwn(facts, ref)
@@ -86,6 +92,8 @@ export interface ExtraPart {
   name: string
   kind: Kind
   unit?: string
+  /** Whether it runs in any of them. */
+  running?: boolean
   entries: number
 }
 
@@ -96,11 +104,19 @@ export const extraKey = (kind: Kind, name: string) =>
 /** Everything the entries of a type can be shaped by. */
 export const partsOf = (type: Pick<EntryType, 'fields'>, extra: ExtraPart[] = []): Part[] => [
   ...type.fields
-    .filter(each => !each.hidden && each.kind !== 'file')
-    .map(({ id, ...field }) => ({ ref: id, ...field })),
-  ...extra.map(({ ref, name, kind, unit }) => ({ ref, name, kind, many: true, ...(unit ? { unit } : {}) })),
+    .filter(each => !each.hidden)
+    .flatMap(({ id, ...field }) => [
+      ...(field.kind === 'file' ? [] : [{ ref: id, ...field }]),
+      ...(field.running ? [lastOf(id, field.name)] : []),
+    ]),
+  ...extra.flatMap(({ ref, name, kind, unit, running }) => [
+    { ref, name, kind, many: true, ...(unit ? { unit } : {}) },
+    ...(running ? [lastOf(ref, name)] : []),
+  ]),
   ...Object.entries(facts).map(([ref, kind]) => ({ ref, kind })),
 ]
+
+const lastOf = (ref: string, name: string): Part => ({ ref: `log:${ref}`, name, kind: 'last' })
 
 const always: Test[] = ['not_empty', 'empty']
 const words: Test[] = ['contains', 'is', 'starts_with', ...always]
@@ -127,6 +143,8 @@ export const testsOf: Record<PartKind, Test[]> = {
   phone: words,
   moment: ['on', 'before', 'after', 'between', 'last_days'],
   person: ['any_of', 'none_of'],
+  // People mostly look for what was forgotten.
+  last: ['not_last_days', 'last_days', 'on', 'before', 'after', 'between', ...always],
 }
 
 /** Every entry would have a group of its own by these. */
@@ -158,6 +176,7 @@ export function checkValue({ kind, options = [] }: Part, is: Test, value: unknow
     }
     case 'next_days':
     case 'last_days':
+    case 'not_last_days':
       return Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 36_500 ? value : undefined
     case 'any_of':
     case 'none_of': {

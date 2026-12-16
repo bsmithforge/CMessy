@@ -6,15 +6,19 @@ import { type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStor
 import { useTranslation } from 'react-i18next'
 import { can } from '../../shared/access.ts'
 import type { Entry, LinkBack, Linked } from '../../shared/entries.ts'
+import { Refused } from '../../shared/errors.ts'
 import { isEmpty } from '../../shared/fields/index.ts'
 import { startValue } from '../../shared/fields/start.ts'
 import type { EntryType } from '../../shared/types.ts'
 import { ask, findType, isAbout, onRefused, queries, send, useTypes } from '../api.ts'
-import { current, type Parts, partsOf, unsaved } from '../entry/draft.ts'
+import { current, type ExtraPart, type Parts, partsOf, unsaved } from '../entry/draft.ts'
 import { EntryField, Extras, type FormState } from '../entry/fields.tsx'
 import { createSaver, isSaved, type Server, type State } from '../entry/saver.ts'
 import { Delete, DeleteForGood, daysLeft, Restore, refreshLists } from '../entry/trash.tsx'
 import { LinkedName, useWords, Value } from '../entry/value.tsx'
+import { Log, refreshLog } from '../log/log.tsx'
+import { Since } from '../log/running.tsx'
+import type { Saying } from '../log/say.tsx'
 import { Button } from '../parts/button.tsx'
 import { FieldDescription, FieldError, FieldLabel, Field as Row } from '../parts/field.tsx'
 import { ProblemText, problemText } from '../parts/form.tsx'
@@ -80,9 +84,28 @@ const longestWait = 30_000
 
 /** After a change to the fields of a type, the entry comes with names that aren't known here yet. */
 async function withFields(entry: Entry) {
-  const known = findType(entry.type)?.fields.map(each => each.key) ?? []
-  if (Object.keys(entry.values).some(key => !known.includes(key))) await queries.refetchQueries({ queryKey: ['types'] })
+  const known = findType(entry.type)?.fields ?? []
+  const isKnown = (key: string, running: boolean) => known.some(each => each.key === key && (!running || each.running))
+  if (
+    !Object.keys(entry.values).every(key => isKnown(key, false)) ||
+    !Object.keys(entry.last).every(key => isKnown(key, true))
+  )
+    await queries.refetchQueries({ queryKey: ['types'] })
   return entry
+}
+
+/** Which part of the log is shown, and a way to go there for one field. */
+function useLog() {
+  const [only, setOnly] = useState('')
+  const place = useRef<HTMLElement>(null)
+  const show = (field: string) => {
+    setOnly(field)
+    requestAnimationFrame(() => {
+      place.current?.scrollIntoView({ block: 'start' })
+      place.current?.querySelector('select')?.focus({ preventScroll: true })
+    })
+  }
+  return { log: { only, onOnly: setOnly, place }, show }
 }
 
 const serverFor = (type: string): Server => {
@@ -128,6 +151,7 @@ function Writing({
   })
   const state = useSyncExternalStore(saver.subscribe, saver.state)
   const { draft } = state
+  const { log, show } = useLog()
   // Names of what was picked here, until the server sends them along.
   const [picked, setPicked] = useState<Linked[]>([])
 
@@ -152,6 +176,25 @@ function Writing({
     saver.save()
   }, [me, saver])
 
+  // Someone changed the type, such as by turning one of its fields into a running one.
+  const knownMarker = useRef(type.marker)
+  useEffect(() => {
+    if (knownMarker.current !== type.marker) saver.refresh()
+    knownMarker.current = type.marker
+  }, [type.marker, saver])
+
+  async function add({ field, ...said }: Saying & { field?: string }, once: string) {
+    await saver.finish()
+    const { entry, doing } = saver.state()
+    if (!entry && doing === 'retrying') throw new Refused({ code: 'not_ready', message: '' })
+    if (!entry) throw new Refused({ code: 'required', field: 'entry', message: '' })
+    const isReady = !field || fields.some(each => each.id === field) || entry.extra.some(each => each.id === field)
+    if (!isReady) throw new Refused({ code: 'required', field: 'name', message: '' })
+    const body = { ...said, ...(field ? { field } : {}), once }
+    await send('POST', `/entries/${entry.id}/log`, body, AbortSignal.timeout(longestWait))
+    await Promise.all([saver.refresh(), refreshLog()])
+  }
+
   const form: FormState = {
     draft,
     onChange: saver.change,
@@ -159,6 +202,19 @@ function Writing({
     linked: [...(state.entry?.linked ?? []), ...picked],
     onPicked: each => setPicked(all => [...all, each]),
     self: state.entry?.id,
+    newest(id) {
+      const field = fields.find(each => each.id === id)
+      if (field)
+        return state.entry
+          ? { value: state.entry.values[field.key], last: state.entry.last[field.key] }
+          : { value: draft.base[id] }
+      const extra = state.entry?.extra.find(each => each.id === id)
+      const part = current(draft, `extra.${id}`) as ExtraPart | undefined
+      // Until it was saved as a running field, its value is still in the form.
+      return { value: (extra?.running ? extra : part)?.value, last: extra?.last }
+    },
+    onAdd: add,
+    ...(state.entry ? { onShowLog: show } : {}),
   }
   const name = String(current(draft, title.id) ?? '')
   return (
@@ -206,9 +262,10 @@ function Writing({
           ))}
         </div>
         <Leftovers state={state} type={type} />
-        <Extras form={form} />
+        <Extras form={form} type={type} saved={state.entry?.extra ?? []} />
         {state.entry && (
           <>
+            <Log type={type} entry={state.entry} form={form} onChanged={saver.refresh} {...log} />
             <LinkedFrom id={state.entry.id} />
             <Details entry={state.entry}>
               <KeyField form={form} />
@@ -266,10 +323,13 @@ function Leftovers({ state: { draft }, type }: { state: State; type: EntryType }
   const { t } = useTranslation()
   const words = useWords()
   const left = Object.entries(draft.refused).filter(([, { problem }]) => problem.code === 'unknown_name')
-  const isLeft = left.length > 0
+  // The type isn't what it was when this screen opened.
+  const isOld = Object.values(draft.refused).some(({ problem: { code } }) =>
+    ['unknown_name', 'is_running'].includes(code),
+  )
   useEffect(() => {
-    if (isLeft) queries.invalidateQueries({ queryKey: ['types'] })
-  }, [isLeft])
+    if (isOld) queries.invalidateQueries({ queryKey: ['types'] })
+  }, [isOld])
   return left.map(([part, { value }]) => {
     const field = type.fields.find(each => each.id === part)
     return (
@@ -358,9 +418,12 @@ function Reading({ type, entry }: { type: EntryType; entry: Entry }) {
   const { t } = useTranslation()
   const { access } = useMe()
   const navigate = useNavigate()
-  const { title, trashed, values, linked, extra } = entry
+  const { title, trashed, values, linked, extra, last } = entry
+  const { log, show } = useLog()
   const filled = [
-    ...type.fields.filter(each => !each.hidden && !each.title).map(each => ({ ...each, value: values[each.key] })),
+    ...type.fields
+      .filter(each => !each.hidden && !each.title)
+      .map(each => ({ ...each, value: values[each.key], last: last[each.key] })),
     ...extra,
   ].filter(each => !isEmpty(each.value))
   return (
@@ -405,11 +468,13 @@ function Reading({ type, entry }: { type: EntryType; entry: Entry }) {
               <dt className="text-sm text-muted-foreground">{field.name}</dt>
               <dd>
                 <Value field={field} value={field.value} linked={linked} />
+                {field.last && <Since last={field.last} onShow={() => show(field.id)} className="mt-1" />}
               </dd>
             </div>
           ))}
         </dl>
       )}
+      <Log type={type} entry={entry} {...log} />
       <LinkedFrom id={entry.id} />
       <Details entry={entry} />
     </Page>

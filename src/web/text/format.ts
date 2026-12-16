@@ -28,6 +28,8 @@ export function formatMoment({ at, zone }: Moment, usual: string) {
 /** When something happened, as the clock of whoever is looking shows it. */
 export const formatTime = (at: string) =>
   new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at))
+/** When something in the log was so, which can be only a day. */
+export const formatWhen = (at: string) => (at.includes('T') ? formatTime(at) : formatDay(at))
 export const formatDate = (at: string) =>
   new Intl.DateTimeFormat(locale(), { dateStyle: 'medium' }).format(new Date(at))
 

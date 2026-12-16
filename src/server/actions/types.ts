@@ -7,6 +7,7 @@ import type { EntryType } from '../../shared/types.ts'
 import { levelFor, needs, notFound, type Person } from '../access.ts'
 import { record } from '../data/activity.ts'
 import { save } from '../data/database.ts'
+import { startRunning } from '../data/log.ts'
 import { changeMember, findMember } from '../data/people.ts'
 import {
   addType,
@@ -75,7 +76,7 @@ function show(person: Person, { fields, ...type }: StoredType, entries = 0): Ent
   }
 }
 
-const circumstances = (db: Db, person: Person, type?: StoredType) => ({
+export const circumstances = (db: Db, person: Person, type?: StoredType) => ({
   before: type?.fields ?? [],
   types: person.types.map(each => each.id).filter(each => levelFor(person, each) !== 'none'),
   usedOptions: (field: StoredField) => usedOptions(db, type!.id, field),
@@ -101,7 +102,7 @@ function checkNames(person: Person, input: Partial<TypeInput>, others: StoredTyp
   return problems
 }
 
-const refuse = (problems: Problem[]) => {
+export const refuse = (problems: Problem[]) => {
   if (problems.length) throw new Refused(...(problems as [Problem]))
 }
 
@@ -144,6 +145,7 @@ export async function editType(
     for (const field of fields) {
       const old = before.fields.find(each => each.id === field.id)
       if (old && placeOf(old) !== placeOf(field)) await moveField(db, id, old, field)
+      if (old && field.running && !old.running) await startRunning(db, person.brand.id, id, field)
     }
     const now = await keepAccess(db, person, after)
     const changed = Object.keys(given)

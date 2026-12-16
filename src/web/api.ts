@@ -40,7 +40,10 @@ export const queries = new QueryClient({
   queryCache: new QueryCache({ onError: checkSession }),
   mutationCache: new MutationCache({ onError: checkSession }),
   defaultOptions: {
+    // Always tries, because the server can be on this computer or this network, without any internet.
+    mutations: { networkMode: 'always' },
     queries: {
+      networkMode: 'always',
       // Trying again helps when the server is away, but not when it has said no.
       retry: (count, error) => count < 2 && (!(error instanceof Refused) || isAbout(error, 'unexpected')),
     },

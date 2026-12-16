@@ -6,6 +6,7 @@ import * as people from './0002-people.ts'
 import * as types from './0003-types.ts'
 import * as entries from './0004-entries.ts'
 import * as views from './0005-views.ts'
+import * as log from './0006-log.ts'
 
 export const migrations: Record<string, Migration> = {
   '0001-start': start,
@@ -13,4 +14,5 @@ export const migrations: Record<string, Migration> = {
   '0003-types': types,
   '0004-entries': entries,
   '0005-views': views,
+  '0006-log': log,
 }

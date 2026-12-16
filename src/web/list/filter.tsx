@@ -220,7 +220,7 @@ function Line({
 const formOf = (is: Test) =>
   is === 'between'
     ? 'two'
-    : is === 'next_days' || is === 'last_days'
+    : is === 'next_days' || is === 'last_days' || is === 'not_last_days'
       ? 'days'
       : is === 'any_of' || is === 'none_of'
         ? 'several'
@@ -290,8 +290,7 @@ function Comparison({ type, part, is, value, onChange, linked, onPicked }: Compa
         return <Known type={type} part={part} value={value} onChange={onChange} id={id} label={label} />
       return input({ kind: 'choices', options: part.options ?? [] }, value, onChange, label)
     default:
-      if (kind === 'number' || kind === 'date' || kind === 'date_time' || kind === 'moment')
-        return input(simple, value, onChange, label)
+      if (['number', 'date', 'date_time', 'moment', 'last'].includes(kind)) return input(simple, value, onChange, label)
       return (
         <Input
           className="bg-card"

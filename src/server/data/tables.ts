@@ -4,6 +4,7 @@ import type { ColumnType, Generated } from 'kysely'
 import type { Access, Role } from '../../shared/access.ts'
 import type { Shape } from '../../shared/views.ts'
 import type { StoredExtra } from './entries.ts'
+import type { StoredEarlier } from './log.ts'
 import type { StoredField } from './types.ts'
 
 /** Stored as text in SQLite and jsonb in PostgreSQL. Read it with readJson. */
@@ -128,6 +129,26 @@ export interface Tables {
   texts: { entry_id: string; language: string; field_id: string; text: string }
   /** For searching. Made from the values, like everything else that is stored twice. See copies.ts. */
   words: { entry_id: string; language: string; field_id: string; text: string }
+  /** Notes, and every value that running fields have had. The newest one is also with the entry's other values. */
+  log: {
+    id: string
+    brand_id: string
+    entry_id: string
+    field_id: string | null
+    at: string
+    day: string | null
+    value: Json<unknown> | null
+    text: string
+    words: string
+    earlier: ColumnType<string | StoredEarlier[], string | undefined, string>
+    once: string | null
+    marker: number
+    added_by: string
+    added_at: string
+    removed_by: string | null
+    removed_at: string | null
+  }
+  log_links: { brand_id: string; log_id: string; to_id: string; place: number }
   views: {
     id: string
     brand_id: string

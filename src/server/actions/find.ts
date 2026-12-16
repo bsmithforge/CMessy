@@ -5,6 +5,7 @@ import { type Problem, Refused } from '../../shared/errors.ts'
 import { inWords, rules } from '../../shared/fields/index.ts'
 import { startValue } from '../../shared/fields/start.ts'
 import { plain } from '../../shared/keys.ts'
+import type { Field } from '../../shared/types.ts'
 import {
   type Condition,
   canGroup,
@@ -25,11 +26,13 @@ import {
 import { levelFor, type Person } from '../access.ts'
 import type { Database } from '../data/database.ts'
 import { nameEntries, readMany, type StoredEntry, searchTitles } from '../data/entries.ts'
-import { type Around, type Asked, type Column, findEntries, findValues, findWords, type Place } from '../data/find.ts'
+import { type Around, type Asked, type Column, findEntries, findValues, findWords } from '../data/find.ts'
+import { itemsWith, lastOf } from '../data/log.ts'
 import { extrasOf, peopleOf } from '../data/parts.ts'
 import { listTypes, type StoredType } from '../data/types.ts'
 import type { Tools } from '../tools.ts'
 import { linksOf, seenTypes, show } from './entries.ts'
+import { type Page, readPage, writePlace, wrongPlace } from './page.ts'
 import { findType } from './types.ts'
 
 const around = (person: Person): Around => {
@@ -42,11 +45,10 @@ const around = (person: Person): Around => {
 export async function extraParts({ db }: Pick<Tools, 'db'>, person: Person, id: string): Promise<ExtraPart[]> {
   await findType(db, person, id, 'view')
   const found = new Map<string, ExtraPart>()
-  for (const { kind, name, unit } of await extrasOf(db, id)) {
+  for (const { kind, name, unit, running } of await extrasOf(db, id)) {
     const ref = `extra:${extraKey(kind, name)}`
-    const before = found.get(ref)
-    if (before) before.entries++
-    else found.set(ref, { ref, name, kind, ...(unit ? { unit } : {}), entries: 1 })
+    const part = found.get(ref) ?? { ref, name, kind, ...(unit ? { unit } : {}), entries: 0 }
+    found.set(ref, { ...part, ...(running ? { running } : {}), entries: part.entries + 1 })
   }
   return [...found.values()].sort((a, b) => b.entries - a.entries)
 }
@@ -75,19 +77,37 @@ export async function checkShape(db: Database, person: Person, type: StoredType,
 
   const refs = [...shape.conditions, ...shape.sort, ...(shape.group ? [shape.group] : [])].map(each => each.field)
   const all = [...refs, ...(shape.columns ?? [])]
-  const extras = all.some(each => each.startsWith('extra:')) ? await extraParts({ db }, person, type.id) : []
+  const extras = all.some(each => /^(log:)?extra:/.test(each)) ? await extraParts({ db }, person, type.id) : []
   const people = refs.some(each => isFact(each) && facts[each] === 'person')
     ? await peopleOf(db, person.brand.id, type.id)
     : []
   const byName = people.sort((a, b) => (plain(a.name) < plain(b.name) ? -1 : 1)).map(each => each.id)
 
   const find = (ref: string, at: string): { part: Part; column: Column } | undefined => {
+    if (ref === 'entry:noted')
+      return { part: { ref, kind: 'last' }, column: { kind: 'last', place: 'log', key: '', order: [] } }
     if (isFact(ref)) {
       const key = { added: 'created_at', changed: 'changed_at', added_by: 'created_by', changed_by: 'changed_by' }
       const column = key[ref.slice('entry:'.length) as keyof typeof key]
       return {
         part: { ref, kind: facts[ref] },
         column: { kind: facts[ref], place: 'fact', key: column, order: byName },
+      }
+    }
+    if (ref.startsWith('log:')) {
+      const of = ref.slice('log:'.length)
+      const extra = extras.find(each => each.ref === of && each.running)
+      const field = type.fields.find(each => each.running && !each.hidden && (each.id === of || each.key === of))
+      if (!extra && !field) {
+        wrong(at, `There is no running field called "${of}".`, 'unknown_name')
+        return undefined
+      }
+      const place = extra ? ('extra log' as const) : ('log' as const)
+      const key = field?.id ?? of.slice('extra:'.length)
+      const name = (field ?? extra)!.name
+      return {
+        part: { ref: `log:${field?.id ?? of}`, kind: 'last', name },
+        column: { kind: 'last', place, key, order: [] },
       }
     }
     const extra = extras.find(each => each.ref === ref)
@@ -218,23 +238,9 @@ async function showMany(db: Database, person: Person, types: StoredType[], entri
   const targets = await nameEntries(db, person.brand.id, [
     ...new Set(entries.flatMap(each => linksOf(typeOf(each), each))),
   ])
-  return entries.map(each => show(person, typeOf(each), each, targets))
-}
-
-interface Page {
-  after: string
-  limit: number
-}
-const wrongPlace = () =>
-  new Refused({ code: 'invalid_value', field: 'after', message: 'This is not where a page of this list ends.' })
-const writePlace = (place: Place | null) => place && Buffer.from(JSON.stringify(place)).toString('base64url')
-function readPage({ after, limit }: Page): { after: Place | null; limit: number } {
-  if (!after) return { after: null, limit }
-  try {
-    const place = JSON.parse(Buffer.from(after, 'base64url').toString())
-    if (Array.isArray(place)) return { after: place, limit }
-  } catch {}
-  throw wrongPlace()
+  const ids = entries.map(each => each.id)
+  const lasts = await lastOf(db, person.brand.id, ids, seenTypes(person))
+  return entries.map(each => show(person, typeOf(each), each, targets, lasts.get(each.id)))
 }
 
 /** The tags or the people to choose from in a condition. */
@@ -271,27 +277,68 @@ export async function searchEntries(
   const ids = found.rows.map(each => each.id)
   const entries = await readMany(db, person.brand.id, ids, true)
   const shown = await showMany(db, person, types, entries)
+  const zone = person.brand.timeZone
+  const items = shown.map(entry => {
+    const type = types.find(each => each.id === entry.type)!
+    return { entry, type, found: whereIn(type, entry, missingIn(entry.title, text), zone) }
+  })
+  // Whatever isn't in the entry itself is in its log.
+  const left = items.filter(({ entry, found }) => !found && missingIn(entry.title, text).length)
+  const quotes = await fromLog(
+    db,
+    person,
+    left.map(({ entry, type }) => ({ entry, type, words: missingIn(entry.title, text) })),
+  )
   return {
-    items: shown.map(entry => {
-      const { id, type, title } = entry
-      const place = whereIn(types.find(each => each.id === type)!, entry, text, person.brand.timeZone)
-      return { id, type, title, trashed: false, ...(place ? { found: place } : {}) }
-    }),
+    items: items.map(({ entry: { id, type, title }, found = quotes.get(id) }) => ({
+      ...{ id, type, title, trashed: false },
+      ...(found ? { found } : {}),
+    })),
     next: writePlace(found.next),
   }
+}
+
+/** The words that something's title doesn't have. */
+const missingIn = (title: string, text: string) =>
+  plain(text)
+    .split(/\s+/)
+    .filter(each => each && !plain(title).includes(each))
+
+/** What the logs of some entries say about the words someone looks for. */
+async function fromLog(
+  db: Database,
+  person: Person,
+  entries: { entry: Entry; type: StoredType; words: string[] }[],
+): Promise<Map<string, NonNullable<SearchResult['found']>>> {
+  const quotes = new Map<string, NonNullable<SearchResult['found']>>()
+  if (!entries.length) return quotes
+  const words = [...new Set(entries.flatMap(each => each.words))]
+  const running = entries.flatMap(({ type }) => type.fields.filter(each => each.running && !each.hidden))
+  const options = running.flatMap(field =>
+    (field.options ?? []).filter(each => words.some(word => plain(each.name).includes(word))).map(each => each.id),
+  )
+  const hidden = entries.flatMap(({ type }) => type.fields.filter(each => each.hidden).map(each => each.id))
+  const ids = entries.map(each => each.entry.id)
+  for (const item of await itemsWith(db, person.brand.id, ids, { words, options: [...new Set(options)], hidden })) {
+    const { entry, type, words } = entries.find(each => each.entry.id === item.entry)!
+    const extras = entry.extra as unknown as StoredType['fields']
+    const field = [...type.fields, ...extras].find(each => each.id === item.field)
+    const value = field && item.value !== undefined ? inWords(item.value, field, person.brand.timeZone) : ''
+    const said = [value, inWords(item.text, { kind: 'rich_text' } as Field, '')].filter(Boolean).join('\n')
+    const word = words.find(each => plain(said).includes(each))
+    if (!word || quotes.has(item.entry)) continue
+    quotes.set(item.entry, { ...(field ? { field: field.name } : {}), text: nearby(said, word) })
+  }
+  return quotes
 }
 
 /** The first place, apart from its title, that has one of the words that the title doesn't. */
 function whereIn(
   { fields }: StoredType,
-  { title, values, extra }: Entry,
-  text: string,
+  { values, extra }: Entry,
+  missing: string[],
   zone: string,
 ): SearchResult['found'] {
-  const missing = plain(text)
-    .split(/\s+/)
-    .filter(each => each && !plain(title).includes(each))
-  if (!missing.length) return undefined
   const places = [
     // Those that were removed have no value here.
     ...fields.filter(each => !each.title).map(each => ({ field: each, value: values[each.key] })),

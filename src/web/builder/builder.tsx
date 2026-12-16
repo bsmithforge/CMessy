@@ -25,6 +25,7 @@ import { FieldRow } from './field-row.tsx'
 import { kindIcons } from './kinds.tsx'
 import { Preview } from './preview.tsx'
 import { Removed } from './removed.tsx'
+import { Repeated } from './repeated.tsx'
 import { Settings } from './settings.tsx'
 import { Who } from './who.tsx'
 
@@ -116,7 +117,7 @@ export function Builder({
       fields: draft.fields.map(each => ({
         ...each,
         title: each.id === field.id,
-        ...(each.id === field.id ? { required: true, inList: true } : {}),
+        ...(each.id === field.id ? { required: true, inList: true, running: false } : {}),
       })),
     })
 
@@ -229,6 +230,8 @@ export function Builder({
           <Preview fields={shown} />
         </div>
       </section>
+
+      {saved && <Repeated type={saved} onAdopted={done} disabled={dirty} />}
 
       {saved && hidden.length > 0 && (
         <Removed

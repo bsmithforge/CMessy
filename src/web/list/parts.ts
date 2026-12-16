@@ -18,7 +18,7 @@ import {
 } from '../../shared/views.ts'
 import { ask } from '../api.ts'
 import { useWords } from '../entry/value.tsx'
-import { formatDate } from '../text/format.ts'
+import { formatDate, formatWhen } from '../text/format.ts'
 
 export type Named = Part & { name: string }
 
@@ -33,10 +33,13 @@ export function useParts(type: EntryType): Named[] {
   const all = partsOf(type, extras)
   return all.map(part => {
     if (isFact(part.ref)) return { ...part, name: t(`list.${part.ref.replace('entry:', '') as 'added'}`) }
+    // When a running field last got a value is named after that field.
+    const of = part.ref.startsWith('log:') ? all.find(each => `log:${each.ref}` === part.ref) : part
     const name = part.name!
     // The same name can stand for two kinds of field.
-    const twice = all.some(each => each !== part && each.name === name)
-    return { ...part, name: twice ? `${name} (${t(`kinds.${part.kind as 'text'}`)})` : name }
+    const twice = all.some(each => each !== of && each.kind !== 'last' && each.name === name)
+    const shown = twice && of ? `${name} (${t(`kinds.${of.kind as 'text'}`)})` : name
+    return { ...part, name: of === part ? shown : t('list.lastOf', { name: shown }) }
   })
 }
 
@@ -70,8 +73,13 @@ export function useCell(type: EntryType) {
       case 'entry:changed_by':
         return entry[part.ref === 'entry:added_by' ? 'added' : 'changed'].by.name
     }
-    const field = type.fields.find(each => each.id === part.ref)
-    const extra = entry.extra.find(each => `extra:${extraKey(each.kind, each.name)}` === part.ref)
+    const ref = part.ref.replace(/^log:/, '')
+    const field = type.fields.find(each => each.id === ref)
+    const extra = entry.extra.find(each => `extra:${extraKey(each.kind, each.name)}` === ref)
+    if (part.kind === 'last') {
+      const last = part.ref === 'entry:noted' ? entry.lastNote : field ? entry.last[field.key] : extra?.last
+      return last ? formatWhen(last.at) : ''
+    }
     const value = field ? entry.values[field.key] : extra?.value
     return words((field ?? extra ?? part) as never, value, entry.linked as Linked[])
   }

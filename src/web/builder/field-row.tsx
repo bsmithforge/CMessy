@@ -36,7 +36,12 @@ export function FieldRow({
   const id = useId()
   const Icon = kindIcons[field.kind]
   const name = field.name || t('field.unnamed')
-  const notes = [t(`kinds.${field.kind}`), field.title ? t('field.isTitle') : field.required && t('field.required')]
+  const notes = [
+    t(`kinds.${field.kind}`),
+    field.title && t('field.isTitle'),
+    field.running && t('field.runs'),
+    !field.title && field.required && t('field.required'),
+  ]
   return (
     <div
       data-field={field.id}

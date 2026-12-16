@@ -1,20 +1,32 @@
 // The form of an entry: the fields of its type, and those that only it has.
 
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { PlusIcon, XIcon } from 'lucide-react'
 import { type ReactNode, useId, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { extraKinds, type Linked, mostExtra } from '../../shared/entries.ts'
+import { can } from '../../shared/access.ts'
+import { type ExtraField, extraKinds, type Linked, mostExtra } from '../../shared/entries.ts'
 import type { Problem } from '../../shared/errors.ts'
 import { isEmpty } from '../../shared/fields/index.ts'
-import { type Field, type Kind, most } from '../../shared/types.ts'
+import type { List } from '../../shared/people.ts'
+import { canRun, type EntryType, type Field, type Kind, most } from '../../shared/types.ts'
+import { extraKey, type ExtraPart as SharedExtra } from '../../shared/views.ts'
+import { ask } from '../api.ts'
 import { kindIcons } from '../builder/kinds.tsx'
+import { type Newest, Running } from '../log/running.tsx'
+import type { Saying } from '../log/say.tsx'
 import { Button } from '../parts/button.tsx'
+import { DialogTrigger } from '../parts/dialog.tsx'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../parts/dropdown-menu.tsx'
 import { FieldDescription, FieldError, FieldLabel, Field as Row } from '../parts/field.tsx'
 import { problemText } from '../parts/form.tsx'
 import { Input } from '../parts/input.tsx'
+import { Switch } from '../parts/switch.tsx'
+import { useMe } from '../screens/shell.tsx'
 import { current, type Draft, type ExtraPart, extrasOf, newId } from './draft.ts'
 import { ValueInput } from './input.tsx'
+import { Sure } from './trash.tsx'
 import { Value } from './value.tsx'
 
 export interface FormState {
@@ -25,11 +37,18 @@ export interface FormState {
   onPicked: (picked: Linked) => void
   /** The entry, once it was saved. */
   self: string | undefined
+  /** What a running field says now. */
+  newest: (field: string) => Newest
+  /** Adds to the log, after saving whatever has to be there first. */
+  onAdd: (said: Saying & { field?: string }, once: string) => Promise<unknown>
+  /** Goes to the log, with only this field in it. */
+  onShowLog?: (field: string) => void
 }
 
 export function EntryField({ field, form, autoFocus }: { field: Field; form: FormState; autoFocus?: boolean }) {
   const { t } = useTranslation()
   const id = useId()
+  if (field.running) return <RunningField field={field} form={form} />
   const value = current(form.draft, field.id)
   const refused = form.draft.refused[field.id]
   const label = (
@@ -69,6 +88,33 @@ export function EntryField({ field, form, autoFocus }: { field: Field; form: For
       <Clash part={field.id} form={form}>
         {theirs => (isEmpty(theirs) ? undefined : <Value field={field} value={theirs} linked={form.linked} />)}
       </Clash>
+    </Row>
+  )
+}
+
+function RunningField({ field, form }: { field: Field; form: FormState }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const { mine } = form.draft
+  return (
+    <Row data-part={field.id}>
+      <FieldLabel id={`${id}-label`} htmlFor={id}>
+        {field.name}
+        {field.required && isEmpty(form.newest(field.id).value) && field.kind !== 'file' && (
+          <span className="font-normal text-muted-foreground">{t('entry.needed')}</span>
+        )}
+      </FieldLabel>
+      <Running
+        id={id}
+        fieldId={field.id}
+        field={field}
+        form={form}
+        // Someone may have made it a running field while this was being typed.
+        left={mine[field.id]}
+        onLeft={() => field.id in mine && form.onDecide(field.id, 'theirs')}
+        className="rounded-lg border bg-card p-3"
+      />
+      {field.help && <FieldDescription>{field.help}</FieldDescription>}
     </Row>
   )
 }
@@ -113,10 +159,11 @@ function Clash({ part, form, children }: { part: string; form: FormState; childr
 }
 
 /** Fields that only this entry has, for what doesn't come up often enough to belong to the type. */
-export function Extras({ form }: { form: FormState }) {
+export function Extras({ form, type, saved }: { form: FormState; type: EntryType; saved: ExtraField[] }) {
   const { t } = useTranslation()
   const list = useRef<HTMLDivElement>(null)
   const extras = extrasOf(form.draft)
+  const others = useOthers(type, saved)
   const add = (kind: Kind) => {
     const part = `extra.${newId()}`
     form.onChange(part, { name: '', kind })
@@ -127,7 +174,16 @@ export function Extras({ form }: { form: FormState }) {
       {extras.length > 0 && (
         <ul className="flex w-full flex-col gap-3">
           {extras.map(([part, value]) => (
-            <ExtraRow key={part} part={part} value={value} form={form} />
+            <ExtraRow key={part} part={part} value={value} form={form}>
+              {value && others(value) > 0 && (
+                <p className="px-2.5 text-sm text-muted-foreground">
+                  {t('entry.othersHaveIt', { count: others(value) })}{' '}
+                  <Link to="/types/$id" params={{ id: type.id }} className="text-link hover:underline">
+                    {t('entry.addToAll', { name: type.plural })}
+                  </Link>
+                </p>
+              )}
+            </ExtraRow>
           ))}
         </ul>
       )}
@@ -153,12 +209,54 @@ export function Extras({ form }: { form: FormState }) {
   )
 }
 
-function ExtraRow({ part, value, form }: { part: string; value: ExtraPart | undefined; form: FormState }) {
+/** How many other entries have the same field for themselves. Then it may belong to all of them. */
+function useOthers(type: EntryType, saved: ExtraField[]) {
+  const { access } = useMe()
+  const refOf = ({ kind, name }: Pick<ExtraField, 'kind' | 'name'>) => `extra:${extraKey(kind, name)}`
+  const refs = saved.map(refOf)
+  const { data } = useQuery({
+    // Asks again once one was added here or got another name.
+    queryKey: ['entries', 'extra-fields', type.id, refs.join()],
+    queryFn: () => ask<List<SharedExtra>>(`/types/${type.id}/extra-fields`),
+    enabled: can(access, 'types') && refs.length > 0,
+    placeholderData: keepPreviousData,
+  })
+  return (extra: ExtraPart) => {
+    const found = refs.includes(refOf(extra)) && data?.items.find(each => each.ref === refOf(extra))
+    return found ? found.entries - 1 : 0
+  }
+}
+
+function ExtraRow({
+  part,
+  value,
+  form,
+  children,
+}: {
+  part: string
+  value: ExtraPart | undefined
+  form: FormState
+  children: ReactNode
+}) {
   const { t } = useTranslation()
   const id = useId()
+  const fieldId = part.slice('extra.'.length)
+  const newest = form.newest(fieldId)
   const refused = form.draft.refused[part]
   const aboutName = refused?.problem.field?.endsWith('.name')
   const change = (more: Partial<ExtraPart>) => form.onChange(part, { ...value!, ...more })
+  const run = (on: boolean) => {
+    const { running: _, ...rest } = value!
+    // Its newest value is the one it goes on with.
+    form.onChange(part, on ? { ...rest, running: true } : { ...rest, value: newest.value })
+  }
+  const remove = () => form.onChange(part, undefined)
+  const cross = {
+    variant: 'ghost',
+    size: 'icon-sm',
+    className: 'absolute end-2.5 top-3 text-muted-foreground',
+    'aria-label': t('field.remove', { name: value?.name || t('field.unnamed') }),
+  } as const
   return (
     <li data-part={part} className="relative flex flex-col gap-2 rounded-xl border p-3">
       {value && (
@@ -184,25 +282,57 @@ function ExtraRow({ part, value, form }: { part: string; value: ExtraPart | unde
               />
             )}
           </div>
-          <ValueInput
-            field={{ ...value, unit: '', many: true, to: [] }}
-            value={value.value}
-            onChange={value => change({ value })}
-            linked={form.linked}
-            onPicked={form.onPicked}
-            self={form.self}
-            attributes={{ ...describe(id, aboutName ? undefined : refused), 'aria-label': value.name }}
-          />
+          {value.running ? (
+            <>
+              <span id={`${id}-label`} hidden>
+                {value.name}
+              </span>
+              <Running
+                id={id}
+                fieldId={fieldId}
+                field={{ ...value, many: true, to: [] }}
+                form={form}
+                className="px-2.5"
+              />
+            </>
+          ) : (
+            <ValueInput
+              field={{ ...value, unit: '', many: true, to: [] }}
+              value={value.value}
+              onChange={value => change({ value })}
+              linked={form.linked}
+              onPicked={form.onPicked}
+              self={form.self}
+              attributes={{ ...describe(id, aboutName ? undefined : refused), 'aria-label': value.name }}
+            />
+          )}
+          {canRun(value.kind) && (
+            // biome-ignore lint/a11y/noLabelWithoutControl: the switch inside is one
+            <label className="flex items-center gap-2 self-start px-2.5 text-sm text-muted-foreground">
+              <Switch size="sm" checked={value.running ?? false} onCheckedChange={run} />
+              {t('field.running')}
+            </label>
+          )}
+          {children}
           {/* Last, so that Tab goes from the name to the value. */}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="absolute end-2.5 top-3 text-muted-foreground"
-            aria-label={t('field.remove', { name: value.name || t('field.unnamed') })}
-            onClick={() => form.onChange(part, undefined)}
-          >
-            <XIcon />
-          </Button>
+          {newest.last ? (
+            <Sure
+              trigger={
+                <DialogTrigger render={<Button {...cross} />}>
+                  <XIcon />
+                </DialogTrigger>
+              }
+              title={t('person.removeSure', { name: value.name })}
+              hint={<p>{t('log.removeExtraHint', { count: newest.last.count })}</p>}
+              action={t('log.removeExtra')}
+              work={async () => remove()}
+              onDone={() => {}}
+            />
+          ) : (
+            <Button {...cross} onClick={remove}>
+              <XIcon />
+            </Button>
+          )}
           <Refusal id={id} refused={refused} as={aboutName ? 'extra_name' : `value_${value.kind}`} />
         </>
       )}

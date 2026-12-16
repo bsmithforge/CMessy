@@ -239,7 +239,7 @@ Templates are ordinary type files (section 10), so people can share their own wi
 Any entry can have dated notes, like a logbook: "12 May: met at the conference, owes me a photo."
 
 - Each has a date, who wrote it, and text. The date starts as now and can be changed, for something that happened last week.
-- A note can link to other entries, and then shows up on them too. One note about a meeting appears on both people who were there.
+- A note can link to other entries, and then shows up on them too. One note about a meeting appears on both people who were there. Nobody sees a note that was written in something they can't see.
 - Notes have simple formatting and can include files.
 
 ### Running fields
@@ -256,17 +256,23 @@ A field can be **running**. Each new value is added with its date instead of rep
 - The entry shows the newest value, which is also what lists sort and filter by.
 - A value can have a note beside it, such as "after worming", and a mistake can be corrected.
 - Any kind of field can run, except long and formatted text. It suits weight, stage, condition, price or progress photos.
-- An ordinary field can become a running one later. Its current value is the first in the record.
+- An ordinary field can become a running one later. Its current value is the first in the record. Switching it off again keeps the record.
+- A value that belongs to an earlier date never replaces a newer one.
 
 ### The log
 
 Running notes and fields appear together on the entry, newest first, and can be narrowed to just one of them. The log is never given to a website.
 
+- It says what has been, so nothing in it can have a date that is still to come.
+- Nothing is added while someone is still typing, unlike in the rest of an entry. Pressing **Add** does that.
+- Correcting something keeps what it said before, with who corrected it and when.
+- What is removed can be put back. Until someone deletes it for good, people who can edit the entry still see that it was there.
+
 ### Extra fields
 
 Any entry can have fields of its own, without changing the type. Choose **Add a field**, then a name, a kind, and whether it runs. One person can have "Shirt size" and nobody else needs it.
 
-- If the same extra field turns up on several entries, PocketOrganizer offers to add it to the whole type and moves the values across.
+- If the same extra field turns up on several entries, PocketOrganizer offers to add it to the whole type and moves the values across, with everything in their logs. Entries that count in another unit keep their own, because 5 kg isn't 5 lb.
 - Extra fields can be searched and filtered like any other.
 - They are never given to a website. Adding the field to the type makes that possible.
 
@@ -589,9 +595,11 @@ Tokens are shown once, stored only as a hash, and can be revoked at any time. Cr
 | `/entries/{id}/restore`, `/entries/{id}/delete-for-good` | What can be done from the trash |
 | `/entries/{id}/linked-from` | What links to an entry |
 | `/types/{id}/extra-fields` | Fields that only some entries have |
+| `/types/{id}/extra-fields/adopt` | Give one of them to the whole type |
 | `/types/{id}/values` | The tags and people to choose from in a filter |
 | `/search` | Search across types |
-| `/entries/{id}/log` | Read, add and correct running notes and fields |
+| `/entries/{id}/log` | Read and add to the log: all of it, only notes, or one field |
+| `/entries/{id}/log/{item}` | Correct or remove something in it, put it back, or delete it for good |
 | `/entries/{id}/versions/{language}` | Read or write one language |
 | `/entries/{id}/releases/{language}/{channel}` | Plan, hold, or set the channel's text |
 | `/entries/{id}/releases/{language}/{channel}/sends` | Record a send, or read the history |
@@ -850,12 +858,13 @@ The interface text goes through a translation layer from the start. Version 1 sh
 | `versions` | Entry, language, values that vary by language (JSON) |
 | `texts` | Formatted text, kept apart so that lists stay fast |
 | `words` | Every text once more without capitals and accents, for searching |
-| `log` | Entry, date, who, text, and the field and value for a running field |
+| `log` | Entry, date, who, text, the field and value for a running field, and what it said before it was corrected |
+| `log_links` | What notes link to, and the values of running links |
 | `views` | Type, owner, shared or not, filters, sorting, grouping, columns, layout |
 | `calendar_links` | View, owner, included fields, secret address |
 | `releases` | Entry, language, channel, going or not, planned, hold, channel text |
 | `sends` | Release, when, who or what, link, note, exact copy of what was sent |
-| `links` | Links between entries, from fields, notes and text, in both directions |
+| `links` | Links between entries, from fields and text, in both directions |
 | `revisions` | Earlier copies of entries |
 | `files`, `file_uses` | Name, type, size, location, and which entries use each file |
 | `tokens` | Name, types, access level, hash, expiry, last used |

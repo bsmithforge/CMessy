@@ -3,7 +3,7 @@
 import { type ReactNode, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { makeKey } from '../../shared/keys.ts'
-import { type Field, type Kind, kinds, most, settingsOf } from '../../shared/types.ts'
+import { canRun, type Field, type Kind, kinds, most, settingsOf } from '../../shared/types.ts'
 import { Button } from '../parts/button.tsx'
 import { FieldDescription, FieldLabel, Field as Row } from '../parts/field.tsx'
 import { Input } from '../parts/input.tsx'
@@ -111,6 +111,14 @@ export function Settings({
       </Row>
       {!field.title && (
         <>
+          {canRun(field.kind) && (
+            <SwitchRow
+              label={t('field.running')}
+              hint={t('field.runningHint')}
+              checked={field.running ?? false}
+              onChange={running => onChange({ running })}
+            />
+          )}
           <SwitchRow
             label={t('field.required')}
             hint={t('field.requiredHint')}

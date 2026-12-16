@@ -1,7 +1,9 @@
 // What is stored a second time, in a form that lists can be sorted, filtered and searched by.
 // It is always made from the values, so it can be made again at any time.
 
+import { sql } from 'kysely'
 import { rules, wordsIn } from '../../shared/fields/index.ts'
+import type { Kind } from '../../shared/types.ts'
 import { extraKey } from '../../shared/views.ts'
 import { type Database, save } from './database.ts'
 import type { StoredEntry, StoredValues } from './entries.ts'
@@ -38,15 +40,23 @@ export function copiesOf(
     for (const [place, values] of both) if (values[id] !== undefined) add(kind, id, values[id], copies.sort[place])
     if (texts[id]) add(kind, id, texts[id], {})
   }
-  for (const { id, kind, name, value } of extra) {
+  for (const { id, kind, name, value, running } of extra) {
     const key = extraKey(kind, name)
     if (kind === 'link') copies.extra[key] = id
+    // Its records are kept under its ID.
+    if (running) copies.extra[`id:${key}`] = id
     if (value === undefined) continue
     copies.extra[key] = value
     add(kind, key, value, copies.sort.shared)
   }
   return copies
 }
+
+/** What searching looks through in an item of the log. Notes are formatted text. */
+export const logWords = (kind: Kind | undefined, value: unknown, text: string) =>
+  [kind && value !== undefined ? wordsIn(kind, value) : '', text ? wordsIn('rich_text', text) : '']
+    .filter(Boolean)
+    .join('\n')
 
 /** Replaces the words of an entry, apart from those of the fields to keep. */
 export async function writeWords(
@@ -90,6 +100,12 @@ async function refreshType(db: Database, type: string, fields: StoredField[]) {
     after = ids.at(-1)!
     const versions = await db.selectFrom('versions').selectAll().where('entry_id', 'in', ids).execute()
     const texts = await db.selectFrom('texts').selectAll().where('entry_id', 'in', ids).execute()
+    const log = await db
+      .selectFrom('log')
+      .select(['id', 'entry_id', 'field_id', 'text'])
+      .select(sql<string | null>`cast(value as text)`.as('value'))
+      .where('entry_id', 'in', ids)
+      .execute()
     await save(db, async db => {
       for (const { id, ...entry } of entries)
         for (const { language, values } of versions.filter(each => each.entry_id === id)) {
@@ -110,6 +126,12 @@ async function refreshType(db: Database, type: string, fields: StoredField[]) {
             .execute()
           await writeWords(db, id, language, copies.words)
         }
+      for (const { id, entry_id, field_id, value, text } of log) {
+        const extra = readJson(entries.find(each => each.id === entry_id)!.extra)
+        const kind = [...fields, ...extra].find(each => each.id === field_id)?.kind
+        const words = logWords(kind, value === null ? undefined : JSON.parse(value), text)
+        await db.updateTable('log').set({ words }).where('id', '=', id).execute()
+      }
     })
   }
 }

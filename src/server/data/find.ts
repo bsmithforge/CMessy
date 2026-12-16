@@ -8,15 +8,22 @@ import type { Field } from '../../shared/types.ts'
 import type { GroupValue, PartKind, Shape, Test } from '../../shared/views.ts'
 import { isPostgres } from './column-types.ts'
 import type { Database } from './database.ts'
+import { itemsOf } from './log.ts'
 import type { StoredType } from './types.ts'
 import { mainLanguage } from './values.ts'
 
 /** Where to find something that entries can be compared by. */
 export interface Column {
   kind: PartKind
-  /** Values for all languages, those of one language, a field that only some entries have, or a fact. */
-  place: 'entries' | 'versions' | 'extra' | 'fact'
-  /** The ID of the field, the kind and name of an extra one, or the name of the column for a fact. */
+  /**
+   * Values for all languages, those of one language, a field that only some entries have, a fact,
+   * or when something was last added to the log: a note, a value of a field, or of an extra one.
+   */
+  place: 'entries' | 'versions' | 'extra' | 'fact' | 'log' | 'extra log'
+  /**
+   * The ID of the field, the kind and name of an extra one, or the name of the column for a fact.
+   * Nothing for the notes in the log.
+   */
   key: string
   /** For a choice, the IDs of its options in order. For people, their IDs by name. */
   order: string[]
@@ -73,9 +80,7 @@ function pieces(db: Database, { brand, zone, today, seen }: Around) {
   const yes = (is: Piece) => sql<number>`case when ${is} then 1 else 0 end`
 
   const inside = ({ place, key }: Column) => {
-    const column = { entries: 'entries.values', versions: 'main.values', extra: 'entries.extra_values', fact: '' }[
-      place
-    ]
+    const column = place === 'entries' ? 'entries.values' : place === 'extra' ? 'entries.extra_values' : 'main.values'
     return {
       json: sql`${sql.ref(column)} -> cast(${key} as text)`,
       text: sql`${sql.ref(column)} ->> cast(${key} as text)`,
@@ -84,6 +89,13 @@ function pieces(db: Database, { brand, zone, today, seen }: Around) {
   const short = ({ place, key }: Column) =>
     sql`${sql.ref(place === 'versions' ? 'main.sort' : 'entries.sort')} ->> cast(${key} as text)`
   const fact = ({ key }: Column) => sql.ref(`entries.${key}`)
+  /** What has to be looked up in the log, once for all entries. */
+  const lasts: Column[] = []
+  const last = (column: Column) => {
+    const before = lasts.findIndex(each => each.place === column.place && each.key === column.key)
+    return sql.ref(`last${before < 0 ? lasts.push(column) - 1 : before}.at`)
+  }
+  const moment = (column: Column) => (column.kind === 'last' ? last(column) : fact(column))
   const number = (column: Column) => sql<number>`cast(${inside(column).text} as double precision)`
   const isOn = (column: Column) => sql<SqlBool>`coalesce(cast(${inside(column).json} as text), '') = 'true'`
   const wordsFrom = ({ key }: Column) =>
@@ -98,6 +110,7 @@ function pieces(db: Database, { brand, zone, today, seen }: Around) {
   const isSeen = seen.length ? sql<SqlBool>`target.type_id in (${listOf(seen)})` : sql<SqlBool>`1 = 0`
 
   const isEmpty = (column: Column): Piece<SqlBool> => {
+    if (column.kind === 'last') return sql`${last(column)} is null`
     if (column.kind === 'link') return sql`not exists (select 1 from ${linksFrom(column)})`
     if (column.kind === 'rich_text')
       return sql`not exists (select 1 from texts where texts.entry_id = entries.id and texts.language = ${mainLanguage} and texts.field_id = ${column.key})`
@@ -115,8 +128,8 @@ function pieces(db: Database, { brand, zone, today, seen }: Around) {
 
   /** Both days count. */
   const betweenDays = (column: Column, from: string | undefined, to: string | undefined): Piece<SqlBool> => {
-    if (column.kind === 'moment') {
-      const at = exact(fact(column))
+    if (column.kind === 'moment' || column.kind === 'last') {
+      const at = exact(moment(column))
       const start = (day: string) => momentAt(`${day} 00:00`, zone)
       const limits = [
         ...(from ? [sql<SqlBool>`${at} >= ${start(from)}`] : []),
@@ -164,6 +177,8 @@ function pieces(db: Database, { brand, zone, today, seen }: Around) {
         return betweenDays(column, today, addDays(today, days))
       case 'last_days':
         return betweenDays(column, addDays(today, -days), today)
+      case 'not_last_days':
+        return sql`(${isEmpty(column)} or ${betweenDays(column, undefined, addDays(today, -days - 1))})`
       case 'any_of':
         return anyOf(column, value as string[])
       case 'none_of':
@@ -192,13 +207,22 @@ function pieces(db: Database, { brand, zone, today, seen }: Around) {
           key: field.id,
           order: [],
         }
-        return sql<SqlBool>`${has(sql`coalesce(cast(${inside(column).json} as text), '')`, option)}`
+        const now = has(sql`coalesce(cast(${inside(column).json} as text), '')`, option)
+        if (!field.running) return now
+        const before = has(sql`cast(log.value as text)`, option)
+        return sql<SqlBool>`(${now} or exists (select 1 from log where log.entry_id = entries.id
+          and log.field_id = ${field.id} and log.removed_at is null and log.value is not null and ${before}))`
       })
       const written = sql<SqlBool>`exists (
         select 1 from words where words.entry_id = entries.id and ${has(sql.ref('words.text'), word)}
         ${hidden.length ? sql`and words.field_id not in (${listOf(hidden)})` : sql``}
       )`
-      return sql`(${sql.join([written, ...inOptions], sql` or `)})`
+      const logged = sql<SqlBool>`exists (
+        select 1 from log where log.entry_id = entries.id and log.removed_at is null
+        and ${has(sql.ref('log.words'), word)}
+        ${hidden.length ? sql`and (log.field_id is null or log.field_id not in (${listOf(hidden)}))` : sql``}
+      )`
+      return sql`(${sql.join([written, logged, ...inOptions], sql` or `)})`
     })
   }
 
@@ -222,6 +246,8 @@ function pieces(db: Database, { brand, zone, today, seen }: Around) {
     switch (kind) {
       case 'moment':
         return [inText(fact(column), down)]
+      case 'last':
+        return text(moment(column))
       case 'person':
         return [{ by: placeIn(order, fact(column)), down }]
       case 'toggle':
@@ -293,11 +319,16 @@ function pieces(db: Database, { brand, zone, today, seen }: Around) {
         return single(sql`substr(${value}, 1, 7)`)
       case 'date_time':
         return single(sql`substr(${short(column)}, 1, 7)`)
-      case 'moment': {
+      case 'moment':
+      case 'last': {
+        if (!months.length) return single(sql`cast(null as text)`)
+        const at = moment(column)
         const starts = months.map(
-          each => sql`when ${exact(fact(column))} < ${momentAt(`${nextMonth(each)}-01 00:00`, zone)} then ${each}`,
+          each => sql`when ${exact(at)} < ${momentAt(`${addMonths(each, 1)}-01 00:00`, zone)} then ${each}`,
         )
-        return single(sql`case ${sql.join(starts, sql` `)} end`)
+        // Only on the first and the last day can it be another month where the brand is.
+        return single(sql`case when substr(${at}, 9, 2) in ('01', '28', '29', '30', '31')
+          then case ${sql.join(starts, sql` `)} end else substr(${at}, 1, 7) end`)
       }
       case 'choices':
       case 'tags': {
@@ -337,13 +368,45 @@ function pieces(db: Database, { brand, zone, today, seen }: Around) {
     }
   }
 
-  const from = (types: string[], trashed: boolean, wanted: Piece<SqlBool>[], join: Piece = sql``) => sql`from entries
+  /** Asking for each entry apart is quickest in one database, and for all of them together in the other. */
+  const joinLast = ({ place, key }: Column, i: number, types: string[]) => {
+    const name = sql.ref(`last${i}`)
+    const extra = sql`${sql.ref('entries.extra_values')} ->> cast(${`id:${key}`} as text)`
+    const field = place === 'log' ? sql`${key}` : extra
+    const values = sql`select log.entry_id as entry, log.field_id as field, log.at as at from log
+      where log.removed_at is null and log.entry_id`
+    if (onPostgres) {
+      const items = key
+        ? sql`${values} = entries.id and log.field_id = ${field}`
+        : itemsOf(sql`= entries.id`, seen, 'notes')
+      return sql`left join lateral (select max(items.at) as at from (${items}) as items) as ${name} on true`
+    }
+    const some = sql`in (select entries.id from entries where entries.type_id in (${listOf(types)}))`
+    const only = place === 'log' ? sql`log.field_id = ${key}` : sql`log.field_id is not null`
+    const items = key ? sql`${values} ${some} and ${only}` : itemsOf(some, seen, 'notes')
+    return sql`left join (
+      select items.entry as entry, items.field as field, max(items.at) as at from (${items}) as items
+      group by items.entry, items.field
+    ) as ${name} on ${name}.entry = entries.id ${key ? sql`and ${name}.field = ${field}` : sql``}`
+  }
+
+  /** Everything that was asked about the log so far is looked up, or only what the first few pieces need. */
+  const from = (
+    types: string[],
+    trashed: boolean,
+    wanted: Piece<SqlBool>[],
+    { join = sql``, first = lasts.length }: { join?: Piece; first?: number } = {},
+  ) => sql`from entries
     inner join versions as main on main.entry_id = entries.id and main.language = ${mainLanguage} ${join}
+    ${sql.join(
+      lasts.slice(0, first).map((each, i) => joinLast(each, i, types)),
+      sql` `,
+    )}
     where entries.brand_id = ${brand} and entries.type_id in (${listOf(types)})
     and entries.trashed_at is ${trashed ? sql`not null` : sql`null`}
     ${wanted.length ? sql`and ${sql.join(wanted, sql` and `)}` : sql``}`
 
-  return { exact, has, fits, says, sortBy, joinFirst, groupBy, from, inside, fact, each }
+  return { exact, has, fits, says, sortBy, joinFirst, groupBy, from, inside, fact, moment, each, lasts }
 }
 
 interface Grouping {
@@ -352,11 +415,9 @@ interface Grouping {
   join: Piece
 }
 
-const nextMonth = (month: string) => {
+const addMonths = (month: string, months: number) => {
   const [year, number] = month.split('-').map(Number) as [number, number]
-  return number === 12
-    ? `${String(year + 1).padStart(4, '0')}-01`
-    : `${month.slice(0, 5)}${String(number + 1).padStart(2, '0')}`
+  return new Date(Date.UTC(year, number - 1 + months)).toISOString().slice(0, 7)
 }
 
 const optionsWith = ({ options = [], hidden }: Field, word: string) =>
@@ -380,20 +441,25 @@ const isAfter = (steps: Step[], place: Place): Piece<SqlBool> =>
 
 async function page(
   db: Database,
-  { steps, from, group = sql`null` }: { steps: Step[]; from: Piece; group?: Piece | undefined },
+  { steps, from, group }: { steps: Step[]; from: Piece; group?: Piece | undefined },
   { after, limit }: { after: Place | null; limit: number },
 ) {
   const columns = steps.map(({ by }, i) => sql`, ${by} as ${sql.ref(`step${i}`)}`)
   const order = steps.map(({ down }, i) => sql`${sql.ref(`found.step${i}`)} ${down ? sql`desc` : sql`asc`}, `)
-  const { rows } = await sql<{ id: string; group: GroupValue } & Record<`step${number}`, string | number>>`
-    select * from (
-      select entries.id as id, ${group} as "group" ${sql.join(columns, sql``)} ${from}
-    ) as found
+  const all = sql`select entries.id as id, ${group ?? sql`null`} as "group" ${sql.join(columns, sql``)} ${from}`
+  // Also counts what is on other pages: in the same group, or altogether.
+  const same = group ? sql`partition by every."group"` : sql``
+  const counted = sql`select every.*, count(*) over (${same}) as size from (${all}) as every`
+  type Row = { id: string; group: GroupValue; size?: number | string } & Record<`step${number}`, string | number>
+  const { rows } = await sql<Row>`
+    select * from (${group || !after ? counted : all}) as found
     ${after ? sql`where ${isAfter(steps, after)}` : sql``}
     order by ${sql.join(order, sql``)} found.id desc limit ${sql.lit(limit + 1)}`.execute(db)
   const last = rows[limit - 1]
   const next = rows.length > limit && last ? [...steps.map((_, i) => last[`step${i}`]!), last.id] : null
-  return { rows: rows.slice(0, limit).map(({ id, group }) => ({ id, group })), next }
+  const shown = rows.slice(0, limit)
+  const groups = new Map(group ? shown.map(each => [each.group, Number(each.size)]) : [])
+  return { rows: shown.map(({ id, group }) => ({ id, group })), groups, next, total: Number(shown[0]?.size ?? 0) }
 }
 
 const wantedBy = (
@@ -408,18 +474,19 @@ const wantedBy = (
   ]
 }
 
-/** The months that a fact of this type's entries falls into. */
-async function monthsOf(db: Database, type: string, { key }: Column, zone: string): Promise<string[]> {
-  const at = sql.ref(key)
-  const { rows } = await sql<{ first: string | null; last: string | null }>`
-    select min(${at}) as first, max(${at}) as last from entries where type_id = ${type}`.execute(db)
-  const { first, last } = rows[0]!
-  if (!first || !last) return [new Date().toISOString().slice(0, 7)]
-  const format = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit' })
-  const monthOf = (at: string) => format.format(new Date(at)).slice(0, 7)
-  const months = [monthOf(first)]
-  while (months.at(-1)! < monthOf(last)) months.push(nextMonth(months.at(-1)!))
-  return months
+/** The months that the entries of a type can fall into, in order. */
+async function monthsOf(
+  db: Database,
+  { moment, from }: ReturnType<typeof pieces>,
+  { type, trashed }: { type: string; trashed: boolean },
+  column: Column,
+): Promise<string[]> {
+  const at = moment(column)
+  const { rows } = await sql<{ month: string | null }>`
+    select distinct substr(${at}, 1, 7) as month ${from([type], trashed, [])}`.execute(db)
+  // These are months in UTC. Where the brand is, it may already be the next one, or still the last.
+  const near = rows.flatMap(({ month }) => (month ? [-1, 0, 1].map(each => addMonths(month, each)) : []))
+  return [...new Set(near)].sort()
 }
 
 /** One page of a list, and how many entries there are in each of its groups. Nothing if the place isn't one of this list. */
@@ -432,38 +499,32 @@ export async function findEntries(
 ): Promise<(Found & { groups: { value: GroupValue; entries: number }[]; total: number | undefined }) | undefined> {
   const make = pieces(db, around)
   const wanted = wantedBy(make, asked, type)
+  const first = make.lasts.length
   const { group } = asked
-  const months = group?.column.kind === 'moment' ? await monthsOf(db, type.id, group.column, around.zone) : []
+  const byMonth = group?.column.kind === 'moment' || group?.column.kind === 'last'
+  const here = { type: type.id, trashed: asked.trashed }
+  const months = byMonth ? await monthsOf(db, make, here, group.column) : []
   const grouping = group && make.groupBy(type.id, group, months)
   const steps = [...(grouping?.steps ?? []), ...asked.sort.flatMap((each, i) => make.sortBy(each, i))]
   if (after && !fitsIn(steps, after)) return undefined
 
-  const first = asked.sort.flatMap(({ column }, i) => (column.kind === 'link' ? [make.joinFirst(column, i)] : []))
-  const joins = [...(grouping ? [grouping.join] : []), ...first]
-  const from = make.from([type.id], asked.trashed, wanted, joins.length ? sql.join(joins, sql` `) : undefined)
+  const links = asked.sort.flatMap(({ column }, i) => (column.kind === 'link' ? [make.joinFirst(column, i)] : []))
+  const joins = [...(grouping ? [grouping.join] : []), ...links]
+  const from = make.from([type.id], asked.trashed, wanted, joins.length ? { join: sql.join(joins, sql` `) } : {})
   const found = await page(db, { steps, from, group: grouping?.value }, { after, limit })
   const isToggle = group?.column.kind === 'toggle'
   const read = (value: GroupValue) => (isToggle ? value === 1 : value)
 
-  const groups: { value: GroupValue; entries: number }[] = []
-  if (grouping && found.rows.length) {
-    const here = [...new Set(found.rows.map(each => each.group))]
-    const some = here.filter(each => each !== null)
-    const which = [
-      ...(some.length ? [sql<SqlBool>`found.value in (${listOf(some)})`] : []),
-      ...(some.length < here.length ? [sql<SqlBool>`found.value is null`] : []),
-    ]
-    const { rows } = await sql<{ value: GroupValue; entries: number | string }>`
-      select found.value as value, count(*) as entries from (select ${grouping.value} as value ${from}) as found
-      where ${sql.join(which, sql` or `)} group by found.value`.execute(db)
-    for (const value of here)
-      groups.push({ value: read(value), entries: Number(rows.find(each => each.value === value)?.entries ?? 0) })
-  }
   return {
     next: found.next,
     rows: found.rows.map(each => ({ ...each, group: read(each.group) })),
-    groups,
-    total: after ? undefined : await countFound(db, make.from([type.id], asked.trashed, wanted)),
+    groups: [...found.groups].map(([value, entries]) => ({ value: read(value), entries })),
+    // An entry can be in several groups, but counts once.
+    total: after
+      ? undefined
+      : group
+        ? await countFound(db, make.from([type.id], asked.trashed, wanted, { first }))
+        : found.total,
   }
 }
 
@@ -515,7 +576,7 @@ export async function findValues(
     : sql``
   const value = several ? sql.ref('part.value') : fact(column)
   const { rows } = await sql<{ value: string; entries: number | string }>`
-    select found.value as value, count(*) as entries from (select ${value} as value ${from([type], false, [], join)}) as found
+    select found.value as value, count(*) as entries from (select ${value} as value ${from([type], false, [], { join })}) as found
     group by found.value order by count(*) desc, ${exact(sql`found.value`)}`.execute(db)
   return rows
     .filter(each => words(text).every(word => plain(each.value).includes(word)))

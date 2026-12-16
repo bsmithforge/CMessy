@@ -129,6 +129,21 @@ export function DeleteForGood({ entry, onDone }: Props) {
   )
 }
 
+/** Something in the log of an entry that was removed from it already. */
+export function DeleteSaid({ path, onDone }: { path: string; onDone: () => unknown }) {
+  const { t } = useTranslation()
+  return (
+    <Sure
+      trigger={<DialogTrigger render={<Button variant="destructive" size="sm" />}>{t('removed.delete')}</DialogTrigger>}
+      title={t('log.purgeSure')}
+      hint={<p>{t('log.purgeHint')}</p>}
+      action={t('removed.delete')}
+      work={() => send('POST', `${path}/delete-for-good`)}
+      onDone={onDone}
+    />
+  )
+}
+
 export function Restore({ entry, onDone }: Props) {
   const { t } = useTranslation()
   const { mutate, isPending, error } = useMutation({

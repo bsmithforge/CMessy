@@ -4,6 +4,7 @@ import { type RawBuilder, sql } from 'kysely'
 import { rules, wordsIn } from '../../shared/fields/index.ts'
 import { isPostgres } from './column-types.ts'
 import type { Database } from './database.ts'
+import { readJson } from './tables.ts'
 import type { StoredField } from './types.ts'
 
 export interface FieldValue {
@@ -130,8 +131,18 @@ export async function titlesOf(db: Database, type: string, fields: StoredField[]
   return new Map(found.map(each => [each.entry, each.value as string]))
 }
 
-/** The options of a choice that at least one entry uses. */
+/** The options of a choice that at least one entry uses, or used before if every value was kept. */
 export async function usedOptions(db: Database, type: string, field: StoredField): Promise<Set<string>> {
   const found = await readField(db, type, field)
-  return new Set(found.flatMap(each => each.value as string | string[]))
+  const records = await db
+    .selectFrom('log')
+    .select(['earlier', sql<string | null>`cast(value as text)`.as('value')])
+    .where('field_id', '=', field.id)
+    .where('entry_id', 'in', entriesOf(db, type))
+    .execute()
+  const kept = records.flatMap(({ value, earlier }) => [
+    value === null ? undefined : JSON.parse(value),
+    ...readJson(earlier).map(each => each.value),
+  ])
+  return new Set([...found.map(each => each.value), ...kept].flatMap(each => (each ?? []) as string | string[]))
 }

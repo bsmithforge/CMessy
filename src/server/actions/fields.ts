@@ -1,11 +1,12 @@
 // Changing what a field is, and deleting one with its values.
 
 import { Refused } from '../../shared/errors.ts'
-import { convert, inWords, partsOf } from '../../shared/fields/index.ts'
+import { convert, inWords, isEmpty, partsOf } from '../../shared/fields/index.ts'
 import { freeKey, plain } from '../../shared/keys.ts'
 import {
   type Conversion,
   canConvert,
+  canRun,
   type EntryType,
   type Kind,
   most,
@@ -16,8 +17,9 @@ import { needs, notFound, type Person } from '../access.ts'
 import { record } from '../data/activity.ts'
 import { save } from '../data/database.ts'
 import { newId } from '../data/ids.ts'
+import { addItems, changeItem, clearRecords, newestOf, readRecords, type StoredItem } from '../data/log.ts'
 import type { StoredField, StoredType } from '../data/types.ts'
-import { clearField, type FieldValue, readField, titlesOf, writeField } from '../data/values.ts'
+import { clearField, type FieldValue, mainLanguage, readField, titlesOf, writeField } from '../data/values.ts'
 import type { Tools } from '../tools.ts'
 import { findType, oneType, saveType } from './types.ts'
 
@@ -55,41 +57,82 @@ export async function convertField(
         field: 'kind',
         message: from.title ? 'The title is always short text.' : `"${from.kind}" can't become "${input.kind}".`,
       })
+    if (from.running && !canRun(input.kind))
+      throw new Refused({
+        code: 'is_running',
+        field: 'kind',
+        message: `"${from.name}" keeps every value, which long text can't. Switch that off first.`,
+      })
     const zone = person.brand.timeZone
     const values = await readField(db, typeId, from)
-    const to = targetField(from, input, values, zone)
-    const results = values.map(each => ({ ...each, made: convert(each.value, from, to, zone) }))
-    const kept = results.filter(each => !each.made || each.made.loses)
+    const records = (await readRecords(db, person.brand.id, typeId, from.id)).map(item => ({
+      item,
+      said: saidBy(item),
+    }))
+    // The value of a running field is a copy of its newest record.
+    const all = [...(from.running ? [] : values), ...records.flatMap(each => each.said)]
+    const to = targetField(from, input, all, zone)
+    const make = (each: FieldValue) => ({ ...each, made: convert(each.value, from, to, zone) })
+    const isKept = (each: Made) => !each.made || each.made.loses
+    const results = (from.running ? [] : values).map(make)
+    const kept = results.filter(isKept)
+    // A record counts once, by the first thing it ever said that doesn't survive.
+    const logged = records.flatMap(({ item, said }) => {
+      const made = said.map(make)
+      return made.length ? [{ item, result: made.find(each => !each.made) ?? made.find(isKept) ?? made[0]! }] : []
+    })
+    const keptRecords = logged.filter(each => isKept(each.result))
+    const counted = [...results, ...logged.map(each => each.result)]
+    const lost = counted.filter(isKept)
 
     if (input.apply) {
+      const brand = person.brand.id
+      const convertOne = (value: unknown) => ({
+        value: isEmpty(value) ? undefined : convert(value, from, to, zone)?.value,
+      })
+      for (const { item } of logged) {
+        const earlier = item.earlier.map(each => ({ ...each, ...convertOne(each.value) }))
+        await changeItem(db, brand, item, to.kind, { ...item, ...convertOne(item.value) }, earlier)
+      }
+      const newest = async (field: StoredField) =>
+        [...(await newestOf(db, { type: typeId }, field.id))]
+          .filter(([, { value }]) => value !== undefined)
+          .map(([entry, { value }]) => ({ entry, language: mainLanguage, value }))
       await clearField(db, typeId, from)
-      await writeField(
-        db,
-        to,
-        results.flatMap(({ made, ...each }) => (made ? [{ ...each, value: made.value }] : [])),
-      )
+      const converted = results.flatMap(({ made, ...each }) => (made ? [{ ...each, value: made.value }] : []))
+      await writeField(db, to, from.running ? await newest(to) : converted)
       const fields = type.fields.map(each => (each.id === from.id ? to : each))
-      if (kept.length) {
+      if (lost.length) {
         // What didn't fit stays in a hidden field of the old kind, so nothing is lost.
         const old = beforeField(from, type.fields)
-        await writeField(db, old, kept)
+        const copies = keptRecords.map(({ item }) => ({ ...item, field: old, by: item.added.by.id, on: item.added.at }))
+        await addItems(db, brand, copies)
+        await writeField(db, old, from.running ? await newest(old) : kept)
         fields.push(old)
       }
       await saveType(db, person, { ...type, fields, marker: input.marker })
-      const details = { from: from.kind, to: to.kind, kept: kept.length }
+      const details = { from: from.kind, to: to.kind, kept: lost.length }
       await record(db, { action: 'field_converted', brand: person.brand.id, user: person.id, subject: typeId, details })
     }
     return {
       conversion: {
-        fits: results.length - kept.length,
-        loses: kept.filter(each => each.made).length,
-        fails: kept.filter(each => !each.made).length,
-        examples: await examples(db, type, from, kept, zone),
+        fits: counted.length - lost.length,
+        loses: lost.filter(each => each.made).length,
+        fails: lost.filter(each => !each.made).length,
+        examples: await examples(db, type, from, lost, zone),
       },
       type: await oneType({ db }, person, typeId),
     }
   })
 }
+
+type Made = FieldValue & { made: ReturnType<typeof convert> }
+
+/** Everything that a record says, or said before it was corrected. */
+const saidBy = ({ entry, value, earlier }: StoredItem): FieldValue[] =>
+  [value, ...earlier.map(each => each.value)]
+    .filter(each => !isEmpty(each))
+    .map(value => ({ entry, language: mainLanguage, value }))
 
 /** The same field, as the new kind. A choice gets an option for each different value there is. */
 function targetField(
@@ -146,7 +189,7 @@ async function examples(
   db: Db,
   type: StoredType,
   from: StoredField,
-  kept: (FieldValue & { made: unknown })[],
+  kept: Made[],
   zone: string,
 ): Promise<Conversion['examples']> {
   if (!kept.length) return []
@@ -174,6 +217,7 @@ export async function deleteField({ db }: Tools, person: Person, typeId: string,
         message: 'Hide this field first. Its values can then be deleted for good.',
       })
     await clearField(db, typeId, field)
+    await clearRecords(db, { type: typeId }, fieldId)
     await saveType(db, person, { ...type, fields: type.fields.filter(each => each.id !== fieldId), marker })
     await record(db, { action: 'field_deleted', brand: person.brand.id, user: person.id, subject: typeId })
   })

@@ -32,7 +32,19 @@ function pretend(start?: Record<string, unknown>) {
     const marker = String(Number(entry?.marker ?? 0) + 1)
     const trace = { at: '', by: { id: by, name: by } }
     const key = body.key ?? entry?.key ?? 'key'
-    entry = { id: 'e', type: 't', key, title: '', values, extra, linked: [], marker, added: trace, changed: trace }
+    entry = {
+      id: 'e',
+      type: 't',
+      key,
+      title: '',
+      values,
+      extra,
+      linked: [],
+      last: {},
+      marker,
+      added: trace,
+      changed: trace,
+    }
     return structuredClone(entry)
   }
   const server = {
@@ -258,7 +270,7 @@ test('fields of its own are saved one by one, once they have a name', async () =
   saver.change(a, { name: '', kind: 'number', value: 3 })
   saver.change(b, { name: 'Colour', kind: 'text' })
   await wait(2)
-  expect(from.entry().extra).toEqual([{ id: b.slice(6), name: 'Colour', kind: 'text', value: null }])
+  expect(from.entry().extra).toMatchObject([{ id: b.slice(6), name: 'Colour', kind: 'text', value: null }])
   expect(isSaved(saver.state())).toBe(false)
   saver.change(a, { name: 'taken', kind: 'number', value: 3 })
   saver.change(b, { name: 'Colour', kind: 'text', value: 'red' })
@@ -277,6 +289,49 @@ test('fields of its own are saved one by one, once they have a name', async () =
   expect(from.entry().extra).toEqual([])
   expect(extrasOf(saver.state().draft)).toEqual([])
   expect(isSaved(saver.state())).toBe(true)
+})
+
+test('a running field is only added to, never saved by itself', async () => {
+  const from = pretend({ name: 'A', size: 1 })
+  const entry = { ...structuredClone(from.entry()), extra: [{ id: 'x', name: 'Mood', kind: 'text', value: 'calm' }] }
+  const running = fields.map(each => (each.key === 'size' ? { ...each, running: true } : each))
+  expect(partsOf(entry as Entry, running)).toEqual({
+    key: 'key',
+    'name-id': 'A',
+    'extra.x': { name: 'Mood', kind: 'text', value: 'calm' },
+  })
+  const last = { at: '2026-12-15', by: { id: 'me', name: 'me' }, count: 2 }
+  const runs = { ...entry, extra: [{ ...entry.extra[0], running: true, last }] }
+  expect(partsOf(runs as Entry, running)['extra.x']).toEqual({ name: 'Mood', kind: 'text', running: true })
+
+  // One that starts to run takes its value along. From then on only its name can change here.
+  const saver = open(from)
+  const part = `extra.${newId()}`
+  const sent = () => from.server.change.mock.lastCall![1].extra
+  saver.change(part, { name: 'Mood', kind: 'text', value: 'calm', running: true })
+  await wait(2)
+  expect(sent()).toEqual([{ id: part.slice(6), name: 'Mood', kind: 'text', running: true, value: 'calm' }])
+  expect(isSaved(saver.state())).toBe(true)
+  saver.change(part, { name: 'Temper', kind: 'text', running: true })
+  await wait(2)
+  expect(sent()).toEqual([{ id: part.slice(6), name: 'Temper', kind: 'text', running: true }])
+  // And one that stops keeps the value it had last.
+  saver.change(part, { name: 'Temper', kind: 'text', value: 'wild' })
+  await wait(2)
+  expect(sent()).toEqual([{ id: part.slice(6), name: 'Temper', kind: 'text', running: false, value: 'wild' }])
+})
+
+test('what was added to the log shows up without touching what is being written', async () => {
+  const from = pretend({ name: 'A' })
+  const saver = open(from)
+  from.server.change.mockRejectedValue(new TypeError('Failed to fetch'))
+  saver.change('story-id', 'mine')
+  const last = { size: { at: '2026-12-15', by: { id: 'me', name: 'me' }, count: 1 } }
+  from.server.read.mockResolvedValueOnce({ ...structuredClone(from.entry()), last })
+  await saver.refresh()
+  expect(saver.state().entry!.last).toEqual(last)
+  expect(saver.state().draft).toMatchObject({ mine: { 'story-id': 'mine' }, clashes: {} })
+  saver.stop()
 })
 
 test('finishing saves at once and says whether everything arrived', async () => {

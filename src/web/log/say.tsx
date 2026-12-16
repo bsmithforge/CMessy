@@ -1,0 +1,219 @@
+// Writing something in the log: a note, or a new value of a running field. Also for correcting either.
+// Unlike everything else in an entry, this is only saved when someone says so. Otherwise a pause
+// while typing 13.1 would leave a 1 and a 13 in the log as well.
+
+import { useMutation } from '@tanstack/react-query'
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { Linked } from '../../shared/entries.ts'
+import { isEmpty } from '../../shared/fields/index.ts'
+import { mostInLog, type Said } from '../../shared/log.ts'
+import { newId, same } from '../entry/draft.ts'
+import { type InputField, ValueInput } from '../entry/input.tsx'
+import { Links } from '../entry/links.tsx'
+import { Button } from '../parts/button.tsx'
+import { FieldError } from '../parts/field.tsx'
+import { problemsIn, problemText } from '../parts/form.tsx'
+import { Input } from '../parts/input.tsx'
+import { Textarea } from '../parts/textarea.tsx'
+import { useUnsaved } from '../unsaved.ts'
+import { When } from './when.tsx'
+
+/** What is sent to the log. */
+export interface Saying {
+  at?: string
+  value?: unknown
+  text: string
+  links?: string[]
+}
+
+interface Props {
+  /** The running field that this is about. Nothing for a note. */
+  field?: InputField | undefined
+  /** What it says now, when correcting it. */
+  before?: Said
+  /** Something that was typed elsewhere and belongs here. */
+  start?: unknown
+  /** Whether there is a value now, so that it can become empty. */
+  canEmpty?: boolean
+  /** "once" stays the same for the same words, so that trying again never adds them twice. */
+  onSend: (said: Saying, once: string) => Promise<unknown>
+  onSent?: () => void
+  onCancel?: () => void
+  linked: Linked[]
+  onPicked: (picked: Linked) => void
+  self: string | undefined
+  /** For the input, when its label is somewhere else. */
+  id?: string
+  /** Names the input when there is no label. */
+  label?: string | undefined
+  /** For one that opens when someone asks for it. */
+  autoFocus?: boolean
+}
+
+export function Say({
+  field,
+  before,
+  start,
+  canEmpty = false,
+  onSend,
+  onSent,
+  onCancel,
+  linked,
+  onPicked,
+  self,
+  id: given,
+  label,
+  autoFocus = false,
+}: Props) {
+  const { t } = useTranslation()
+  const made = useId()
+  const id = given ?? made
+  const blank = {
+    value: before ? before.value : start,
+    text: before?.text ?? '',
+    links: before?.links ?? [],
+    at: before?.at,
+  }
+  const [now, setNow] = useState(blank)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (autoFocus) box.current?.querySelector<HTMLElement>('input, select, textarea, button')?.focus()
+  }, [autoFocus])
+  const set = (more: Partial<typeof now>) => {
+    if (error) reset()
+    setNow(now => ({ ...now, ...more }))
+  }
+
+  const isToggle = field?.kind === 'toggle'
+  const isTouched = !same(now, { ...blank, value: before?.value })
+  const isMissing = field ? isEmpty(now.value) && !isToggle : !now.text.trim()
+  const once = useRef({ of: '', id: '' })
+  const { mutate, isPending, error, reset } = useMutation({
+    mutationFn: ({ value, text, links, at }: typeof now) => {
+      const said: Saying = {
+        ...(at === undefined ? {} : { at }),
+        ...(field ? { value: isToggle ? value === true : (value ?? null) } : { links }),
+        text,
+      }
+      const of = JSON.stringify(said)
+      if (once.current.of !== of) once.current = { of, id: newId() }
+      return onSend(said, once.current.id)
+    },
+    onSuccess: (_, sent) => {
+      once.current = { of: '', id: '' }
+      // Anything that was typed while it was on its way stays.
+      setNow(now => (same(now, sent) ? { ...blank, value: before?.value } : now))
+      onSent?.()
+    },
+  })
+  useUnsaved(isTouched, () => confirm(t('log.leave')))
+
+  const canSend = !isPending && (before ? isTouched && (field || !isMissing) : !isMissing)
+  const send = () => canSend && mutate(now)
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const { key, target, currentTarget, defaultPrevented, metaKey, ctrlKey, nativeEvent } = event
+    // Choosing from a list that opens above the page arrives here too, but isn't inside this.
+    if (key !== 'Enter' || defaultPrevented || nativeEvent.isComposing || !currentTarget.contains(target as Node))
+      return
+    if (!(target instanceof HTMLInputElement || metaKey || ctrlKey)) return
+    event.preventDefault()
+    send()
+  }
+
+  const problems = problemsIn(error)
+  const names: Record<string, string> = { value: `value_${field?.kind}` }
+  const about = (part: string) => problems.some(each => each.field === part)
+  const wrong = (part: string) =>
+    about(part) ? { 'aria-invalid': true as const, 'aria-describedby': `${id}-problems` } : {}
+  const textProps = {
+    maxLength: mostInLog.text,
+    value: now.text,
+    onChange: ({ target }: { target: { value: string } }) => set({ text: target.value }),
+    ...wrong('text'),
+  }
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: Enter does what it does in any form, but forms can't be inside each other
+    <div ref={box} className="flex w-full flex-col gap-2.5" onKeyDown={onKeyDown}>
+      {field ? (
+        <>
+          <ValueInput
+            field={field}
+            value={now.value}
+            onChange={value => set({ value })}
+            linked={linked}
+            onPicked={onPicked}
+            self={self}
+            attributes={{ id, ...(label ? { 'aria-label': label } : {}), ...wrong('value') }}
+          />
+          <Input
+            className="bg-card"
+            aria-label={t('log.remark')}
+            placeholder={t('log.remark')}
+            autoComplete="off"
+            {...textProps}
+          />
+        </>
+      ) : (
+        <>
+          <Textarea
+            id={id}
+            className="bg-card"
+            aria-label={t('log.note')}
+            placeholder={t('log.notePlaceholder')}
+            {...textProps}
+          />
+          <span id={`${id}-links-label`} hidden>
+            {t('log.links')}
+          </span>
+        </>
+      )}
+      <div className="flex flex-wrap items-end gap-2">
+        {!field && (
+          <Links
+            field={{ name: '', many: true }}
+            value={now.links}
+            onChange={links => set({ links })}
+            linked={linked}
+            onPicked={onPicked}
+            self={self}
+            attributes={{ id: `${id}-links`, ...wrong('links') }}
+          />
+        )}
+        <When
+          at={now.at}
+          onChange={at => set({ at })}
+          canBeNow={!before}
+          invalid={about('at') ? `${id}-problems` : undefined}
+        />
+        <div className="ms-auto flex flex-wrap items-center gap-2">
+          {onCancel && (
+            <Button variant="ghost" size="sm" onClick={onCancel}>
+              {t('cancel')}
+            </Button>
+          )}
+          {field && !before && canEmpty && isMissing && (
+            <Button variant="outline" size="sm" disabled={isPending} onClick={() => mutate(now)}>
+              {t('log.asEmpty')}
+            </Button>
+          )}
+          <Button
+            size="sm"
+            className="data-disabled:opacity-50"
+            disabled={!canSend}
+            focusableWhenDisabled
+            onClick={send}
+          >
+            {t(before ? 'log.save' : field ? 'log.add' : 'log.addNote')}
+          </Button>
+        </div>
+      </div>
+      <FieldError
+        id={`${id}-problems`}
+        errors={problems.map(each => ({
+          message: problemText(t, each.field ? { ...each, field: names[each.field] ?? `log_${each.field}` } : each),
+        }))}
+      />
+    </div>
+  )
+}

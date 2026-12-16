@@ -3,7 +3,15 @@
 import { useMutation } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type Conversion, canConvert, type EntryType, type Field, type Kind, kinds } from '../../shared/types.ts'
+import {
+  type Conversion,
+  canConvert,
+  canRun,
+  type EntryType,
+  type Field,
+  type Kind,
+  kinds,
+} from '../../shared/types.ts'
 import { send } from '../api.ts'
 import { Button } from '../parts/button.tsx'
 import {
@@ -50,7 +58,7 @@ export function ChangeKind({
       onDone(answer.type)
     },
   })
-  const possible = kinds.filter(each => canConvert(field.kind, each))
+  const possible = kinds.filter(each => canConvert(field.kind, each) && (!field.running || canRun(each)))
   if (!possible.length) return null
   const found = preview.data?.conversion
   return (

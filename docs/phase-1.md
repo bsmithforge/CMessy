@@ -354,11 +354,38 @@ Left for later steps:
 - **Phase 2:** the calendar layout, and filtering by missing languages and releases.
 - **Phase 3:** a short way to write a filter in an address, as in the spec's examples. The interface sends a whole shape.
 
-### 7. Running notes and fields
+### 7. Running notes and fields (done)
 
 The log, adding and correcting, notes that link to other entries, turning an ordinary field into a running one, and moving a repeated extra field to the whole type.
 
 **Done when** a running field shows its newest value everywhere, its past values are all there, and correcting one leaves a trace.
+
+**Result:** all of it holds, on both engines. 70 rules were broken on purpose, one at a time. The tests notice 67 of them, and for the other three a second check does the same work. Recording a running field is the fifth journey tested in a real browser. An install made by the version before opens with everything in it, and its fields can start to run.
+
+The speed test now also has a log of five items for each of the 10,000 entries, and asks for entries without a new note or value. Measured on 16 December 2026, on the same laptop:
+
+| | SQLite | PostgreSQL | Limit |
+|---|---|---|---|
+| Slowest list | 85 ms | 94 ms | 150 ms |
+| Slowest search | 158 ms | 168 ms | 600 ms |
+
+Decisions made along the way:
+
+- **The newest value is also kept where every other value is.** The log is the record, and that is a copy of its newest item. Lists, filters and search therefore didn't need to learn anything new to use it.
+- **The newest is the one with the latest date,** not the one added last. Writing down last month's weight today doesn't change what the goat weighs now.
+- **A day without a time counts as the middle of that day.** Today means now, and nothing can be in the future.
+- **A running field can't be changed in the entry itself,** not through the API either. It answers with `is_running`, so a script can't overwrite a record by accident.
+- **Correcting needs to know what it corrects.** When two people correct the same thing, the second is told.
+- **A note is only changed where it was written.** On the entries it links to, it can be read.
+- **A field that becomes a running one starts with the value it has,** dated to when the entry last changed. Switching it off keeps the record.
+- **Changing the kind of a running field changes its whole record.** What doesn't fit stays in the removed field called "(before)", as with any other.
+- **Giving an extra field to the whole type saves at once,** and carries values, logs and the saved views that use it.
+- **The interface always tries to reach the server,** even when the computer says it is offline. The server can be on the same computer.
+
+Left for later steps:
+
+- **Step 8:** simple formatting in notes. Until then they are plain text.
+- **Step 9:** files in notes, and running fields that hold a file, such as progress photos.
 
 ### 8. Formatted text
 
@@ -421,9 +448,11 @@ The interface uses these. They may still change until API tokens arrive in phase
 | `/brand` | Name, logo, colour |
 | `/types` | Types and their fields |
 | `/types/{id}/extra-fields`, `/types/{id}/values` | What a list can be shaped by besides the type's own fields, and the tags and people to choose from |
+| `/types/{id}/extra-fields/adopt` | Giving a field that several entries have for themselves to the whole type |
 | `/entries`, `/entries/{id}` | List by any shape, create, read, change, move to the trash |
 | `/entries/{id}/restore`, `/entries/{id}/delete-for-good` | What can be done from the trash |
-| `/entries/{id}/log` | Running notes and fields |
+| `/entries/{id}/log` | Reading and adding running notes and fields |
+| `/entries/{id}/log/{item}`, with `/restore` or `/delete-for-good` | Correcting or removing one, and what can be done after that |
 | `/entries/{id}/linked-from` | What links to this |
 | `/entries/{id}/history` | Earlier copies, and restoring one |
 | `/views` | Saved views |

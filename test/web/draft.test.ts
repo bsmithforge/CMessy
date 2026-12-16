@@ -23,7 +23,8 @@ test('temporary IDs and empty settings are not sent', () => {
       newField('number', { name: 'Size', default: 'many' }),
       newField('choice', { name: 'Mood', options: [calm, loud, blank, saved], default: loud.id }),
       newField('choices', { name: 'Moods', options: [calm, saved], default: [calm.id, 'abc'] }),
-      newField('toggle', { id: 'kept', key: 'on', name: 'On', default: false }),
+      newField('toggle', { id: 'kept', key: 'on', name: 'On', default: false, running: false }),
+      newField('toggle', { name: 'In', running: true }),
     ).map(({ help, required, inList, hidden, title, ...rest }) => rest),
   ).toEqual([
     { name: 'Size', kind: 'number', unit: 'kg', default: 13.1 },
@@ -36,6 +37,7 @@ test('temporary IDs and empty settings are not sent', () => {
     },
     { name: 'Moods', kind: 'choices', options: [{ name: 'Calm', hidden: false }, saved], default: ['Calm', 'abc'] },
     { id: 'kept', key: 'on', name: 'On', kind: 'toggle' },
+    { name: 'In', kind: 'toggle', running: true },
   ])
 })
 
@@ -45,6 +47,9 @@ test('a field can become another kind before it is saved', () => {
   expect(withKind(choice, 'choices')).toEqual({ ...choice, kind: 'choices', default: undefined })
   expect(withKind(choice, 'number')).not.toHaveProperty('options')
   expect(withKind(choice, 'link')).toMatchObject({ kind: 'link', to: [], many: false })
+  const running = newField('number', { name: 'Size', running: true })
+  expect(withKind(running, 'text')).toMatchObject({ kind: 'text', running: true })
+  expect(withKind(running, 'long_text')).not.toHaveProperty('running')
 })
 
 test('items move to where they are put', () => {

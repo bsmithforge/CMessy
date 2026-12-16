@@ -7,6 +7,7 @@ import { startValue } from '../../shared/fields/start.ts'
 import type { Field } from '../../shared/types.ts'
 import { change, draftFrom } from '../entry/draft.ts'
 import { EntryField } from '../entry/fields.tsx'
+import type { Newest } from '../log/running.tsx'
 import { Button } from '../parts/button.tsx'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../parts/dialog.tsx'
 import { useMe } from '../screens/shell.tsx'
@@ -29,11 +30,12 @@ export function Preview({ fields }: { fields: Field[] }) {
 
 function Form({ fields }: { fields: Field[] }) {
   const { t } = useTranslation()
-  const { timeZone } = useMe()
+  const { timeZone, person } = useMe()
   const [draft, setDraft] = useState(() =>
     draftFrom(Object.fromEntries(fields.map(each => [each.id, startValue(each, timeZone)]))),
   )
   const [linked, setLinked] = useState<Linked[]>([])
+  const [added, setAdded] = useState<Record<string, Newest>>({})
   return (
     <div className="flex flex-col gap-5">
       {fields.map(field => (
@@ -52,6 +54,12 @@ function Form({ fields }: { fields: Field[] }) {
             linked,
             onPicked: each => setLinked(all => [...all, each]),
             self: undefined,
+            newest: id => added[id] ?? { value: draft.base[id] },
+            onAdd: async ({ field = '', value, at = new Date().toISOString() }) =>
+              setAdded(all => ({
+                ...all,
+                [field]: { value, last: { at, by: person, count: (all[field]?.last?.count ?? 0) + 1 } },
+              })),
           }}
         />
       ))}

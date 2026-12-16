@@ -45,6 +45,8 @@ export interface Field {
   inList: boolean
   /** Removed from entries, with its values kept. */
   hidden: boolean
+  /** Whether each new value is added with its date, instead of replacing the last one. */
+  running?: boolean
 
   // The rest only exist for some kinds. See settingsOf.
   /** What a new entry starts with. For dates, "now" means the day or moment it is added. */
@@ -80,6 +82,9 @@ export const settingsOf: Record<Kind, readonly Setting[]> = {
 /** Kinds that can become one another. Links and files point at something, so words can't replace them. */
 export const canConvert = (from: Kind, to: Kind) =>
   from !== to && ![from, to].some(each => ['link', 'file'].includes(each))
+
+/** Long texts would fill the log, and they have a history of their own. */
+export const canRun = (kind: Kind) => kind !== 'long_text' && kind !== 'rich_text'
 
 export interface EntryType {
   id: string

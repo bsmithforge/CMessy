@@ -185,8 +185,12 @@ export function createSaver({
         if (!state.entry) return
         try {
           const latest = await server.read(state.entry.id)
-          if (latest.marker !== state.entry.marker)
-            set({ entry: latest, draft: merge(state.draft, partsOf(latest), latest.changed.by.name) })
+          const isSame = latest.marker === state.entry.marker
+          // The log can have grown without any change to what is written here.
+          set({
+            entry: latest,
+            ...(isSame ? {} : { draft: merge(state.draft, partsOf(latest), latest.changed.by.name) }),
+          })
         } catch (error) {
           // It was deleted, or is hidden now. When there is simply no answer, saving finds out soon enough.
           if (error instanceof Refused && error.problems.some(each => each.code === 'not_found')) set({ error })

@@ -1,10 +1,11 @@
 // Reading and writing entries.
 
 import { atLeast, type Level } from '../../shared/access.ts'
-import { type Entry, type LinkBack, type Linked, sessionMinutes, type Values } from '../../shared/entries.ts'
+import { type Entry, type Last, type LinkBack, type Linked, sessionMinutes, type Values } from '../../shared/entries.ts'
 import { type Problem, Refused } from '../../shared/errors.ts'
 import { startValue } from '../../shared/fields/start.ts'
 import { freeKey, isEntryKey, makeKey } from '../../shared/keys.ts'
+import { same } from '../../shared/same.ts'
 import { levelFor, notFound, type Person } from '../access.ts'
 import { record } from '../data/activity.ts'
 import { save } from '../data/database.ts'
@@ -19,6 +20,7 @@ import {
   similarKeys,
   type Writing,
 } from '../data/entries.ts'
+import { addItems, clearRecords, lastOf, newestOf } from '../data/log.ts'
 import { listTypes, type StoredType } from '../data/types.ts'
 import type { Tools } from '../tools.ts'
 import { checkValues, type ValuesInput } from './entry-check.ts'
@@ -32,7 +34,8 @@ export interface EntryInput extends ValuesInput {
 
 export async function oneEntry({ db }: Pick<Tools, 'db'>, person: Person, id: string): Promise<Entry> {
   const { entry, type } = await openEntry(db, person, id, 'view')
-  return show(person, type, entry, await nameEntries(db, person.brand.id, linksOf(type, entry)))
+  const lasts = await lastOf(db, person.brand.id, [id], seenTypes(person))
+  return show(person, type, entry, await nameEntries(db, person.brand.id, linksOf(type, entry)), lasts.get(id))
 }
 
 /**
@@ -55,15 +58,28 @@ export const linksOf = ({ fields }: StoredType, { links, extra }: StoredEntry) =
 ]
 const markerOf = ({ markers }: StoredEntry) => markers.join('-')
 
-/** An entry as this person may see it. The targets are what it links to, and maybe what others link to. */
-export function show(person: Person, type: StoredType, entry: StoredEntry, targets: Linked[]): Entry {
+/**
+ * An entry as this person may see it. The targets are what it links to, and maybe what others link to.
+ * Then when something was last added to its log, by field.
+ */
+export function show(
+  person: Person,
+  type: StoredType,
+  entry: StoredEntry,
+  targets: Linked[],
+  lasts = new Map<string, Last>(),
+): Entry {
   const ids = new Set(linksOf(type, entry))
   const seen = targets.filter(each => ids.has(each.id) && levelFor(person, each.type) !== 'none')
   const values: Values = {}
-  for (const { id, key, kind, hidden } of type.fields) {
+  const last: Entry['last'] = {}
+  const note = lasts.get('')
+  for (const { id, key, kind, hidden, running } of type.fields) {
     const value =
       kind === 'link' ? linkValue(entry.links[id], seen) : (entry.shared[id] ?? entry.own[id] ?? entry.texts[id])
-    if (!hidden && value !== undefined) values[key] = value
+    if (hidden) continue
+    if (value !== undefined) values[key] = value
+    if (running && lasts.has(id)) last[key] = lasts.get(id)!
   }
   return {
     id: entry.id,
@@ -73,8 +89,11 @@ export function show(person: Person, type: StoredType, entry: StoredEntry, targe
     values,
     extra: entry.extra.map(each => {
       const value = each.kind === 'link' ? linkValue(entry.links[each.id], seen) : each.value
-      return value === undefined ? each : { ...each, value }
+      const last = lasts.get(each.id)
+      return { ...each, ...(value === undefined ? {} : { value }), ...(last ? { last } : {}) }
     }),
+    last,
+    ...(note ? { lastNote: note } : {}),
     linked: seen,
     marker: markerOf(entry),
     added: entry.added,
@@ -84,7 +103,7 @@ export function show(person: Person, type: StoredType, entry: StoredEntry, targe
 }
 
 /** The entries a field links to. Those this person can't see are mentioned together, as "other". */
-function linkValue(ids: string[] = [], seen: Linked[]) {
+export function linkValue(ids: string[] = [], seen: Linked[]) {
   const shown = ids.map(id => (seen.some(each => each.id === id) ? id : 'other'))
   return shown.length ? [...new Set(shown)] : undefined
 }
@@ -115,11 +134,28 @@ export async function makeEntry(
     refuse(problems)
     const writing = { ...change, key, keyFollows: input.key === undefined }
     const made = await addEntry(db, person.brand.id, type, writing, { by: person.id, once })
+    const at = new Date().toISOString()
+    const running = [...type.fields, ...change.extra].filter(each => each.running)
+    const first = running
+      .map(field => ({ field, ...saidIn(change, field.id) }))
+      .filter(each => each.value !== undefined || each.links.length)
+      .map(each => ({ ...each, entry: made, at, day: null, text: '', by: person.id, on: at }))
+    await addItems(db, person.brand.id, first)
     const about = { brand: person.brand.id, user: person.id, subject: made, details: { type: id } }
     await record(db, { action: 'entry_added', ...about })
     return oneEntry({ db }, person, made)
   })
 }
+
+/** What a running field says, without its history. */
+const saidIn = ({ shared, extra, links }: Pick<Writing, 'shared' | 'extra' | 'links'>, id: string) => {
+  const value = shared[id] ?? extra.find(each => each.id === id)?.value
+  return { ...(value === undefined ? {} : { value }), links: links[id] ?? [] }
+}
+
+/** Whether someone starts to change an entry, instead of going on with it. */
+export const startsSession = ({ changed }: StoredEntry, person: Person) =>
+  changed.by.id !== person.id || Date.now() - Date.parse(changed.at) > sessionMinutes * 60_000
 
 export async function editEntry(
   { db }: Tools,
@@ -134,8 +170,7 @@ export async function editEntry(
     if (marker !== markerOf(entry)) throw changed
 
     const { change, problems } = await checkValues(db, person, type, input, entry)
-    const idle = Date.now() - Date.parse(entry.changed.at) > sessionMinutes * 60_000
-    const newSession = idle || entry.changed.by.id !== person.id
+    const newSession = startsSession(entry, person)
     const follows = entry.keyFollows && !newSession && input.key === undefined
     const title = titleOf(type, change)
     const renamed = follows && title !== entry.title
@@ -155,6 +190,7 @@ export async function editEntry(
     if (raises.shared || raises.own) {
       const saved = await changeEntry(db, person.brand.id, type.fields, entry, writing, { by: person.id, raises })
       if (!saved) throw changed
+      await followExtra(db, person, entry, writing)
       // Writing is saved every few seconds, so it is only recorded once for each session.
       const about = { brand: person.brand.id, user: person.id, subject: id, details: { type: type.id } }
       if (newSession) await record(db, { action: 'entry_changed', ...about })
@@ -163,16 +199,21 @@ export async function editEntry(
   })
 }
 
-/** Compares without minding the order of names, which one of the databases changes. */
-const same = (a: unknown, b: unknown) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b))
-const sorted = (value: unknown): unknown => {
-  if (Array.isArray(value)) return value.map(sorted)
-  if (typeof value !== 'object' || value === null) return value
-  return Object.fromEntries(
-    Object.entries(value)
-      .sort(([a], [b]) => (a < b ? -1 : 1))
-      .map(([name, each]) => [name, sorted(each)]),
-  )
+/** Starts the record of fields of its own that run from now on, and deletes those of removed ones. */
+async function followExtra(db: Db, person: Person, before: StoredEntry, writing: Writing) {
+  for (const { id } of before.extra)
+    if (!writing.extra.some(each => each.id === id)) await clearRecords(db, { entry: before.id }, id)
+  for (const field of writing.extra) {
+    if (!field.running || before.extra.some(each => each.id === field.id && each.running)) continue
+    const now = saidIn({ ...writing, links: { ...before.links, ...writing.links } }, field.id)
+    const newest = (await newestOf(db, { entry: before.id }, field.id)).get(before.id) ?? { links: [] }
+    if (same(newest, now)) continue
+    // What it said before has been so since the last change, or longer.
+    const isOld = same(now, saidIn(before, field.id))
+    const { at, by } = isOld ? before.changed : { at: new Date().toISOString(), by: person }
+    const item = { ...now, entry: before.id, field, at, day: null, text: '', by: by.id, on: at }
+    await addItems(db, person.brand.id, [item])
+  }
 }
 
 const titleOf = ({ fields }: StoredType, { own }: Pick<Writing, 'own'>) =>

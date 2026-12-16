@@ -139,13 +139,14 @@ function useGroupName(parts: Named[], { group }: Shape, cell: ReturnType<typeof 
   const part = group && findPart(parts, group.field)
   return (value: GroupValue, first: ListedEntry): ReactNode => {
     if (!part) return String(value)
-    if (value === null) return t('list.nothing', { name: part.name })
+    if (value === null) return t(part.kind === 'last' ? 'log.nothingYet' : 'list.nothing', { name: part.name })
     switch (part.kind) {
       case 'toggle':
         return t(value ? 'entry.yes' : 'entry.no')
       case 'date':
       case 'date_time':
       case 'moment':
+      case 'last':
         return formatMonth(String(value))
       case 'choice':
       case 'choices':

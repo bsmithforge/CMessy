@@ -75,6 +75,29 @@ export async function changeView(db: Database, brand: string, { id, marker, ...v
   return numUpdatedRows > 0n
 }
 
+/** Keeps views working when what they mention is called something else. */
+export async function renameInViews(db: Database, type: string, names: Record<string, string>) {
+  const now = (name: string) => names[name] ?? name
+  const rename = <T extends { field: string }>(each: T): T => ({ ...each, field: now(each.field) })
+  const rows = await db.selectFrom('views').select(['id', 'shape']).where('type_id', '=', type).execute()
+  for (const { id, shape: stored } of rows) {
+    const before = readJson(stored)
+    const shape: Shape = {
+      ...before,
+      conditions: before.conditions.map(rename),
+      sort: before.sort.map(rename),
+      group: before.group && rename(before.group),
+      columns: before.columns?.map(now) ?? null,
+    }
+    if (JSON.stringify(shape) === JSON.stringify(before)) continue
+    await db
+      .updateTable('views')
+      .set(({ eb }) => ({ shape: JSON.stringify(shape), marker: eb('marker', '+', 1) }))
+      .where('id', '=', id)
+      .execute()
+  }
+}
+
 export async function removeView(db: Database, brand: string, id: string) {
   await db.deleteFrom('views').where('brand_id', '=', brand).where('id', '=', id).execute()
 }

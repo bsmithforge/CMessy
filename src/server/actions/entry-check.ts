@@ -5,10 +5,11 @@ import type { Problem } from '../../shared/errors.ts'
 import { findOption } from '../../shared/fields/choice.ts'
 import { isEmpty, rules } from '../../shared/fields/index.ts'
 import { plain } from '../../shared/keys.ts'
-import type { Field } from '../../shared/types.ts'
+import { same } from '../../shared/same.ts'
+import { canRun, type Field } from '../../shared/types.ts'
 import { levelFor, type Person } from '../access.ts'
 import type { Database } from '../data/database.ts'
-import { nameEntries, type StoredEntry, type StoredValues, type Writing } from '../data/entries.ts'
+import { nameEntries, type StoredEntry, type StoredExtra, type StoredValues, type Writing } from '../data/entries.ts'
 import { newId } from '../data/ids.ts'
 import type { StoredType } from '../data/types.ts'
 import { placeOf } from '../data/values.ts'
@@ -19,6 +20,7 @@ export interface ExtraInput {
   name?: string | undefined
   kind?: ExtraField['kind'] | undefined
   unit?: string | undefined
+  running?: boolean | undefined
   value?: unknown
   remove?: boolean | undefined
 }
@@ -31,6 +33,7 @@ export interface ValuesInput {
 
 type Change = Pick<Writing, 'shared' | 'own' | 'extra' | 'texts' | 'links'>
 type Wrong = (code: Problem['code'], field: string, message: string) => void
+const isRunning = (name: string) => `"${name}" keeps every value with its date. Add the new one to the log instead.`
 
 export async function checkValues(
   db: Database,
@@ -64,15 +67,21 @@ export async function checkValues(
     if (seen.has(field.id)) wrong('invalid_value', at, 'This field is there twice.')
     seen.add(field.id)
     if (field.kind === 'link') {
-      links[field.id] = await checkLinks(db, person, field, given, before, message =>
+      const had = before?.links[field.id] ?? []
+      const ids = await checkLinks(db, person, field, given, { had, self: before?.id }, message =>
         wrong('invalid_value', at, message),
       )
+      if (field.running && before && !same(ids, had)) wrong('is_running', at, isRunning(field.name))
+      links[field.id] = ids
       continue
     }
-    const value = isEmpty(given) ? undefined : checkOne(field, given, zone, before)
+    const had = before?.shared[field.id] ?? before?.own[field.id]
+    const value = isEmpty(given) ? undefined : checkOne(field, given, zone, had)
     if (!isEmpty(given) && value === undefined)
       wrong('invalid_value', at, `"${field.name}" must be ${rules[field.kind].expected}.`)
     else if (field.title && isEmpty(value)) wrong('required', at, `"${title.name}" can't be empty.`)
+    else if (field.running && before && !same(isEmpty(value) ? undefined : value, had))
+      wrong('is_running', at, isRunning(field.name))
     const place = placeOf(field)
     if (place === 'texts') texts[field.id] = (value as string | undefined) ?? ''
     else set(place === 'versions' ? own : shared, field.id, isEmpty(value) ? undefined : value)
@@ -85,28 +94,27 @@ export async function checkValues(
 }
 
 /** Checks one value, where choices can also be given by name. */
-function checkOne(field: Field, given: unknown, zone: string, before: StoredEntry | undefined) {
+export function checkOne(field: Field, given: unknown, zone: string, before: unknown) {
   if (field.kind === 'file') return undefined
   if (!field.options) return rules[field.kind].check(given, field, zone)
   const byName = (each: unknown) => (typeof each === 'string' && findOption(field, each)?.id) || each
   const value = rules[field.kind].check(Array.isArray(given) ? given.map(byName) : byName(given), field, zone)
   // An option that was removed can stay where it is, but can't be picked again.
-  const had = [before?.shared[field.id] ?? before?.own[field.id] ?? []].flat()
+  const had = [before ?? []].flat()
   const removed = field.options.filter(each => each.hidden && !had.includes(each.id)).map(each => each.id)
   return [value ?? []].flat().some(each => removed.includes(each as string)) ? undefined : value
 }
 
-/** "other" stands for the entries this field links to that this person can't see, and keeps them. */
-async function checkLinks(
+/** "other" stands for the entries it linked to before that this person can't see, and keeps them. */
+export async function checkLinks(
   db: Database,
   person: Person,
-  field: Pick<Field, 'id' | 'name' | 'to' | 'many'>,
+  field: Pick<Field, 'name' | 'to' | 'many'>,
   given: unknown,
-  before: StoredEntry | undefined,
+  { had, self }: { had: string[]; self: string | undefined },
   wrong: (message: string) => void,
 ): Promise<string[]> {
   if (isEmpty(given)) return []
-  const had = before?.links[field.id] ?? []
   const sent = [given].flat()
   if (!sent.every(each => typeof each === 'string')) {
     wrong(`"${field.name}" must be a list of the IDs of entries.`)
@@ -122,7 +130,7 @@ async function checkLinks(
     const target = seen.find(each => each.id === id)
     if (!target || target.trashed) wrong(`"${field.name}" links to something that isn't there.`)
     else if (field.to?.length && !field.to.includes(target.type)) wrong(`"${field.name}" can't link to that type.`)
-    else if (id === before?.id) wrong(`"${field.name}" can't link to the entry it is in.`)
+    else if (id === self) wrong(`"${field.name}" can't link to the entry it is in.`)
   }
   if (!field.many && ids.length > 1) wrong(`"${field.name}" can only link to one entry.`)
   return ids
@@ -136,7 +144,7 @@ async function checkExtra(
   before: StoredEntry | undefined,
   links: Record<string, string[]>,
   wrong: Wrong,
-): Promise<ExtraField[]> {
+): Promise<StoredExtra[]> {
   const extras = [...(before?.extra ?? [])]
   for (const [i, input] of inputs.entries()) {
     const at = `extra.${i}`
@@ -161,23 +169,40 @@ async function checkExtra(
     }
     const unit = input.unit ?? old?.unit
     if (unit && kind !== 'number') wrong('unknown_name', `${at}.unit`, 'Only a number can have a unit.')
+    const running = input.running ?? old?.running ?? false
+    if (running && !canRun(kind)) wrong('invalid_value', `${at}.running`, "Long text can't keep every value.")
 
-    const field = { id: old?.id ?? input.id ?? newId(), name, kind, ...(unit ? { unit } : {}) }
+    const field = {
+      id: old?.id ?? input.id ?? newId(),
+      name,
+      kind,
+      ...(unit ? { unit } : {}),
+      ...(running ? { running } : {}),
+    }
     if (type.fields.some(each => each.id === field.id)) {
       wrong('invalid_value', `${at}.id`, 'A field of the type has this ID. Send its value with the others.')
       continue
     }
+    // Once it runs, values are added to the log.
+    const isKept = old?.running && running
     let value: unknown = old?.value
     if (kind === 'link') {
-      if ('value' in input)
-        links[field.id] = await checkLinks(db, person, { ...field, many: true }, input.value, before, message =>
+      if ('value' in input) {
+        const had = before?.links[field.id] ?? []
+        const to = { ...field, many: true }
+        const ids = await checkLinks(db, person, to, input.value, { had, self: before?.id }, message =>
           wrong('invalid_value', `${at}.value`, message),
         )
+        if (isKept && !same(ids, had)) wrong('is_running', `${at}.value`, isRunning(name))
+        links[field.id] = ids
+      }
       value = undefined
     } else if ('value' in input) {
       value = isEmpty(input.value) ? undefined : rules[kind].check(input.value, field as Field, person.brand.timeZone)
+      if (isEmpty(value)) value = undefined
       if (!isEmpty(input.value) && value === undefined)
         wrong('invalid_value', `${at}.value`, `"${name}" must be ${rules[kind].expected}.`)
+      else if (isKept && !same(value, old.value)) wrong('is_running', `${at}.value`, isRunning(name))
     }
     const next = { ...field, ...(isEmpty(value) ? {} : { value }) }
     if (old) extras[index] = next
