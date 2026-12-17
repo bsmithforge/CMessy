@@ -21,9 +21,11 @@ export interface Draft {
   refused: Record<string, { value: unknown; problem: Problem }>
   /** What someone else changed at the same time. Neither side is dropped without asking. */
   clashes: Record<string, { theirs: unknown; by: string }>
+  /** What was written here and given up for someone else's. It still has to go into the history. */
+  asides: { id: string; parts: Parts }[]
 }
 
-export const draftFrom = (base: Parts): Draft => ({ base, mine: {}, refused: {}, clashes: {} })
+export const draftFrom = (base: Parts): Draft => ({ base, mine: {}, refused: {}, clashes: {}, asides: [] })
 
 /** Leaves out the values of running fields. They are added to the log, and never saved by themselves. */
 export function partsOf(entry: Entry, fields: Field[]): Parts {
@@ -75,23 +77,18 @@ export const unsaved = ({ mine, base }: Draft) => only(mine, (part, value) => !s
 const isNameless = (part: string, value: unknown) =>
   part.startsWith('extra.') && value !== undefined && isEmpty((value as ExtraPart).name.trim())
 
+interface Body {
+  values: Parts
+  extra: object[]
+}
 export interface Sending {
-  body: { values: Parts; extra: object[]; key?: string }
+  body: Body & { key?: string; asides?: (Body & { id: string })[] }
   parts: Parts
 }
 
-/** What can be saved now, in the form the API expects. Parts that need a decision first stay behind. */
-export function toSend(draft: Draft): Sending | undefined {
-  const parts = only(
-    unsaved(draft),
-    (part, value) =>
-      !(part in draft.clashes) &&
-      !isNameless(part, value) &&
-      !(part in draft.refused && same(draft.refused[part]!.value, value)),
-  )
+/** Parts in the form the API expects. */
+function bodyOf(parts: Parts): Body {
   const names = Object.keys(parts)
-  if (!names.length) return undefined
-  const { key } = parts
   const extra = names
     .filter(part => part.startsWith('extra.'))
     .map(part => {
@@ -105,7 +102,22 @@ export function toSend(draft: Draft): Sending | undefined {
   const values = Object.fromEntries(
     names.filter(part => part !== 'key' && !part.startsWith('extra.')).map(part => [part, parts[part] ?? null]),
   )
-  return { body: { values, extra, ...('key' in parts ? { key: String(key ?? '') } : {}) }, parts }
+  return { values, extra }
+}
+
+/** What can be saved now. Parts that need a decision first stay behind. */
+export function toSend(draft: Draft): Sending | undefined {
+  const parts = only(
+    unsaved(draft),
+    (part, value) =>
+      !(part in draft.clashes) &&
+      !isNameless(part, value) &&
+      !(part in draft.refused && same(draft.refused[part]!.value, value)),
+  )
+  const asides = draft.asides.map(({ id, parts }) => ({ id, ...bodyOf(parts) }))
+  if (!Object.keys(parts).length && !asides.length) return undefined
+  const key = 'key' in parts ? { key: String(parts.key ?? '') } : {}
+  return { body: { ...bodyOf(parts), ...key, ...(asides.length ? { asides } : {}) }, parts }
 }
 
 /** After saving. Whatever was changed again in the meantime is still mine. */
@@ -114,7 +126,8 @@ export const accept = (draft: Draft, base: Parts, sent?: Sending): Draft => {
     draft.mine,
     (part, value) => !same(value, base[part]) && !(sent && part in sent.parts && same(value, sent.parts[part])),
   )
-  return { ...draft, base, mine, refused: only(draft.refused, part => part in mine) }
+  const asides = draft.asides.filter(({ id }) => !sent?.body.asides?.some(each => each.id === id))
+  return { ...draft, base, mine, refused: only(draft.refused, part => part in mine), asides }
 }
 
 /** Marks what was refused. Gives back the problems that aren't about any part that was sent. */
@@ -132,22 +145,27 @@ export function refuse(draft: Draft, sent: Sending, problems: Problem[]): { draf
 }
 
 /** Brings in what someone else changed. Only where both changed the same part is there something to decide. */
-export function merge({ base, mine, refused, clashes }: Draft, theirs: Parts, by: string): Draft {
+export function merge({ base, mine, refused, clashes, asides }: Draft, theirs: Parts, by: string): Draft {
   const left = only(mine, (part, value) => !same(value, theirs[part]))
   const now: Draft['clashes'] = {}
   for (const part of Object.keys(left))
     if (!same(theirs[part], base[part])) now[part] = { theirs: theirs[part], by }
     else if (clashes[part]) now[part] = clashes[part]
-  return { base: theirs, mine: left, refused: only(refused, part => part in left), clashes: now }
+  return { base: theirs, mine: left, refused: only(refused, part => part in left), clashes: now, asides }
 }
 
-/** Ends a clash. Keeping mine saves it over theirs, which they can still find in the history later. */
+/** Ends a clash. Whichever isn't kept can still be found in the history. Theirs is there already. */
 export const decide = (draft: Draft, part: string, whose: 'mine' | 'theirs'): Draft => ({
   ...draft,
+  asides: whose === 'theirs' && isWorthKeeping(draft, part) ? [...draft.asides, asideOf(draft, part)] : draft.asides,
   mine: whose === 'mine' ? draft.mine : only(draft.mine, each => each !== part),
   refused: whose === 'mine' ? draft.refused : only(draft.refused, each => each !== part),
   clashes: only(draft.clashes, each => each !== part),
 })
+
+const asideOf = ({ mine }: Draft, part: string) => ({ id: newId(), parts: { [part]: mine[part] } })
+const isWorthKeeping = ({ mine, clashes }: Draft, part: string) =>
+  part in clashes && part !== 'key' && !isEmpty(mine[part]) && !isNameless(part, mine[part])
 
 /** Made here, so that something new can go on changing while it is being saved. */
 export function newId() {

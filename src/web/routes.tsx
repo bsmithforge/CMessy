@@ -18,6 +18,8 @@ interface ListAddress {
 
 // The larger screens load when they are needed, so signing in doesn't wait for them.
 const EntryScreen = lazyRouteComponent(() => import('./screens/entry.tsx'), 'EntryScreen')
+const HistoryScreen = lazyRouteComponent(() => import('./screens/history.tsx'), 'HistoryScreen')
+const VersionScreen = lazyRouteComponent(() => import('./screens/history.tsx'), 'VersionScreen')
 const TypeScreen = lazyRouteComponent(() => import('./screens/type.tsx'), 'TypeScreen')
 const TrashScreen = lazyRouteComponent(() => import('./screens/type.tsx'), 'TrashScreen')
 const SearchScreen = lazyRouteComponent(() => import('./screens/search.tsx'), 'SearchScreen')
@@ -69,12 +71,36 @@ const entry = createRoute({
   // Only for a new one: the key of its type.
   validateSearch: ({ type }: { type?: unknown }): { type?: string } => (typeof type === 'string' ? { type } : {}),
 })
+const history = createRoute({
+  getParentRoute: () => inside,
+  path: '/entries/$id/history',
+  component: HistoryScreen,
+})
+const version = createRoute({
+  getParentRoute: () => inside,
+  path: '/entries/$id/history/$version',
+  component: VersionScreen,
+})
 const anythingElse = createRoute({ getParentRoute: () => inside, path: '$', component: NotFound })
 
 const always = [
   join,
   newPassword,
-  inside.addChildren([home, people, person, account, newType, editType, type, trash, search, entry, anythingElse]),
+  inside.addChildren([
+    home,
+    people,
+    person,
+    account,
+    newType,
+    editType,
+    type,
+    trash,
+    search,
+    entry,
+    history,
+    version,
+    anythingElse,
+  ]),
 ] as const
 
 /** Every part of the interface on one page. Left out of the built app. */

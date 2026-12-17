@@ -21,6 +21,8 @@ export interface FileInfo {
 export interface FileUse extends Linked {
   fields: string[]
   inNotes: boolean
+  /** Only an earlier version of it still has the file. */
+  isPast: boolean
 }
 
 export interface FileDetails extends FileInfo {

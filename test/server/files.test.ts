@@ -391,23 +391,48 @@ onBothEngines('who can open a file', db => {
     const world = await setUp(db())
     const { sam, ed, vi, peek, keeper } = world
     const file = await put(world, ed)
-    const entry = await makeEntry(ed, world.docs, { photos: [file] })
+    const first = await makeEntry(ed, world.docs, { photos: [file] })
     expect(await opens(world, vi, file)).toBe(true)
 
-    // Someone else takes it out. Now it belongs to nobody, apart from them and whoever added it.
-    expect((await edit(peek, entry, { values: { photos: [] } })).values).toEqual({ name: 'One' })
+    // Someone else uses it as well, and takes it out while still working on the same. No version has it then.
+    const other = await makeEntry(peek, world.docs, { name: 'Two', photos: [file] })
+    await edit(ed, first, { values: { photos: [] } })
+    expect(await opens(world, vi, file)).toBe(true)
+    expect((await edit(peek, other, { values: { photos: [] } })).values).toEqual({ name: 'Two' })
     for (const each of [ed, peek]) expect(await opens(world, each, file)).toBe(true)
     await closedTo(world, [sam, vi, keeper], file)
     const lone = (await info(world, peek, file)).json
     expect(lone).toMatchObject({ uses: [], entries: 0, elsewhere: false, canChange: true })
 
     // Where it is put back, everyone sees it again. The next to take it out has it then.
-    await edit(peek, await look(peek, entry), { values: { photos: [file] } })
+    const third = await makeEntry(peek, world.docs, { name: 'Three', photos: [file] })
     expect(await opens(world, vi, file)).toBe(true)
-    await edit(keeper, await look(keeper, entry), { values: { photos: [] } })
+    await edit(peek, third, { values: { photos: [] } })
+    const fourth = await makeEntry(ed, world.docs, { name: 'Four', photos: [file] })
+    const fifth = await makeEntry(keeper, world.docs, { name: 'Five', photos: [file] })
+    await edit(ed, fourth, { values: { photos: [] } })
+    await edit(keeper, fifth, { values: { photos: [] } })
     await closedTo(world, [sam, vi, peek], file)
     for (const each of [ed, keeper]) expect(await opens(world, each, file)).toBe(true)
-    expect(await opens(world, peek, file)).toBe(false)
+  })
+
+  test('everyone who can edit an entry, if only an earlier version of it has the file', async () => {
+    const world = await setUp(db())
+    const { sam, ed, vi, peek, keeper, none } = world
+    const file = await put(world, ed)
+    const entry = await makeEntry(ed, world.docs, { photos: [file] })
+    await edit(peek, entry, { values: { photos: [] } })
+    for (const each of [sam, ed, peek, keeper]) expect(await opens(world, each, file)).toBe(true)
+    await closedTo(world, [vi, none], file)
+    expect((await row(db(), file))?.remove_at).toBeNull()
+    const found = (await info(world, peek, file)).json
+    expect(found).toMatchObject({ entries: 1, elsewhere: false, canChange: true })
+    expect(found.uses).toMatchObject([{ id: entry.id, fields: [], inNotes: false, isPast: true }])
+
+    // Once the entry has it again, everyone who sees the entry can open it.
+    await edit(keeper, await look(keeper, entry), { values: { photos: [file] } })
+    expect(await opens(world, vi, file)).toBe(true)
+    expect((await info(world, vi, file)).json.uses).toMatchObject([{ fields: ['Photos'], isPast: false }])
   })
 })
 
@@ -1379,6 +1404,7 @@ async function consistent(world: World) {
     const uses = [
       ...(await database.selectFrom('file_uses').select('file_id').where('file_id', '=', each.id).execute()),
       ...(await database.selectFrom('log_files').select('file_id').where('file_id', '=', each.id).execute()),
+      ...(await database.selectFrom('revision_files').select('file_id').where('file_id', '=', each.id).execute()),
     ]
     expect([each.name, each.remove_at === null], 'kept for as long as it is used').toEqual([each.name, uses.length > 0])
     expect([each.name, await there(world, each.id)]).toEqual([each.name, true])

@@ -7,18 +7,39 @@ import { expect, test } from 'vitest'
 import { checkVersion, connect, type Database, save, update } from '../../src/server/data/database.ts'
 import { migrations } from '../../src/server/data/migrations/index.ts'
 import { NodeSqliteDialect } from '../../src/server/data/sqlite.ts'
-import { readJson } from '../../src/server/data/tables.ts'
+import { readJson, type Tables } from '../../src/server/data/tables.ts'
 import { inWords } from '../../src/shared/fields/index.ts'
 import type { Field } from '../../src/shared/types.ts'
 import { setUpInstall } from './browser.ts'
 import { onBothEngines } from './engines.ts'
 import { upload } from './file-tools.ts'
+import {
+  changed,
+  edit,
+  history,
+  kindsOf,
+  look,
+  make,
+  opens,
+  put as putFile,
+  restore,
+  setUp,
+  version,
+} from './history-tools.ts'
 
 const put = (db: Database, name: string, value: unknown = {}) =>
   db
     .insertInto('install_settings')
     .values({ name, value: JSON.stringify(value) })
     .execute()
+/** Makes it an install from before these migrations, without their tables. */
+async function goBack(db: Database, tables: (keyof Tables)[], names: string[]) {
+  for (const table of tables) await db.schema.dropTable(table).execute()
+  const done = db.withTables<{ kysely_migration: { name: string } }>().deleteFrom('kysely_migration')
+  await done.where('name', 'in', names).execute()
+}
+const ofHistory = ['revision_files', 'revisions', 'conversions'] as const
+const ofFiles = ['log_files', 'file_uses', 'files'] as const
 const names = async (db: Database) =>
   (await db.selectFrom('install_settings').select('name').orderBy('name').execute()).map(each => each.name)
 
@@ -150,10 +171,8 @@ onBothEngines('notes written before they were formatted text', db => {
       .set({ earlier: JSON.stringify(earlier) })
       .where('id', '=', ids[1]!)
       .execute()
-    const migration = db().withTables<{ kysely_migration: { name: string } }>().deleteFrom('kysely_migration')
-    // Files came after notes, so an install from before notes has none of what they added.
-    for (const table of ['log_files', 'file_uses', 'files'] as const) await db().schema.dropTable(table).execute()
-    await migration.where('name', 'in', ['0007-notes', '0008-files']).execute()
+    // Files and the history came after notes, so an install from before notes has none of what they added.
+    await goBack(db(), [...ofHistory, ...ofFiles], ['0007-notes', '0008-files', '0009-history'])
     const before = await rows()
     await update(db())
 
@@ -210,7 +229,7 @@ onBothEngines('an install from before there were files', db => {
     await owner.ask('POST', log, { field: 'weight', value: 5 })
 
     // Back to how it was: no tables for files, and a correction that was kept before notes could have files.
-    for (const table of ['log_files', 'file_uses', 'files'] as const) await db().schema.dropTable(table).execute()
+    await goBack(db(), [...ofHistory, ...ofFiles], ['0008-files', '0009-history'])
     // Take the correction as it is kept (what the log shows has other names), without its files.
     const kept = await db().selectFrom('log').select('earlier').where('id', '=', note.id).executeTakeFirstOrThrow()
     const old = (typeof kept.earlier === 'string' ? JSON.parse(kept.earlier) : kept.earlier).map(
@@ -221,8 +240,6 @@ onBothEngines('an install from before there were files', db => {
       .set({ earlier: JSON.stringify(old) })
       .where('id', '=', note.id)
       .execute()
-    const migration = db().withTables<{ kysely_migration: { name: string } }>().deleteFrom('kysely_migration')
-    await migration.where('name', '=', '0008-files').execute()
     await update(db())
 
     const now = (await owner.ask('GET', log)).json
@@ -242,5 +259,67 @@ onBothEngines('an install from before there were files', db => {
     expect(used.json.files.map((each: { id: string }) => each.id)).toEqual([file.id])
     await update(db())
     expect((await owner.ask('GET', `/files/${file.id}`)).status).toBe(200)
+  })
+})
+
+onBothEngines('an install from before there was a history', db => {
+  test('starts with one version of each entry, and nothing else changes', async () => {
+    const world = await setUp(db())
+    const { sam, ed, jo, vi, goats, vault } = world
+    const photo = await putFile(world, ed)
+    const gold = await make(sam, vault, { name: 'Gold' })
+    const untouched = await make(ed, goats, { name: 'Untouched', nick: 'a' })
+    const full = { body: `**x** ![p](file:${photo})`, weight: 2, mood: 'shy', friends: [untouched.id], photos: [photo] }
+    const entry = await make(ed, goats, full, { extra: [{ name: 'Horn', kind: 'number', value: 1 }] })
+    await edit(jo, entry, { nick: 'b' })
+    const binned = await make(ed, goats, { name: 'Binned' })
+    await ed.ask('DELETE', `/entries/${binned.id}`)
+    const hourAgo = new Date(Date.now() - 3_600_000).toISOString()
+    await db().updateTable('entries').set({ created_at: hourAgo }).where('id', '=', entry.id).execute()
+
+    const tables = (await db().introspection.getTables())
+      .map(each => each.name)
+      .filter(each => !/^(kysely|sqlite)_/.test(each) && !(ofHistory as readonly string[]).includes(each))
+    const everything = async () => {
+      const all: Record<string, unknown[]> = {}
+      for (const name of tables) {
+        const rows = await db()
+          .selectFrom(name as 'entries')
+          .selectAll()
+          .execute()
+        all[name] = rows.map(each => JSON.stringify(each)).sort()
+      }
+      return all
+    }
+    await goBack(db(), [...ofHistory], ['0009-history'])
+    const before = await everything()
+    expect(before.entries).toHaveLength(4)
+    expect(before.file_uses).not.toEqual([])
+    expect(await checkVersion(db())).toBe('old')
+    await update(db())
+    expect(await everything()).toEqual(before)
+
+    expect(await db().selectFrom('revisions').select('entry_id').execute()).toHaveLength(4)
+    // What was never changed began with nothing. What was there before the others isn't known.
+    for (const each of [untouched, binned]) expect(await kindsOf(sam, each)).toEqual(['added'])
+    expect(await kindsOf(sam, gold)).toEqual(['added'])
+    const { items } = await history(vi, entry)
+    const now = await look(vi, entry)
+    expect(items).toMatchObject([
+      { kind: 'earliest', by: { name: 'Jo' }, since: hourAgo, at: now.changed.at, changes: [] },
+    ])
+    const { mood: _, ...values } = now.values
+    const only = await version(vi, entry, 0)
+    expect(only).toMatchObject({ kind: 'earliest', isNow: true, values })
+    expect(only).not.toHaveProperty('was')
+
+    // From then on it is like any other.
+    await edit(ed, entry, { nick: 'c', photos: null, body: null })
+    expect(await kindsOf(vi, entry)).toEqual(['changed', 'earliest'])
+    expect((await changed(vi, entry)).map(each => each.name)).toEqual(['Nick', 'Body', 'Photos'])
+    expect(await opens(jo, photo)).toBe(true)
+    expect((await restore(jo, entry, 1)).values).toEqual(now.values)
+    await update(db())
+    expect(await kindsOf(vi, entry)).toHaveLength(3)
   })
 })

@@ -22,9 +22,11 @@ import {
   type Writing,
 } from '../data/entries.ts'
 import { describeFiles } from '../data/files.ts'
+import { addRevision, contentOf, filesWritten, goOnWith, lastRevision } from '../data/history.ts'
 import { addItems, clearRecords, lastOf, newestOf, nothing } from '../data/log.ts'
 import { listTypes, type StoredType } from '../data/types.ts'
 import type { Tools } from '../tools.ts'
+import { type Aside, putAside } from './aside.ts'
 import { checkValues, type ValuesInput } from './entry-check.ts'
 import { findType } from './types.ts'
 
@@ -68,7 +70,7 @@ export const linksOf = (type: StoredType, entry: StoredEntry) => [
 export const filesOf = (type: StoredType, entry: StoredEntry) => [
   ...new Set(shownIn(type, entry).flatMap(each => entry.files[each.id] ?? [])),
 ]
-const markerOf = ({ markers }: StoredEntry) => markers.join('-')
+export const markerOf = ({ markers }: StoredEntry) => markers.join('-')
 
 /**
  * An entry as this person may see it. The targets are what it links to, and maybe what others link to,
@@ -164,6 +166,7 @@ export async function makeEntry(
       .filter(each => each.value !== undefined || each.links.length || each.files.length)
       .map(each => ({ ...each, entry: made, at, day: null, text: '', by: person.id, on: at }))
     await addItems(db, person.brand.id, first)
+    await addRevision(db, person.brand.id, { entry: made, number: 1, kind: 'added', by: person.id })
     const about = { brand: person.brand.id, user: person.id, subject: made, details: { type: id } }
     await record(db, { action: 'entry_added', ...about })
     return oneEntry({ db }, person, made)
@@ -176,22 +179,20 @@ const saidIn = ({ shared, extra, links, files }: Pick<Writing, 'shared' | 'extra
   return { ...(value === undefined ? {} : { value }), links: links[id] ?? [], files: files[id] ?? [] }
 }
 
+const isOver = (person: Person, by: string, at: string) =>
+  by !== person.id || Date.now() - Date.parse(at) > sessionMinutes * 60_000
+
 /** Whether someone starts to change an entry, instead of going on with it. */
-export const startsSession = ({ changed }: StoredEntry, person: Person) =>
-  changed.by.id !== person.id || Date.now() - Date.parse(changed.at) > sessionMinutes * 60_000
+export const startsSession = ({ changed }: StoredEntry, person: Person) => isOver(person, changed.by.id, changed.at)
 
 export async function editEntry(
   { db }: Tools,
   person: Person,
   id: string,
-  { marker, ...input }: EntryInput & { marker: string },
+  { marker, asides = [], ...input }: EntryInput & { marker: string; asides?: Aside[] },
 ): Promise<Entry> {
   return save(db, async db => {
-    const { entry, type } = await openEntry(db, person, id, 'edit')
-    if (entry.trashed) throw new Refused({ code: 'in_trash', message: 'This is in the trash. Restore it first.' })
-    const changed = new Refused({ code: 'changed', message: 'This has changed since you opened it.' })
-    if (marker !== markerOf(entry)) throw changed
-
+    const { entry, type } = await openToChange(db, person, id, marker)
     const { change, problems } = await checkValues(db, person, type, input, entry)
     const newSession = startsSession(entry, person)
     const follows = entry.keyFollows && !newSession && input.key === undefined
@@ -201,30 +202,68 @@ export async function editEntry(
       renamed || input.key !== undefined ? await chooseKey(db, type, input.key, title, entry, problems) : entry.key
     refuse(problems)
 
-    const writing: Writing = { ...change, key, keyFollows: follows }
-    const raises = {
-      shared:
-        !same([writing.key, writing.shared, writing.extra], [entry.key, entry.shared, entry.extra]) ||
-        // What a text links to, and the files in it, only change along with the text.
-        (['links', 'files'] as const).some(each =>
-          Object.entries(writing[each]).some(
-            ([field, ids]) => !(field in writing.texts) && !same(ids, entry[each][field] ?? []),
-          ),
-        ),
-      own:
-        !same(writing.own, entry.own) ||
-        Object.entries(writing.texts).some(([field, text]) => text !== (entry.texts[field] ?? '')),
-    }
-    if (raises.shared || raises.own) {
-      const saved = await changeEntry(db, person.brand.id, type.fields, entry, writing, { by: person.id, raises })
-      if (!saved) throw changed
-      await followExtra(db, person, entry, writing)
-      // Writing is saved every few seconds, so it is only recorded once for each session.
-      const about = { brand: person.brand.id, user: person.id, subject: id, details: { type: type.id } }
-      if (newSession) await record(db, { action: 'entry_changed', ...about })
-    }
+    const isChanged = await saveChange(db, person, type, entry, { ...change, key, keyFollows: follows })
+    await putAside(db, person, type, entry, asides)
+    // Writing is saved every few seconds, so it is only recorded once for each session.
+    const about = { brand: person.brand.id, user: person.id, subject: id, details: { type: type.id } }
+    if (isChanged && newSession) await record(db, { action: 'entry_changed', ...about })
     return oneEntry({ db }, person, id)
   })
+}
+
+const changed = () => new Refused({ code: 'changed', message: 'This has changed since you opened it.' })
+
+/** Opens an entry, if it is still what this person has in front of them. */
+export async function openToChange(db: Db, person: Person, id: string, marker: string) {
+  const opened = await openEntry(db, person, id, 'edit')
+  if (opened.entry.trashed) throw new Refused({ code: 'in_trash', message: 'This is in the trash. Restore it first.' })
+  if (marker !== markerOf(opened.entry)) throw changed()
+  return opened
+}
+
+/** Saves what is different, and keeps what it said before. Says whether anything was. */
+export async function saveChange(
+  db: Db,
+  person: Person,
+  type: StoredType,
+  entry: StoredEntry,
+  writing: Writing,
+  /** The end of the version that this brings back. */
+  from?: string,
+): Promise<boolean> {
+  const isRenamed = writing.key !== entry.key
+  const isWritten = {
+    shared:
+      !same([writing.shared, writing.extra], [entry.shared, entry.extra]) ||
+      // What a text links to, and the files in it, only change along with the text.
+      (['links', 'files'] as const).some(each =>
+        Object.entries(writing[each]).some(
+          ([field, ids]) => !(field in writing.texts) && !same(ids, entry[each][field] ?? []),
+        ),
+      ),
+    own:
+      !same(writing.own, entry.own) ||
+      Object.entries(writing.texts).some(([field, text]) => text !== (entry.texts[field] ?? '')),
+  }
+  const raises = { shared: isRenamed || isWritten.shared, own: isWritten.own }
+  if (!raises.shared && !raises.own) return false
+  const saved = await changeEntry(db, person.brand.id, type.fields, entry, writing, { by: person.id, raises })
+  if (!saved) throw changed()
+  await followExtra(db, person, entry, writing)
+
+  // The key is an address, and not part of what someone wrote.
+  if (!isWritten.shared && !isWritten.own) return true
+  // What it said before this person started, kept once for all they write now.
+  const last = await lastRevision(db, entry.id)
+  const goesOn = last && last.kind !== 'restored' && !from && !isOver(person, last.made_by, last.ended_at)
+  if (goesOn) await goOnWith(db, last.id)
+  else
+    await addRevision(db, person.brand.id, {
+      ...{ entry: entry.id, number: (last?.number ?? 0) + 1, kind: from ? 'restored' : 'changed', by: person.id },
+      ...{ before: contentOf(entry, type.fields), files: filesWritten(entry, type.fields) },
+      ...(from ? { from } : {}),
+    })
+  return true
 }
 
 /** Starts the record of fields of its own that run from now on, and deletes those of removed ones. */

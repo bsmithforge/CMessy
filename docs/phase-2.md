@@ -52,13 +52,13 @@ What we learned from another app's calendar and home screen is in [Calendar and 
 |---|---|
 | Values | Those that vary by language are already stored apart from those that don't, with a marker for each language |
 | Fields | Each already knows whether it varies by language. The setting isn't shown yet |
-| Formatted text, search text, links and file uses | Each row already names its language |
+| Formatted text, search text, links, file uses and earlier versions | Each row already names its language |
 | The brand | Already has a time zone and a default language |
 | Dates | A date with a time keeps its own time zone. A plain day never shifts |
 
 All reading and writing still uses one language, called `main`. Changing that touches saving, lists, search and history, so it is the riskiest part, and comes first.
 
-**History, in step 10 of phase 1, should be built with this in mind.** Each copy needs to name its language, and the values that all languages share need copies of their own. Adding that later would mean rebuilding every copy.
+**History is ready for this.** Each version names its language, and holds every value by the ID of its field, wherever that value is stored. A version of one language holds its own values. Those that all languages share still need versions of their own, so that changing a date doesn't look like a change to every translation. Nothing that was kept before has to be rebuilt for it.
 
 ## Gaps in the spec, and what we suggest
 
@@ -216,7 +216,7 @@ Templates with the new switches, phone layout, keyboard and screen reader checks
 
 As in phase 1, with these added:
 
-- **Updating:** an install from phase 1 opens with every value, note, link and earlier copy unchanged.
+- **Updating:** an install from phase 1 opens with every value, note, link and earlier version unchanged.
 - **API reference:** every new address is in it, with its shapes.
 - **Leaks:** hidden types stay hidden in the calendar, the grid, sends and their files.
 - **Time:** days with a change of clocks, 29 February, and people in different time zones.

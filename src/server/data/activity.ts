@@ -24,6 +24,7 @@ export type Action =
   | 'entry_changed'
   | 'entry_trashed'
   | 'entry_restored'
+  | 'version_restored'
   | 'entry_deleted'
   | 'log_added'
   | 'log_corrected'

@@ -67,6 +67,9 @@ const addresses: Record<string, ['open' | 'own' | 'people' | 'types' | 'edit' | 
   'DELETE /entries/:id': ['edit'],
   'POST /entries/:id/restore': ['edit'],
   'POST /entries/:id/delete-for-good': ['purge'],
+  'GET /entries/:id/history': ['own'],
+  'GET /entries/:id/history/:version': ['own'],
+  'POST /entries/:id/history/:version/restore': ['edit', { marker: '1-1' }],
   'GET /entries/:id/log': ['own'],
   'POST /entries/:id/log': ['edit', { text: 'Other' }],
   'PATCH /entries/:id/log/:item': ['edit', { marker: 1, text: 'Other' }],
@@ -107,6 +110,7 @@ onBothEngines('every address', db => {
     // Something that the helpers of these tests can read as a reply, when it is sent.
     const file = await upload({ app }, owner, 'one.json', '{}')
     await owner.ask('PATCH', `/entries/${entry.id}`, { marker: entry.marker, values: { photos: [file.id] } })
+    const { items: versions } = (await owner.ask('GET', `/entries/${entry.id}/history`)).json
     const view = (await owner.ask('POST', '/views', { type: thing.id, name: 'Mine' })).json
     const al = await add('Al')
     const invitation = (await owner.ask('POST', '/invitations', { email: 'a@example.com', access })).json
@@ -117,6 +121,7 @@ onBothEngines('every address', db => {
       (await owner.ask('GET', '/types')).json,
       (await owner.ask('GET', `/entries/${entry.id}`)).json,
       (await owner.ask('GET', `/entries/${entry.id}/log`)).json,
+      (await owner.ask('GET', `/entries/${entry.id}/history`)).json,
       (await owner.ask('GET', '/views')).json,
       (await owner.ask('GET', `/files/${file.id}`)).json,
     ]
@@ -137,6 +142,7 @@ onBothEngines('every address', db => {
         .replace(':id', ids[pattern.split('/')[1]!]!)
         .replace(':field', thing.fields[1].id)
         .replace(':item', item.id)
+        .replace(':version', versions[0].id)
         .replace(':type', thing.id)
       const sent = body && JSON.parse(JSON.stringify(body).replace(':type', thing.id))
       const stranger = await openBrowser(app).ask(method, path, sent)

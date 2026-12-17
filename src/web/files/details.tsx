@@ -100,7 +100,11 @@ function About({ file, onGone }: { file: Known; onGone: () => void }) {
               <li key={each.id} className="flex items-center justify-between gap-3 px-3 py-2">
                 <LinkedName id={each.id} linked={[each]} />
                 <span className="shrink-0 text-muted-foreground">
-                  {[...each.fields, ...(each.inNotes ? [t('files.inNotes')] : [])].join(', ')}
+                  {[
+                    ...each.fields,
+                    ...(each.inNotes ? [t('files.inNotes')] : []),
+                    ...(each.isPast ? [t('files.isPast')] : []),
+                  ].join(', ')}
                 </span>
               </li>
             ))}

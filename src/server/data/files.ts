@@ -47,6 +47,7 @@ const isUsed = ({ or, exists, selectFrom }: From) =>
   or([
     exists(selectFrom('file_uses').select('file_id').whereRef('file_uses.file_id', '=', 'files.id')),
     exists(selectFrom('log_files').select('file_id').whereRef('log_files.file_id', '=', 'files.id')),
+    exists(selectFrom('revision_files').select('file_id').whereRef('revision_files.file_id', '=', 'files.id')),
   ])
 
 /** One that is about to be deleted counts as gone. */
@@ -91,7 +92,15 @@ export async function openable(db: Database, brand: string, ids: string[], eyes:
             eb('entries.type_id', 'in', some(edited)),
           ]),
         )
-      return or([and([not(isUsed(from)), mine]), exists(inFields), exists(inLogs)])
+      // Only those who could bring it back. To anyone else it is gone.
+      const inHistory = selectFrom('revision_files')
+        .innerJoin('revisions', 'revisions.id', 'revision_files.revision_id')
+        .innerJoin('entries', 'entries.id', 'revisions.entry_id')
+        .select('revision_files.file_id')
+        .whereRef('revision_files.file_id', '=', 'files.id')
+        .where('revision_files.field_id', 'not in', some(hidden))
+        .where('entries.type_id', 'in', some(edited))
+      return or([and([not(isUsed(from)), mine]), exists(inFields), exists(inLogs), exists(inHistory)])
     })
     .execute()
   return rows.map(each => each.id)
@@ -130,6 +139,8 @@ export interface Use {
   trashed: boolean
   /** It was taken out of the log, where only editors still see it. */
   removed: boolean
+  /** Only an earlier version of the entry has it, or also has it. */
+  past: boolean
 }
 
 export async function usesOf(db: Database, file: string): Promise<Use[]> {
@@ -151,9 +162,24 @@ export async function usesOf(db: Database, file: string): Promise<Use[]> {
     .where('log_files.file_id', '=', file)
     .orderBy('entries.id', 'desc')
     .execute()
+  const inHistory = await db
+    .selectFrom('revision_files')
+    .innerJoin('revisions', 'revisions.id', 'revision_files.revision_id')
+    .innerJoin('entries', 'entries.id', 'revisions.entry_id')
+    .select([
+      'entries.id as entry',
+      'entries.type_id as type',
+      'entries.trashed_at',
+      'revision_files.field_id as field',
+    ])
+    .distinct()
+    .where('revision_files.file_id', '=', file)
+    .orderBy('entries.id', 'desc')
+    .execute()
   return [
-    ...inFields.map(each => ({ ...each, removed: false })),
-    ...inLogs.map(({ removed_at, ...each }) => ({ ...each, removed: removed_at !== null })),
+    ...inFields.map(each => ({ ...each, removed: false, past: false })),
+    ...inLogs.map(({ removed_at, ...each }) => ({ ...each, removed: removed_at !== null, past: false })),
+    ...inHistory.map(each => ({ ...each, removed: false, past: true })),
   ].map(({ trashed_at, ...each }) => ({ ...each, trashed: trashed_at !== null }))
 }
 
@@ -189,6 +215,7 @@ export async function giveUpFile(db: Database, id: string) {
   await holdFiles(db, [id])
   await db.deleteFrom('file_uses').where('file_id', '=', id).execute()
   await db.deleteFrom('log_files').where('file_id', '=', id).execute()
+  await db.deleteFrom('revision_files').where('file_id', '=', id).execute()
   await db.updateTable('files').set({ remove_at: new Date().toISOString() }).where('id', '=', id).execute()
 }
 
@@ -222,7 +249,7 @@ export async function settle(db: Database, files: Iterable<string>, how: LetGo) 
   }
 }
 
-/** The files that some entries use, in their fields and in their logs. */
+/** The files that an entry uses, in its fields, its log and its history. */
 export async function filesOf(db: Database, entry: string): Promise<string[]> {
   const inFields = await db.selectFrom('file_uses').select('file_id').where('entry_id', '=', entry).execute()
   const inLog = await db
@@ -231,7 +258,13 @@ export async function filesOf(db: Database, entry: string): Promise<string[]> {
     .select('log_files.file_id')
     .where('log.entry_id', '=', entry)
     .execute()
-  return [...inFields, ...inLog].map(each => each.file_id)
+  const inHistory = await db
+    .selectFrom('revision_files')
+    .innerJoin('revisions', 'revisions.id', 'revision_files.revision_id')
+    .select('revision_files.file_id')
+    .where('revisions.entry_id', '=', entry)
+    .execute()
+  return [...inFields, ...inLog, ...inHistory].map(each => each.file_id)
 }
 
 /** Replaces the files in some fields of an entry. */

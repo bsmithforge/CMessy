@@ -6,6 +6,7 @@ import { kinds, most } from '../../shared/types.ts'
 import { emptyShape, mostOf } from '../../shared/views.ts'
 import { editEntry, linkedFrom, makeEntry, oneEntry } from '../actions/entries.ts'
 import { entriesOf, extraParts, searchEntries, valuesOf } from '../actions/find.ts'
+import { historyOf, oneVersion, restoreVersion } from '../actions/history.ts'
 import { deleteForGood, restore, trash } from '../actions/trash.ts'
 import type { Tools } from '../tools.ts'
 import { readBody, readQuery } from './input.ts'
@@ -31,7 +32,17 @@ const newShape = z.strictObject({
   extra: z.array(extra).default([]),
   once: z.uuid().optional(),
 })
-const changeShape = z.strictObject({ marker: z.string(), key, values, extra: z.array(extra).default([]) })
+const changeShape = z.strictObject({
+  marker: z.string(),
+  key,
+  values,
+  extra: z.array(extra).default([]),
+  /** What someone gave up for what somebody else wrote. It only goes into the history. */
+  asides: z
+    .array(z.strictObject({ id: z.uuid(), values, extra: z.array(extra).default([]) }))
+    .max(100)
+    .optional(),
+})
 
 /** Says where a page of a shaped list goes on, so it has to hold a value for everything it is sorted by. */
 const after = z.string().max(4000).default('')
@@ -100,6 +111,15 @@ export function entryRoutes(tools: Tools) {
     .post('/entries/:id/delete-for-good', async c => {
       await deleteForGood(tools, c.get('person'), c.req.param('id'))
       return c.body(null, 204)
+    })
+    .get('/entries/:id/history', async c => c.json(await historyOf(tools, c.get('person'), c.req.param('id'))))
+    .get('/entries/:id/history/:version', async c =>
+      c.json(await oneVersion(tools, c.get('person'), c.req.param('id'), c.req.param('version'))),
+    )
+    .post('/entries/:id/history/:version/restore', async c => {
+      const { id, version } = c.req.param()
+      const { marker } = await readBody(c, z.strictObject({ marker: z.string() }))
+      return c.json(await restoreVersion(tools, c.get('person'), id, version, marker))
     })
     .get('/entries/:id/linked-from', async c => {
       const read = (after: string, limit: number) =>

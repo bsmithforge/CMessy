@@ -4,6 +4,7 @@ import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { serve } from '@hono/node-server'
 import { cleanFiles } from './actions/files.ts'
+import { trimHistory } from './actions/history.ts'
 import { prepareSetup } from './actions/setup.ts'
 import { emptyTrash } from './actions/trash.ts'
 import { looksTemporary, openFolder } from './data/folder.ts'
@@ -54,7 +55,11 @@ export async function start(settings: Settings, webFolder: string) {
       ? new CannotRun(`Port ${settings.port} is already in use. Stop the other program, or set PORT to another number.`)
       : error
   })
-  const stopJobs = await startJobs(db, { empty_trash: emptyTrash(folder.files), clean_files: cleanFiles(folder.files) })
+  const stopJobs = await startJobs(db, {
+    empty_trash: emptyTrash(folder.files),
+    clean_files: cleanFiles(folder.files),
+    trim_history: trimHistory,
+  })
 
   return {
     /** Claims a new install. Empty once it is set up. */

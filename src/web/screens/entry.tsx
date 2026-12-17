@@ -1,7 +1,7 @@
 // One entry: writing it, or only reading it.
 
 import { useQuery } from '@tanstack/react-query'
-import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
+import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { can } from '../../shared/access.ts'
@@ -292,8 +292,7 @@ function Progress({ state }: { state: State }) {
 function Trouble({ state, title, onRetry }: { state: State; title: string; onRetry: () => void }) {
   const { t } = useTranslation()
   const { draft, entry, doing, error } = state
-  const open = Object.keys(unsaved(draft))
-  if (!open.length && !error) return null
+  if (!Object.keys(unsaved(draft)).length && !draft.asides.length && !error) return null
   const text = error ? (
     <ProblemText error={error} />
   ) : doing === 'retrying' ? (
@@ -363,7 +362,7 @@ function LinkedFrom({ id }: { id: string }) {
   )
 }
 
-function Details({ entry: { added, changed }, children }: { entry: Entry; children?: ReactNode }) {
+function Details({ entry: { id, added, changed }, children }: { entry: Entry; children?: ReactNode }) {
   const { t } = useTranslation()
   const [more, setMore] = useState(false)
   return (
@@ -376,6 +375,10 @@ function Details({ entry: { added, changed }, children }: { entry: Entry; childr
             {t('entry.changed', { name: changed.by.name, time: formatTime(changed.at) })}
           </>
         )}
+        <br />
+        <Link to="/entries/$id/history" params={{ id }} className="text-link hover:underline">
+          {t('history.open')}
+        </Link>
       </p>
       {children &&
         (more ? (
@@ -467,7 +470,7 @@ function Reading({ type, entry }: { type: EntryType; entry: Entry }) {
         <dl className="flex flex-col gap-5">
           {filled.map(field => (
             <div key={field.id} className="flex flex-col gap-1">
-              <dt className="text-sm text-muted-foreground">{field.name}</dt>
+              <dt className="break-words text-sm text-muted-foreground">{field.name}</dt>
               <dd>
                 <Value field={field} value={field.value} linked={linked} />
                 {field.last && <Since last={field.last} onShow={() => show(field.id)} className="mt-1" />}

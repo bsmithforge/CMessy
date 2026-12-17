@@ -6,8 +6,10 @@ import { expect, test } from 'vitest'
 import { connect, update } from '../../src/server/data/database.ts'
 import { NodeSqliteDialect } from '../../src/server/data/sqlite.ts'
 import type { Entry } from '../../src/shared/entries.ts'
+import type { History } from '../../src/shared/history.ts'
 import { setUpInstall } from './browser.ts'
 import { upload } from './file-tools.ts'
+import { longAgo } from './history-tools.ts'
 
 /** A database that writes down every query it is asked. */
 class Counting extends DatabaseSync {
@@ -36,6 +38,8 @@ const most: Record<string, number> = {
   'GET /entries/:id': 14,
   'GET /entries/:id/log': 15,
   'GET /entries/:id/linked-from': 15,
+  'GET /entries/:id/history': 15,
+  'GET /entries/:id/history/:version': 18,
   'PATCH /entries/:id': 24,
 }
 
@@ -83,6 +87,9 @@ test('are as few for many entries as for few', async () => {
     await count('GET /entries/:id', 'GET', `/entries/${first}`)
     await count('GET /entries/:id/log', 'GET', `/entries/${first}/log`)
     await count('GET /entries/:id/linked-from', 'GET', `/entries/${first}/linked-from`)
+    const { items } = (await owner.ask('GET', `/entries/${first}/history`)).json as History
+    await count('GET /entries/:id/history', 'GET', `/entries/${first}/history`)
+    await count('GET /entries/:id/history/:version', 'GET', `/entries/${first}/history/${items.at(-2)!.id}`)
     const { marker } = (await owner.ask('GET', `/entries/${first}`)).json as Entry
     await count('PATCH /entries/:id', 'PATCH', `/entries/${first}`, {
       marker,
@@ -92,10 +99,22 @@ test('are as few for many entries as for few', async () => {
   }
 
   await grow(3)
+  // Each version has other links, files and words than the one before.
+  const addVersions = async (count: number) => {
+    for (let i = 0; i < count; i++) {
+      await longAgo(db, added[0]!)
+      const { marker } = (await owner.ask('GET', `/entries/${added[0]}`)).json as Entry
+      const photo = (await upload(install, owner, 'b.txt', `version ${i}`)).id
+      const values = { body: `See [it](entry:${added[1]}) ${i}`, friends: [added[1 + (i % 2)]], photo: [photo] }
+      expect((await owner.ask('PATCH', `/entries/${added[0]}`, { marker, values })).status).toBe(200)
+    }
+  }
+  await addVersions(2)
   const few = await measure()
   await grow(40)
   // The first entry now has many that link to it, and many notes.
   for (let i = 0; i < 30; i++) await owner.ask('POST', `/entries/${added[0]}/log`, { text: `Note ${i}` })
+  await addVersions(30)
   const many = await measure()
 
   for (const name of Object.keys(most)) {

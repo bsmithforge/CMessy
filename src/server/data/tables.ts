@@ -4,6 +4,7 @@ import type { ColumnType, Generated } from 'kysely'
 import type { Access, Role } from '../../shared/access.ts'
 import type { Shape } from '../../shared/views.ts'
 import type { StoredExtra } from './entries.ts'
+import type { Content, RevisionKind } from './history.ts'
 import type { StoredEarlier } from './log.ts'
 import type { StoredField } from './types.ts'
 
@@ -176,6 +177,22 @@ export interface Tables {
   }
   /** "earlier" is 1 when only what an item said before a correction has the file. */
   log_files: { brand_id: string; log_id: string; file_id: string; place: number; earlier: number }
+  /** Earlier versions of entries. See history.ts. */
+  revisions: {
+    id: string
+    brand_id: string
+    entry_id: string
+    language: string
+    number: number
+    kind: RevisionKind
+    before: ColumnType<string | Content | null, string | null, string>
+    made_by: string
+    started_at: string
+    ended_at: string
+    restored_from: string | null
+  }
+  revision_files: { brand_id: string; revision_id: string; field_id: string; file_id: string }
+  conversions: { id: string; type_id: string; at: string; was: Json<StoredField>; became: Json<StoredField> }
   views: {
     id: string
     brand_id: string

@@ -264,6 +264,66 @@ test('brings in what someone else changed, and asks only where both changed the 
   expect(isSaved(saver.state())).toBe(true)
 })
 
+test('what is given up for what someone else wrote goes into the history, once', async () => {
+  const from = pretend({ name: 'A', story: 'one', size: 1 })
+  const part = `extra.${newId()}`
+  from.other({}, [{ id: part.slice(6), name: 'Mood', kind: 'text', value: 'calm' }])
+  const saver = open(from)
+  from.other({ story: 'theirs', size: 2 }, [{ id: part.slice(6), name: 'Mood', kind: 'text', value: 'theirs' }])
+  saver.change('story-id', 'mine')
+  saver.change('size-id', null)
+  saver.change(part, { name: 'Mood', kind: 'text', value: 'wild' })
+  await wait(2)
+  expect(Object.keys(saver.state().draft.clashes).sort()).toEqual([part, 'size-id', 'story-id'].sort())
+
+  // The answer to the first try gets lost, so the same is sent again with the same ID.
+  const answer = from.server.change.getMockImplementation()!
+  from.server.change.mockClear()
+  from.server.change.mockImplementationOnce(async (id, body) => {
+    await answer(id, body)
+    throw new TypeError('Failed to fetch')
+  })
+  for (const each of ['story-id', 'size-id', part]) saver.decide(each, 'theirs')
+  expect(saver.state().draft.mine).toEqual({})
+  expect(isSaved(saver.state())).toBe(false)
+  await wait(60)
+  const sent = from.server.change.mock.calls.map(([, body]) => body)
+  expect(sent[0]).toMatchObject({ values: {}, extra: [] })
+  // Emptying something leaves nothing to keep.
+  expect(sent[0]!.asides).toEqual([
+    { id: expect.any(String), values: { 'story-id': 'mine' }, extra: [] },
+    {
+      id: expect.any(String),
+      values: {},
+      extra: [{ id: part.slice(6), name: 'Mood', kind: 'text', running: false, value: 'wild' }],
+    },
+  ])
+  expect(sent.length).toBeGreaterThan(1)
+  for (const each of sent) expect(each.asides).toEqual(sent[0]!.asides)
+  expect(from.entry().values).toEqual({ name: 'A', story: 'theirs', size: 2 })
+  expect(isSaved(saver.state())).toBe(true)
+
+  // Someone changes something else before it was sent.
+  saver.change('story-id', 'mine too')
+  from.other({ story: 'theirs too' })
+  await saver.refresh()
+  saver.decide('story-id', 'theirs')
+  from.other({ size: 3 })
+  await wait(2)
+  // The first try is too late, and the second has it as well.
+  const again = from.server.change.mock.calls.slice(sent.length).map(([, body]) => body.asides)
+  expect(again).toMatchObject(Array(2).fill([{ values: { 'story-id': 'mine too' } }]))
+
+  // Nothing is sent again later, and what is kept over theirs isn't given up.
+  saver.change('story-id', 'mine again')
+  from.other({ story: 'theirs again' })
+  await saver.refresh()
+  saver.decide('story-id', 'mine')
+  await wait(2)
+  expect(from.server.change.mock.lastCall![1]).not.toHaveProperty('asides')
+  expect(from.entry().values.story).toBe('mine again')
+})
+
 test('fields of its own are saved one by one, once they have a name', async () => {
   const from = pretend({ name: 'A' })
   const saver = open(from)

@@ -250,7 +250,7 @@ Any entry can have dated notes, like a logbook: "12 May: met at the conference, 
 
 A file belongs to the entries that use it, in a field, a text or a note. There is no library to look after.
 
-- **Who can open it.** Anyone who can see an entry that uses it. Until something does, only the person who added it.
+- **Who can open it.** Anyone who can see an entry that uses it. If only an earlier version does, people who can edit that entry. Until something does, only the person who added it.
 - **What it shows.** Each file has a description, for people who can't see or hear it. A picture in a text has its own words, because the same picture can mean something else there.
 - **Where it is used.** Every file lists that, and says so before it is deleted for good.
 - **Cleaning up.** A file that nothing uses any more is deleted after 30 days, so taking one out by mistake can be undone.
@@ -296,9 +296,15 @@ Links work in both directions. An event lists its speakers, and each speaker's p
 
 ### History
 
-Changes are saved as you go, with one earlier copy kept per editing session. Any copy can be opened and restored.
+Changes are saved as you go. Everything one person writes until they stop for 30 minutes, or until someone else goes on with it, is one version.
 
-The newest 50 copies of each entry are kept, counted separately for each language. A setting changes the number. Running notes, running fields and the copies kept with sends don't count towards it and are never trimmed.
+- **The list** says who made each version, when, and what changed in plain words: "Changed Status from “To do” to “Done”".
+- **Opening one** shows everything the entry said then, with what was added and taken out marked in its texts.
+- **Going back to one** is a change like any other. What the entry said until then stays as a version too, so it can be undone.
+- **What wasn't chosen** when two people changed the same thing is there as well, for those who can edit the entry.
+- **Pictures and other files** stay for as long as a version has them. Someone who can only view the entry can't open those that it no longer uses.
+
+The newest 50 versions of each entry are kept, counted separately for each language. A setting will change the number. Running notes, running fields and the copies kept with sends don't count towards it and are never trimmed.
 
 ## 7. Views and the calendar
 
@@ -901,7 +907,8 @@ The interface text goes through a translation layer from the start. Version 1 sh
 | `releases` | Entry, language, channel, going or not, planned, hold, channel text |
 | `sends` | Release, when, who or what, link, note, exact copy of what was sent |
 | `links` | Links between entries, from fields and text, in both directions |
-| `revisions` | Earlier copies of entries |
+| `revisions`, `revision_files` | Earlier versions of entries, and the files in them |
+| `conversions` | How a field was turned into another kind, to read what was written in it before |
 | `files`, `file_uses`, `log_files` | Name, type, size, description, and which entries and notes use each file |
 | `tokens` | Name, types, access level, hash, expiry, last used |
 | `webhooks` | Address, events, limits, signing key |
@@ -959,7 +966,7 @@ Field values are stored as JSON keyed by the field's permanent ID. That lets use
 | Permissions | Set per person, with access per type. Owner, Admin, Editor and Viewer are starting points |
 | API rules | Coded errors, lists of 50 with a marker, unknown names refused, version marker needed to save |
 | Files in a send | Kept as long as the send is |
-| History | Newest 50 copies per entry and language. Notes, running fields and sends are never trimmed |
+| History | Newest 50 versions per entry and language. Notes, running fields and sends are never trimmed |
 | Private types | Seen only by Owners and the people you pick. People start private |
 | Markdown | Import and export only, with no folder sync |
 | Editor | Visual only. Markdown is never shown |

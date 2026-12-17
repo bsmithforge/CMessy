@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 import { kinds } from '../../src/shared/types.ts'
-import { addEntry, addType, openAsOwner, removeTypes } from './people.ts'
+import { addEntry, addType, invite, openAsOwner, removeOthers, removeTypes } from './people.ts'
 
 const background = () => getComputedStyle(document.body).backgroundColor
 
@@ -326,6 +326,54 @@ test('every word about the log is translated', async ({ page }) => {
   await page.request.delete(`/api/v1/entries/${two.id}`)
   await open(`/entries/${two.id}`)
   await check('reading a log')
+  await removeTypes(page)
+})
+
+test('every word about earlier versions is translated', async ({ page, browser }) => {
+  await openAsOwner(page)
+  const typed = [
+    'Harbour',
+    'Sam Lee',
+    'Jo',
+    'Knots',
+    'Knot',
+    'Title',
+    'One',
+    'Two',
+    'Old',
+    'New',
+    'Size',
+    'Mood',
+    'Body',
+  ]
+  const check = checker(page, typed)
+  const fields = [
+    { name: 'Title', kind: 'text', title: true },
+    { name: 'Size', kind: 'number' },
+    { name: 'Mood', kind: 'tags' },
+    { name: 'Body', kind: 'rich_text' },
+  ]
+  const type = await addType(page, { name: 'Knot', plural: 'Knots', fields })
+  const { id } = await addEntry(page, type, { title: 'One', size: 3, mood: ['Old'], body: 'Old' })
+  const jo = await invite(page, browser, 'Jo', { role: 'editor', usual: 'edit' })
+  const path = `/api/v1/entries/${id}`
+  const marker = async () => (await (await page.request.get(path)).json()).marker
+  const asides = [{ id: crypto.randomUUID(), values: { title: 'Old' } }]
+  const values = { title: 'Two', size: null, mood: ['New'], body: 'New' }
+  await jo.request.patch(path, {
+    data: { marker: await marker(), values, extra: [{ name: 'Old', kind: 'text' }], asides },
+  })
+  const { items } = await (await page.request.get(`${path}/history`)).json()
+  expect(items).toHaveLength(3)
+  await page.request.post(`${path}/history/${items.at(-1).id}/restore`, { data: { marker: await marker() } })
+  const versions = (await (await page.request.get(`${path}/history`)).json()).items
+  for (const at of ['', ...versions.map((each: { id: string }) => `/${each.id}`)]) {
+    await page.goto(`/entries/${id}/history${at}?lang=test`)
+    await expect(page.getByRole('main').getByText('⟦').first()).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    await check(at || 'the list')
+  }
+  await removeOthers(page)
   await removeTypes(page)
 })
 

@@ -9,7 +9,7 @@
 
 You define the kinds of things that exist and what to record about each, whether that's contacts, events, blog posts, songs or craft projects. Small, self-hosted and open source.
 
-**Status: early development.** You can set it up, invite people, define what you want to keep track of, and add entries that link to each other. Text is written in an editor with formatting, and can link to other entries. Any entry can have running notes, and fields that remember every past value. Pictures, sound, video and other files can be added to fields, texts and notes. Lists can be filtered, sorted, grouped, searched and saved as views to share. History is still to come. The full design is in [SPEC.md](SPEC.md), and the first version is being built in the order set out in [docs/phase-1.md](docs/phase-1.md).
+**Status: early development.** You can set it up, invite people, define what you want to keep track of, and add entries that link to each other. Text is written in an editor with formatting, and can link to other entries. Any entry can have running notes, and fields that remember every past value. Pictures, sound, video and other files can be added to fields, texts and notes. Lists can be filtered, sorted, grouped, searched and saved as views to share. Every entry keeps its earlier versions, which say what changed and can be brought back. The finishing touches are still to come. The full design is in [SPEC.md](SPEC.md), and the first version is being built in the order set out in [docs/phase-1.md](docs/phase-1.md).
 
 ## What it will do
 

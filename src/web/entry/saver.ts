@@ -220,4 +220,4 @@ export function createSaver({
 export type Saver = ReturnType<typeof createSaver>
 
 export const isSaved = ({ draft, held }: State) =>
-  Object.keys(held).length === 0 && Object.keys(unsaved(draft)).length === 0
+  Object.keys(held).length === 0 && Object.keys(unsaved(draft)).length === 0 && draft.asides.length === 0

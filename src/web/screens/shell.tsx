@@ -157,9 +157,12 @@ function Menu() {
 
 /** Leads to the screen this one belongs to. */
 export const Back = createLink(({ children, className, ...props }: React.ComponentProps<'a'>) => (
-  <a {...props} className={cn('flex items-center gap-1.5 self-start text-sm text-link hover:underline', className)}>
-    <ArrowLeftIcon className="size-4 rtl:rotate-180" />
-    {children}
+  <a
+    {...props}
+    className={cn('flex max-w-full items-center gap-1.5 self-start text-sm text-link hover:underline', className)}
+  >
+    <ArrowLeftIcon className="size-4 shrink-0 rtl:rotate-180" />
+    <span className="min-w-0 break-words">{children}</span>
   </a>
 ))
 

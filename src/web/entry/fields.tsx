@@ -157,6 +157,7 @@ function Clash({ part, form, children }: { part: string; form: FormState; childr
           {t('entry.useTheirs')}
         </Button>
       </div>
+      <p className="text-muted-foreground">{t('entry.clashKept')}</p>
     </div>
   )
 }

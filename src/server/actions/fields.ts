@@ -16,6 +16,7 @@ import {
 import { needs, notFound, type Person } from '../access.ts'
 import { record } from '../data/activity.ts'
 import { save } from '../data/database.ts'
+import { addConversion, forgetField } from '../data/history.ts'
 import { newId } from '../data/ids.ts'
 import { mainLanguage } from '../data/languages.ts'
 import { addItems, changeItem, clearRecords, newestOf, readRecords, type StoredItem } from '../data/log.ts'
@@ -112,6 +113,7 @@ export async function convertField(
         await writeField(db, old, from.running ? await newest(old) : kept)
         fields.push(old)
       }
+      await addConversion(db, typeId, from, to)
       await saveType(db, person, { ...type, fields, marker: input.marker })
       const details = { from: from.kind, to: to.kind, kept: lost.length }
       await record(db, { action: 'field_converted', brand: person.brand.id, user: person.id, subject: typeId, details })
@@ -226,6 +228,7 @@ export async function deleteField(
       })
     await clearField(db, typeId, field, 'for good')
     await clearRecords(db, { type: typeId }, fieldId, 'for good')
+    await forgetField(db, typeId, fieldId)
     await saveType(db, person, { ...type, fields: type.fields.filter(each => each.id !== fieldId), marker })
     await record(db, { action: 'field_deleted', brand: person.brand.id, user: person.id, subject: typeId })
   })

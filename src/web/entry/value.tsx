@@ -50,7 +50,7 @@ export function useWords() {
   }
 }
 
-const chip = 'inline-flex max-w-full items-center rounded-md bg-secondary px-2 py-0.5 text-sm break-words'
+const chip = 'inline-block max-w-full rounded-md bg-secondary px-2 py-0.5 text-sm break-words'
 
 export function Value({ field, value, linked = [] }: { field: Kindly; value: unknown; linked?: Linked[] }) {
   const words = useWords()
@@ -127,7 +127,7 @@ export function LinkedName({ id, linked }: { id: string; linked: Linked[] }) {
       </span>
     )
   return (
-    <span className="flex min-w-0 items-center gap-2">
+    <span className="flex min-w-0 max-w-full items-center gap-2">
       {type && <TypeIcon {...type} className="size-5 rounded" />}
       <Link to="/entries/$id" params={{ id }} className="min-w-0 truncate text-link hover:underline">
         {found.title || t('entry.untitled')}

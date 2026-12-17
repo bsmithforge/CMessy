@@ -8,25 +8,34 @@ import type { Linked } from '../../shared/entries.ts'
 import { parseMarkdown } from '../../shared/text/convert.ts'
 import { linkedEntry, linkedFile, safeAddress } from '../../shared/text/links.ts'
 import { FileLink, PictureInText } from '../files/in-text.tsx'
+import { compareTexts } from '../history/compare.ts'
+import { Mark } from '../history/mark.tsx'
 import { nameImage, nameLocked, nameTag } from './names.ts'
 
 interface Props {
   text: string
+  /** What it said before, to show what was added and taken out since. */
+  was?: string | undefined
   linked?: Linked[]
 }
 
-export const Formatted = memo(function Formatted({ text, linked = [] }: Props) {
+export const Formatted = memo(function Formatted({ text, was, linked = [] }: Props) {
   const { t } = useTranslation()
-  const tree = parseMarkdown(text)
+  const tree = was === undefined ? parseMarkdown(text) : compareTexts(was, text)
   const addresses = new Map<string, Definition>()
   const find = (node: Nodes) => {
-    if (node.type === 'definition' && !addresses.has(node.identifier)) addresses.set(node.identifier, node)
+    const before = node.type === 'definition' && addresses.get(node.identifier)
+    if (node.type === 'definition' && (!before || before.data?.how === 'removed')) addresses.set(node.identifier, node)
     if ('children' in node) node.children.forEach(find)
   }
   find(tree)
 
-  // biome-ignore lint/suspicious/noArrayIndexKey: nothing here moves
-  const all = (nodes: Nodes[]): ReactNode => nodes.map((node, i) => <Fragment key={i}>{show(node)}</Fragment>)
+  const all = (nodes: Nodes[]): ReactNode =>
+    // biome-ignore lint/suspicious/noArrayIndexKey: nothing here moves
+    nodes.map((node, i) => <Fragment key={i}>{marked(node, show(node))}</Fragment>)
+  /** Only between two versions of a text. */
+  const marked = ({ data }: Nodes, shown: ReactNode) =>
+    data?.how && shown ? <Mark how={data.how}>{shown}</Mark> : shown
   const words = (node: Nodes): string =>
     'children' in node ? node.children.map(words).join('') : 'value' in node ? node.value : ''
 
@@ -118,11 +127,11 @@ export const Formatted = memo(function Formatted({ text, linked = [] }: Props) {
               // biome-ignore lint/suspicious/noArrayIndexKey: nothing here moves
               <li key={i}>
                 {item.checked == null ? (
-                  all(item.children)
+                  marked(item, all(item.children))
                 ) : (
                   <>
                     <input type="checkbox" checked={item.checked} disabled aria-label={words(item).slice(0, 100)} />
-                    <div>{all(item.children)}</div>
+                    <div>{marked(item, all(item.children))}</div>
                   </>
                 )}
               </li>
@@ -133,7 +142,12 @@ export const Formatted = memo(function Formatted({ text, linked = [] }: Props) {
       case 'code':
         return (
           <pre>
-            <code>{node.value}</code>
+            <code>
+              {node.data?.parts?.map(({ how, text }, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: nothing here moves
+                <Fragment key={i}>{how ? <Mark how={how}>{text}</Mark> : text}</Fragment>
+              )) ?? node.value}
+            </code>
           </pre>
         )
       case 'thematicBreak':
@@ -163,7 +177,7 @@ export const Formatted = memo(function Formatted({ text, linked = [] }: Props) {
   const inline = (nodes: Nodes[]) =>
     nodes.map((node, i) => {
       // biome-ignore lint/suspicious/noArrayIndexKey: nothing here moves
-      if (node.type !== 'html') return <Fragment key={i}>{show(node)}</Fragment>
+      if (node.type !== 'html') return <Fragment key={i}>{marked(node, show(node))}</Fragment>
       const name = nameTag(node.value)
       // biome-ignore lint/suspicious/noArrayIndexKey: nothing here moves
       return name === 'br' ? <br key={i} /> : null
@@ -190,7 +204,7 @@ export const Formatted = memo(function Formatted({ text, linked = [] }: Props) {
               {head?.children.map((_, j) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: nothing here moves
                 <td key={j} style={style(j)}>
-                  {inline(row.children[j]?.children ?? [])}
+                  {marked(row, inline(row.children[j]?.children ?? []))}
                 </td>
               ))}
             </tr>

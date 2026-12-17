@@ -7,6 +7,7 @@ import { needs, type Person } from '../access.ts'
 import { record } from '../data/activity.ts'
 import { save } from '../data/database.ts'
 import { changeEntry, readMany, type StoredEntry, type StoredExtra } from '../data/entries.ts'
+import { moveInHistory } from '../data/history.ts'
 import { moveRecords, startRunning } from '../data/log.ts'
 import { entriesWithExtra } from '../data/parts.ts'
 import { placeOf } from '../data/values.ts'
@@ -81,6 +82,7 @@ export async function adoptField(
       )
       if (!saved) throw new Refused({ code: 'changed', message: 'Someone else is changing these. Try again.' })
       await moveRecords(db, entry.id, extra.id, field.id)
+      await moveInHistory(db, entry.id, extra.id, field.id)
     }
     if (field.running) await startRunning(db, brand, typeId, field)
     await renameInViews(db, typeId, { [ref]: field.id, [`log:${ref}`]: `log:${field.id}` })

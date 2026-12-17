@@ -26,6 +26,7 @@
   --accent: oklch(from var(--brand) 0.945 min(c, 0.018) h);
   --accent-foreground: var(--foreground);
   --destructive: oklch(0.54 0.2 27);
+  --added: oklch(0.5 0.13 150);
   --border: oklch(from var(--brand) 0.905 min(c, 0.01) h);
   --input: oklch(from var(--brand) 0.8 min(c, 0.015) h);
   --ring: var(--primary);
@@ -45,6 +46,7 @@
   --muted-foreground: oklch(from var(--brand) 0.73 min(c, 0.018) h);
   --accent: oklch(from var(--brand) 0.3 min(c, 0.025) h);
   --destructive: oklch(0.72 0.17 25);
+  --added: oklch(0.78 0.14 150);
   --border: oklch(from var(--brand) 0.32 min(c, 0.016) h);
   --input: oklch(from var(--brand) 0.42 min(c, 0.02) h);
 }
@@ -117,6 +119,7 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-added: var(--added);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -169,6 +172,46 @@
   &::-moz-progress-bar {
     background: var(--primary);
   }
+}
+
+/* What is different between two versions. Lines say it too, for those who can't tell the colours apart. */
+ins {
+  --mark: var(--added);
+  text-decoration: underline var(--mark);
+  text-underline-offset: 0.25em;
+}
+del {
+  --mark: var(--destructive);
+  text-decoration: line-through var(--mark);
+}
+ins,
+del {
+  border-radius: 0.2em;
+  background: color-mix(in oklab, var(--mark) 15%, transparent);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+
+  img {
+    outline: 3px solid var(--mark);
+    outline-offset: -3px;
+  }
+  &:has(img) {
+    background: none;
+  }
+
+  &:has(> :is(p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote, pre, table, hr, div)) {
+    display: block;
+    border-inline-start: 3px solid var(--mark);
+    padding-inline: 0.5em;
+
+    > * + * {
+      margin-block-start: 0.75em;
+    }
+  }
+}
+
+del img {
+  opacity: 0.5;
 }
 
 /* Formatted text, the same while writing and while reading. */

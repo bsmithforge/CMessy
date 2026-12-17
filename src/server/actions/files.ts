@@ -124,7 +124,9 @@ export async function oneFile({ db }: Pick<Tools, 'db'>, person: Person, id: str
     types.some(type => type.fields.some(each => each.id === field && each.hidden))
   const seen = all.filter(each => {
     const level = levelFor(person, each.type)
-    return level !== 'none' && !isHidden(each.field) && (level === 'edit' || !(each.trashed || each.removed))
+    return (
+      level !== 'none' && !isHidden(each.field) && (level === 'edit' || !(each.trashed || each.removed || each.past))
+    )
   })
   const ids = [...new Set(seen.map(each => each.entry))]
   const shown = ids.slice(0, 50)
@@ -132,11 +134,12 @@ export async function oneFile({ db }: Pick<Tools, 'db'>, person: Person, id: str
   const called = await nameEntries(db, person.brand.id, shown)
   const uses = entries.map((entry): FileUse => {
     const fields = [...types.find(each => each.id === entry.type)!.fields, ...entry.extra]
-    const by = seen.filter(each => each.entry === entry.id).map(each => each.field)
+    const by = seen.filter(each => each.entry === entry.id && !each.past).map(each => each.field)
     return {
       ...called.find(each => each.id === entry.id)!,
       fields: fields.filter(each => by.includes(each.id)).map(each => each.name),
       inNotes: by.includes(null),
+      isPast: !by.length,
     }
   })
   const mayEdit = all.every(each => levelFor(person, each.type) === 'edit')
@@ -144,7 +147,8 @@ export async function oneFile({ db }: Pick<Tools, 'db'>, person: Person, id: str
     ...file,
     uses,
     entries: ids.length,
-    elsewhere: seen.length < all.length,
+    // That an entry had it once is no secret to those who see the entry.
+    elsewhere: all.some(each => !seen.includes(each) && !(each.past && levelFor(person, each.type) !== 'none')),
     canChange: !all.length || seen.some(each => levelFor(person, each.type) === 'edit'),
     canDelete: can(person.access, 'purge') && mayEdit,
   }

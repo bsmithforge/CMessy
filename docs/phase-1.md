@@ -156,7 +156,9 @@ Every table except the shared ones carries its brand. Links between tables inclu
 | `files` | Name, type, size, hash, dimensions, description, who and when, when it will be deleted if nothing uses it. The file itself is in the data folder, under its ID |
 | `file_uses` | File, entry, where in it, order |
 | `log_files` | The same for items in the log, and whether only an earlier version of one has it |
-| `revisions` | Entry, language, a full copy, who, when the session began and ended |
+| `revisions` | Entry, language, number, kind, everything the entry said before, who, when the session began and ended |
+| `revision_files` | Version, field, file |
+| `conversions` | Type, when, what a field was and what it became |
 | `views` | Type, owner, shared, name, its shape (JSON: filters, sorting, grouping, columns), marker |
 | `activity` | When, who, what they did, to what, details |
 
@@ -177,12 +179,12 @@ Changes save two seconds after typing stops. In one transaction, the server:
 3. Checks every value, and returns all the problems together
 4. Writes the values, sort copy, formatted text and search text
 5. Updates links and file uses
-6. Starts or extends the history copy
+6. Starts a version, or goes on with the last one
 7. Records the activity
 
-On a conflict, the person sees both values of that field and chooses. The other is kept in history. If saving fails, the text stays on screen and is tried again.
+On a conflict, the person sees both values of that field and chooses. The other is kept in the history. If saving fails, the text stays on screen and is tried again.
 
-An editing session ends after 30 minutes without a change, or when someone else edits. History keeps the copy from before each session.
+An editing session ends after 30 minutes without a change, or when someone else edits. The history keeps what the entry said before each session.
 
 ### Filtering
 
@@ -317,7 +319,7 @@ Left for later steps:
 - **Step 7:** offering to add a repeated extra field to the whole type.
 - **Step 8:** formatted text is a plain box until the editor arrives, and shows Markdown as it is. The entry screen should then load separately, since the interface has grown to 295 KB compressed.
 - **Step 9:** file fields can be defined, but not filled in.
-- **Step 10:** the text that wasn't chosen in a conflict isn't kept anywhere yet. It will go into the history.
+- **Step 10:** the text that wasn't chosen in a conflict isn't kept anywhere yet. It will go into the history. Done.
 - **Step 11:** showing who else has an entry open.
 - **Phase 3:** letting a script overwrite on purpose.
 
@@ -451,33 +453,47 @@ Decisions made along the way:
 
 Left for later steps:
 
-- **Step 10:** earlier copies of an entry have to keep their files.
+- **Step 10:** earlier versions of an entry have to keep their files. Done.
 - **Step 11:** a test for the size of the first load, with a limit of 275 KB of scripts. It is 258 KB now. It still holds the whole Markdown converter, about 38 KB, only because checking the filters in an address needs the rules for formatted text.
 - **Later versions:** small versions of pictures, which would let lists show them, and putting the files of a field in another order.
 
-### 10. History
+### 10. History (done)
 
-Opening, describing and restoring earlier copies.
+Opening, describing and restoring earlier versions.
 
-**Done when** each copy says what changed in plain words, and restoring one never loses the current text.
+**Done when** each version says what changed in plain words, and restoring one never loses the current text.
 
-**What is kept**
+**Result:** both hold. On both engines, 1,084 tests of the rules pass, with 95 in a real browser and 9 of the container. The tests found seven faults in the rules and seven on the screens, all fixed. The worst one kept something in an old version that had been deleted from the log for good. Rules were broken on purpose 82 times, one at a time, and the tests now notice every time.
 
-- **Whole copies.** What changed is worked out only when someone looks, by comparing two copies. Keeping only the changes would save space, but one damaged change would spoil every copy that builds on it.
-- **A copy from before each editing session,** as described under "Saving". There is always a first one to compare with.
-- **Each copy names its language,** and the values that all languages share have copies of their own. [Phase 2](phase-2.md) can then add languages without rebuilding any.
-- **The text that wasn't chosen in a conflict** becomes a copy too.
-- **The files that a copy uses stay** for as long as the copy does. Being in an old copy doesn't let anyone open a file they couldn't open otherwise.
-- **The newest 50.** Older ones are removed on their own, not during a save, so that saving stays quick.
+The browser tests ran in Chrome only. The speed test has no entries with many versions, so it says nothing about opening a long history.
 
-**What people see**
+Measured again on 17 December 2026, on the same laptop:
 
-- A list of copies, each with who, when and what changed in plain words: "Changed Status from To do to Done", "Added 2 photos".
-- Opening one shows it in the normal editor, which can't be changed then, with what was added and taken out marked in the text. Words are split with `Intl.Segmenter`, which browsers already have, so this needs no package and works for languages without spaces.
-- The very first copy is called "First version". Once older ones were removed, the oldest says "Earliest copy kept" instead, because what came before it is unknown.
-- Fields that someone can't see are left out, also from what changed.
+| | SQLite | PostgreSQL | Limit |
+|---|---|---|---|
+| Slowest list | 86 ms | 94 ms | 150 ms |
+| Slowest search | 161 ms | 169 ms | 600 ms |
 
-**Restoring** is a normal save. The current text becomes a copy first, so it can be undone the same way. If someone else saved meanwhile, it stops and says so, as any other save does.
+Decisions made along the way:
+
+- **A version holds everything the entry said before someone started,** not only what they changed. Keeping only the changes would save space, but one damaged change would spoil every version that builds on it. What changed is worked out when someone looks.
+- **What someone made is found in the next version,** or in the entry itself. Every version therefore says what changed in it, also the oldest one that is kept.
+- **It doesn't depend on how values are stored.** Each version names its language and has every value by the ID of its field. Phase 2 can add languages without rebuilding any.
+- **Old values are read through what happened to their field since.** If a text became a number, an old version shows the number. A value that doesn't fit any more isn't shown, and going back leaves that field alone.
+- **What running fields say is never in a version,** because the log has it. Otherwise something deleted from the log for good could still be found in the history.
+- **A version is only listed if something in it can be seen.** One that changed nothing but a removed field, or a link to something hidden, would only raise questions.
+- **Files that only an earlier version has are for people who can edit the entry.** They can go back to that version anyway. The plan said that being in an old version lets nobody open anything, but then pictures would have been missing from the versions of the very people who need them. Whoever can only view gets the same answer as for a file that doesn't exist.
+- **What wasn't chosen in a conflict is a version of its own,** with only that field. It was never part of the entry, so only people who can edit see it. It can still be used after all.
+- **Going back saves what the entry says now first.** Deleted files and entries are left out, and running fields stay, because their log would go with them.
+- **Entries from before this step start with one version.** It is called "The oldest version there is" if the entry was ever changed, because what it said before isn't known.
+- **Texts are compared by paragraph, list item and table row first, and then by word.** The result is shown like any other text. Browsers know where words end in every language, so this needed no package.
+- **Older versions are removed once an hour,** not during a save, so that saving stays quick. What wasn't chosen in a conflict is counted apart, so it never pushes out what the entry said.
+
+Left for later steps:
+
+- **Step 11:** the number of versions as a setting.
+- **Phase 2:** versions of each language.
+- **Later versions:** marking a change that isn't in any word, such as another language for a code block or another alignment in a table. The list says that the text changed, but the version doesn't show where.
 
 ### 11. Finish
 
@@ -554,7 +570,7 @@ The interface uses these. They may still change until API tokens arrive in phase
 | `/entries/{id}/log` | Reading and adding running notes and fields |
 | `/entries/{id}/log/{item}`, with `/restore` or `/delete-for-good` | Correcting or removing one, and what can be done after that |
 | `/entries/{id}/linked-from` | What links to this |
-| `/entries/{id}/history` | Earlier copies, and restoring one |
+| `/entries/{id}/history`, `/entries/{id}/history/{version}`, with `/restore` | Earlier versions, opening one, and going back to it |
 | `/views` | Saved views |
 | `/search` | Search across types |
 | `/files`, `/files/{id}` | Upload, where it is used, change its name and description |
