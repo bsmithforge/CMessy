@@ -21,6 +21,11 @@ function slashAt({ state }: Editor) {
   return text === undefined ? undefined : { from: $from.pos - text.length - 1, to: $from.pos, text }
 }
 
+interface State {
+  found: ReturnType<typeof slashAt>
+  chosen: number
+}
+
 interface Props {
   editor: Editor
   onKey: OnKey
@@ -31,8 +36,13 @@ interface Props {
 export function Slash({ editor, onKey, onLink, onFile }: Props) {
   const { t } = useTranslation()
   const id = useId()
-  const [found, setFound] = useState<{ from: number; to: number; text: string }>()
-  const [chosen, setChosen] = useState(0)
+  const [{ found, chosen }, setShown] = useState<State>({ found: undefined, chosen: 0 })
+  /** The same, but right away. The next key can come before the menu was drawn again. */
+  const latest = useRef<State>({ found: undefined, chosen: 0 })
+  const show = useRef((found: State['found'], chosen = 0) => {
+    latest.current = { found, chosen }
+    setShown(latest.current)
+  }).current
   /** The "/" that someone closed the menu for. */
   const closed = useRef<number>(undefined)
   const list = useRef<HTMLDivElement>(null)
@@ -43,21 +53,19 @@ export function Slash({ editor, onKey, onLink, onFile }: Props) {
       const now = transaction.docChanged && transaction.getMeta('addToHistory') !== false ? slashAt(editor) : undefined
       if (!transaction.docChanged && !transaction.selectionSet) return
       if (now?.from !== closed.current) closed.current = undefined
-      setFound(now && closed.current === undefined ? now : undefined)
-      setChosen(0)
+      show(now && closed.current === undefined ? now : undefined)
     }
-    const close = () => setFound(undefined)
+    const close = () => show(undefined)
     editor.on('transaction', look)
     editor.on('blur', close)
     return () => {
       editor.off('transaction', look)
       editor.off('blur', close)
     }
-  }, [editor])
+  }, [editor, show])
 
   const inTable = editor.isActive('table')
-  const search = plain(found?.text ?? '')
-  const options = [
+  const all = [
     ...blockNames
       .filter(() => !inTable)
       .map(name => ({
@@ -81,24 +89,35 @@ export function Slash({ editor, onKey, onLink, onFile }: Props) {
     ...(onFile
       ? [{ name: 'file', words: `${t('write.file')} ${t('write.also.file')}`, label: <FileLabel />, run: onFile }]
       : []),
-  ].filter(each => search.split(/\s+/).every(word => plain(each.words).includes(word)))
-  const isOpen = Boolean(found && options.length)
+  ]
+  const optionsFor = (found: State['found']) =>
+    found
+      ? all.filter(each =>
+          plain(found.text)
+            .split(/\s+/)
+            .every(word => plain(each.words).includes(word)),
+        )
+      : []
+  const options = optionsFor(found)
+  const isOpen = options.length > 0
 
   const pick = (option: (typeof options)[number]) => {
-    editor.chain().focus().deleteRange(found!).run()
-    setFound(undefined)
+    editor.chain().focus().deleteRange(latest.current.found!).run()
+    show(undefined)
     option.run()
   }
 
   useEffect(() => {
     onKey.current = event => {
-      if (!isOpen || event.isComposing) return false
+      const { found, chosen } = latest.current
+      const options = optionsFor(found)
+      if (!found || !options.length || event.isComposing) return false
       const by = { ArrowDown: 1, ArrowUp: -1 }[event.key]
-      if (by) setChosen((chosen + by + options.length) % options.length)
+      if (by) show(found, (chosen + by + options.length) % options.length)
       else if (event.key === 'Enter' || event.key === 'Tab') pick(options[chosen]!)
       else if (event.key === 'Escape') {
-        closed.current = found!.from
-        setFound(undefined)
+        closed.current = found.from
+        show(undefined)
       } else return false
       return true
     }
@@ -138,7 +157,7 @@ export function Slash({ editor, onKey, onLink, onFile }: Props) {
                 role="option"
                 aria-selected={i === chosen}
                 className="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 aria-selected:bg-accent [&_svg]:size-4 [&_svg]:shrink-0"
-                onPointerMove={() => setChosen(i)}
+                onPointerMove={() => show(found, i)}
                 onClick={() => pick(option)}
               >
                 {option.label}

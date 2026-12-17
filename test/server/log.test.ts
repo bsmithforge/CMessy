@@ -7,6 +7,7 @@ import { newId } from '../../src/server/data/ids.ts'
 import { writeInstall } from '../../src/server/data/install.ts'
 import { startingAccess } from '../../src/shared/access.ts'
 import type { Entry } from '../../src/shared/entries.ts'
+import { localTime } from '../../src/shared/fields/date.ts'
 import { type Log, type LogItem, mostInLog } from '../../src/shared/log.ts'
 import { canRun, type EntryType, kinds, most } from '../../src/shared/types.ts'
 import { type Browser, setUpInstall } from './browser.ts'
@@ -56,7 +57,8 @@ const titles = async (who: Browser, type: EntryType, shape: object) =>
     )
   ).items.map(each => each.title)
 const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString()
-const dayAgo = (days: number) => daysAgo(days).slice(0, 10)
+/** Where the brand is, which is in Paris. Late in the evening it is already tomorrow there. */
+const dayAgo = (days: number) => localTime(daysAgo(days), 'Europe/Paris').slice(0, 10)
 const actions = async (db: Database) =>
   (await db.selectFrom('activity').select('action').where('action', 'like', '%').orderBy('id').execute())
     .map(each => each.action)
@@ -579,7 +581,7 @@ onBothEngines('the log', db => {
     const { json: both } = await change({ id: size.id, running: true })
     const [first] = (await logOf(owner, entry, `field=${size.id}`)).items
     expect(first!.value).toBe(1)
-    expect(first!.at.slice(0, 10)).toBe(dayAgo(3))
+    expect(localTime(first!.at, 'Europe/Paris').slice(0, 10)).toBe(dayAgo(3))
     const { json: stopped } = await edit(owner, both, { extra: [{ id: size.id, running: false, value: 2 }] })
     // Its log stays, and says so, because removing the field would take that away too.
     expect(stopped.extra[1]).toEqual({ id: size.id, name: 'Size', kind: 'number', value: 2, last: expect.anything() })
