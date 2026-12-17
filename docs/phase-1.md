@@ -481,11 +481,27 @@ Opening, describing and restoring earlier copies.
 
 ### 11. Finish
 
-A home screen made of widgets, name, logo and colour, the activity log, showing who else has an entry open, clean-up jobs, phone layout, keyboard and screen reader checks, and a short guide. Also the API reference, described below.
+A home screen made of widgets, name, logo and colour, themes, the activity log, showing who else has an entry open, clean-up jobs, phone layout, keyboard and screen reader checks, and a short guide. Also the API reference, described below.
 
-**Done when** the final check below passes.
+**Done when** the final check below passes, and a theme from a repository of its own changes the look of every screen without a change to the app.
 
 **The home screen** starts with two widgets: a list, showing a type or a saved view, and recent changes. Each person can add, remove and move them, and it begins with ones that suit what is there. The calendar joins them in phase 2. Each kind of widget is one file, as with kinds of fields, so that adding one touches nothing else.
+
+**Shared panels come first.** Buttons, fields and windows are shared parts already, but most panels are styled where they are used: `bg-card` is written 50 times in 29 files. They become one part, and the side menu and the top of a screen get names of their own. Nothing looks different afterwards. The home screen and themes both build on this.
+
+**Themes** change how everything looks, without adding weight for people who don't use one.
+
+- **A theme is a folder, not code.** It holds `theme.json`, a stylesheet, and any fonts, pictures and sounds. It can live in a repository of its own, and nothing from it goes into this one.
+- **Whoever runs the server adds it,** by putting the folder in `themes` inside the data folder. There is no screen for uploading one, because even a stylesheet can hide a button or make it look like another.
+- **Each person chooses,** in the menu that has light and dark, and their device remembers it. Without any themes on the server, that menu stays as it is now.
+- **Only the chosen one is loaded.** The app itself grows by a few KB at most, and what a theme brings doesn't count towards the 275 KB.
+- **It builds on two things only:** the colours and fonts in `look.css`, and the names of the shared parts (`data-slot`). The font for headings is fixed there now, so it first has to become a value that a theme can change. All of these are marked as "may still change" until a few themes have used them. Class names are never part of it.
+- **It says whether it is light, dark or both.** It can follow the brand colour or bring its own colours.
+- **Sounds are played by the app,** from files that the theme names for a few moments: moving through a menu, choosing, opening, closing, switching on or off, and a problem. Automatic saving stays silent. Each person can turn them off.
+- **There is always a way back.** A theme that is missing or broken gives the ordinary look, and adding `?plain` to any address leaves the theme out once.
+- **Nothing comes from other sites.** The rules that the app sends to browsers block that already. Fonts have to be files in the folder, because those rules also block fonts written into a stylesheet.
+
+Not included: themes that replace the parts themselves. Those would be code that can do whatever the signed-in person can, and would add far more to download. One theme for a whole brand can come with white labelling in phase 4.
 
 **A reference that can't fall behind.** The list of addresses at the end of this page is kept by hand, so it will become wrong sooner or later. It is replaced by one made from the code:
 
