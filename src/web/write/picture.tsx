@@ -97,7 +97,7 @@ export function PictureInfo({ editor }: { editor: Editor }) {
             initialFocus={false}
             finalFocus={false}
             aria-label={t('write.picture')}
-            className={`flex w-80 max-w-(--available-width) items-end gap-2 p-2.5 ${popup}`}
+            {...popup('flex w-80 max-w-(--available-width) items-end gap-2 p-2.5')}
             onBlur={({ relatedTarget }) => leave(relatedTarget)}
             onKeyDown={onKeyDown}
           >

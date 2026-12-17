@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { Refused } from '../../shared/errors.ts'
 import type { LinkPurpose } from '../../shared/people.ts'
 import { refreshSession, send, useSession } from '../api.ts'
-import { Button, buttonVariants } from '../parts/button.tsx'
+import { asButton, Button } from '../parts/button.tsx'
 import { Entrance, Unreachable } from '../parts/entrance.tsx'
 import { AccountName, Form, PasswordField, TextField } from '../parts/form.tsx'
 
@@ -35,7 +35,7 @@ export function OpenLink() {
   if (link.error)
     return (
       <Entrance title={t('link.ended')} intro={t('link.endedHint')}>
-        <Link to="/" className={buttonVariants({ variant: 'outline', className: 'self-start' })}>
+        <Link to="/" {...asButton({ variant: 'outline', className: 'self-start' })}>
           {t('link.goToStart')}
         </Link>
       </Entrance>
@@ -53,7 +53,7 @@ export function OpenLink() {
       >
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => send('DELETE', '/session').then(refreshSession)}>{t('link.signOut')}</Button>
-          <Link to="/" className={buttonVariants({ variant: 'outline' })}>
+          <Link to="/" {...asButton({ variant: 'outline' })}>
             {t('cancel')}
           </Link>
         </div>

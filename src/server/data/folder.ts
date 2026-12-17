@@ -9,6 +9,7 @@ import { refreshCopies } from './copies.ts'
 import { checkVersion, connect, type Database, update } from './database.ts'
 import { claimFile, copySqlite, NodeSqliteDialect, openSqlite } from './sqlite.ts'
 import { folderStorage, type Storage } from './storage.ts'
+import { folderThemes, type Themes } from './themes.ts'
 
 export const places = (folder: string) => ({
   database: join(folder, 'database.db'),
@@ -17,12 +18,14 @@ export const places = (folder: string) => ({
   uploads: join(folder, 'uploads'),
   secret: join(folder, 'secret'),
   backups: join(folder, 'backups'),
+  themes: join(folder, 'themes'),
   lock: join(folder, 'running.lock'),
 })
 
 export interface OpenFolder {
   db: Database
   files: Storage
+  themes: Themes
   secret: string
   close(): Promise<void>
 }
@@ -40,10 +43,11 @@ export async function openFolder(folder: string, secret = ''): Promise<OpenFolde
     if (version === 'old') await copyBeforeUpdate(raw, place.backups)
     if (version !== 'current') await update(db)
     await refreshCopies(db)
-    for (const each of [place.files, place.backups]) mkdirSync(each, { recursive: true })
+    for (const each of [place.files, place.backups, place.themes]) mkdirSync(each, { recursive: true })
     return {
       db,
       files: folderStorage(place),
+      themes: folderThemes(place.themes),
       secret: secret || ownSecret(place.secret),
       async close() {
         await db.destroy()

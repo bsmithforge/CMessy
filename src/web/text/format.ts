@@ -45,8 +45,25 @@ export const formatWhen = (at: string) => (at.includes('T') ? formatTime(at) : f
 export const formatDate = (at: string) =>
   new Intl.DateTimeFormat(locale(), { dateStyle: 'medium' }).format(new Date(at))
 
+/** Only the time of day. */
+export const formatClock = (at: string) =>
+  new Intl.DateTimeFormat(locale(), { timeStyle: 'short' }).format(new Date(at))
+
+/** Such as "Jo, Kim and Sam". */
+export const formatList = (words: string[]) => new Intl.ListFormat(locale()).format(words)
+
 /** A month such as 2026-12. */
 export const formatMonth = (month: string) =>
   new Intl.DateTimeFormat(locale(), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
     new Date(`${month}-01T00:00:00Z`),
   )
+
+/** How long ago something was, such as "5 minutes ago". After a week, only its day. */
+export function formatAgo(at: string) {
+  const minutes = Math.round((Date.now() - Date.parse(at)) / 60_000)
+  const ago = new Intl.RelativeTimeFormat(locale(), { numeric: 'auto', style: 'short' })
+  if (minutes < 60) return minutes < 1 ? ago.format(0, 'second') : ago.format(-minutes, 'minute')
+  if (minutes < 24 * 60) return ago.format(-Math.round(minutes / 60), 'hour')
+  const days = Math.round(minutes / (24 * 60))
+  return days <= 7 ? ago.format(-days, 'day') : formatDate(at)
+}

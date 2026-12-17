@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import type { ListedEntry } from '../../shared/entries.ts'
 import type { EntryType } from '../../shared/types.ts'
 import type { Group, GroupValue, Order, Shape } from '../../shared/views.ts'
+import { panel } from '../parts/panel.tsx'
 import { formatMonth } from '../text/format.ts'
 import { findPart, type Named, startingColumns, useCell } from './parts.ts'
 
@@ -37,8 +38,8 @@ export function Table({ type, parts, shape, onSort, items, groups, label }: Prop
     else sections.push({ value: item.group, items: [item] })
   }
   return (
-    <div className="overflow-x-auto rounded-xl border bg-card">
-      <table role="table" aria-label={label} className="w-full text-sm max-sm:block">
+    <div {...panel('box', 'overflow-x-auto p-0')}>
+      <table data-slot="table" role="table" aria-label={label} className="w-full text-sm max-sm:block">
         <thead role="rowgroup" className="max-sm:sr-only">
           <tr role="row" className="border-b">
             {all.map(part => (
@@ -66,6 +67,7 @@ export function Table({ type, parts, shape, onSort, items, groups, label }: Prop
             {items.map(entry => (
               <tr
                 key={entry.id}
+                data-slot="line"
                 role="row"
                 className="relative border-b last:border-b-0 focus-within:bg-muted/60 hover:bg-muted/60 max-sm:flex max-sm:flex-wrap max-sm:gap-x-4 max-sm:gap-y-1 max-sm:px-4 max-sm:py-3 in-[tbody:not(:last-child)]:last:border-b"
               >

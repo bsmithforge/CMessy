@@ -5,7 +5,7 @@ import { trimHistory } from '../../src/server/actions/history.ts'
 import type { Database } from '../../src/server/data/database.ts'
 import { newId } from '../../src/server/data/ids.ts'
 import { startingAccess } from '../../src/shared/access.ts'
-import { mostVersions } from '../../src/shared/history.ts'
+import { versionsKept } from '../../src/shared/brand.ts'
 import { most } from '../../src/shared/types.ts'
 import type { Browser } from './browser.ts'
 import { onBothEngines } from './engines.ts'
@@ -27,6 +27,8 @@ import {
   tryRestore,
   version,
 } from './history-tools.ts'
+
+const mostVersions = versionsKept.usual
 
 const actions = async (db: Database) =>
   (await db.selectFrom('activity').select(['action', 'details']).orderBy('id').execute()).filter(each =>

@@ -6,16 +6,18 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Entry, sessionMinutes } from '../../shared/entries.ts'
 import { isEmpty } from '../../shared/fields/index.ts'
-import { type History, mostVersions, type Version, type VersionItem } from '../../shared/history.ts'
+import type { History, Version, VersionItem } from '../../shared/history.ts'
 import type { EntryType } from '../../shared/types.ts'
 import { ask, isAbout, queries, send, useTypes } from '../api.ts'
 import { refreshLists } from '../entry/trash.tsx'
-import { type Kindly, Value } from '../entry/value.tsx'
+import { Value } from '../entry/value.tsx'
+import type { Kindly } from '../entry/words.ts'
 import { Changed } from '../history/changed.tsx'
 import { Mark } from '../history/mark.tsx'
 import { Sentences } from '../history/sentences.tsx'
 import { Button } from '../parts/button.tsx'
 import { ProblemText } from '../parts/form.tsx'
+import { panel } from '../parts/panel.tsx'
 import { SwitchRow } from '../parts/switch-row.tsx'
 import { formatTime } from '../text/format.ts'
 import { Back, NotFound, Page } from './shell.tsx'
@@ -46,7 +48,7 @@ export function HistoryScreen() {
   const type = useTypeOf(history)
   if (error && !history) return isAbout(error, 'not_found') ? <NotFound /> : <ProblemText error={error} />
   if (!history || !type) return null
-  const { title, items, isCut, linked } = history
+  const { title, items, isCut, most, linked } = history
   const name = title || t('entry.untitled')
   const now = items.find(each => each.kind !== 'aside')
   return (
@@ -59,7 +61,7 @@ export function HistoryScreen() {
       }
     >
       <div className="flex flex-col gap-3">
-        <ol aria-label={t('history.of', { name })} className="divide-y rounded-xl border bg-card">
+        <ol aria-label={t('history.of', { name })} {...panel('list')}>
           {items.map(item => (
             <li key={item.id} className="flex flex-col gap-1 px-4 py-3 text-sm">
               <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -71,7 +73,11 @@ export function HistoryScreen() {
                   {formatTime(item.at)}
                 </Link>
                 <span className="text-muted-foreground">{item.by.name}</span>
-                {item === now && <span className="rounded-md bg-secondary px-2 py-0.5">{t('history.now')}</span>}
+                {item === now && (
+                  <span data-slot="chip" className="rounded-md bg-secondary px-2 py-0.5">
+                    {t('history.now')}
+                  </span>
+                )}
               </p>
               <Kind item={item} items={items} />
               <Sentences changes={item.changes} type={type} linked={linked} />
@@ -80,7 +86,7 @@ export function HistoryScreen() {
         </ol>
         <div className="flex flex-col gap-1 text-sm text-muted-foreground">
           <p>{t('history.hint', { minutes: sessionMinutes })}</p>
-          {isCut && <p>{t('history.isCut', { count: mostVersions })}</p>}
+          {isCut && <p>{t('history.isCut', { count: most })}</p>}
           {type.fields.some(each => each.running && !each.hidden) && <p>{t('history.inLog')}</p>}
         </div>
       </div>
@@ -114,7 +120,7 @@ export function VersionScreen() {
         </Back>
       }
     >
-      <section className="flex flex-col gap-4 rounded-xl border bg-card p-4 text-sm">
+      <section {...panel('box', 'flex flex-col gap-4 text-sm')}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-1 basis-60 flex-col gap-1">
             <p className="font-medium">{t('history.said', { name: data.by.name, time: formatTime(data.at) })}</p>

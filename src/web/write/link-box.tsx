@@ -16,8 +16,10 @@ import { ProblemText } from '../parts/form.tsx'
 import { Input } from '../parts/input.tsx'
 import { addressFrom } from './address.ts'
 
-export const popup =
-  'rounded-lg bg-popover p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none'
+export const popup = (className: string) => ({
+  'data-slot': 'popover',
+  className: `rounded-lg bg-popover p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none ${className}`,
+})
 
 /** The link that the cursor is in, or that was selected. */
 export function linkAt({ state, schema }: Editor) {
@@ -104,7 +106,7 @@ export function LinkBox({ editor, onPicked, self, onClose }: Props & { onClose: 
         <Combobox.Positioner anchor={place} sideOffset={6} align="start" className="z-50 outline-none">
           <Combobox.Popup
             aria-label={t('write.link')}
-            className={`max-h-(--available-height) w-80 max-w-(--available-width) overflow-y-auto ${popup}`}
+            {...popup('max-h-(--available-height) w-80 max-w-(--available-width) overflow-y-auto')}
           >
             <Combobox.Input
               render={<Input />}
@@ -132,6 +134,7 @@ export function LinkBox({ editor, onPicked, self, onClose }: Props & { onClose: 
                   <Combobox.Item
                     key="address"
                     value={each}
+                    data-slot="option"
                     className="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 outline-none data-highlighted:bg-accent"
                   >
                     <GlobeIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
@@ -240,7 +243,7 @@ export function LinkInfo({ editor, linked, onChange }: Pick<Props, 'editor' | 'l
             initialFocus={false}
             finalFocus={false}
             aria-label={t('write.link')}
-            className={`flex max-w-80 items-center gap-1 ${popup}`}
+            {...popup('flex max-w-80 items-center gap-1')}
             onMouseDown={event => event.preventDefault()}
           >
             <span className="min-w-0 flex-1 truncate px-2">

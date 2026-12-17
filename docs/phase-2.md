@@ -42,7 +42,7 @@ Most of this phase adds little to memory or to what people download. The risk is
 2. **A short, fixed set of widgets,** half or full width. No free-form grid, no add-ons, and no settings beyond what each one shows. Each loads by itself.
 3. **No package for the calendar or for dates.** Browsers know months, weekdays and time zones in every language.
 4. **Measure before building.** Finding one month of dates among 10,000 entries is tried first, on both engines, with dates that repeat every year. If it is too slow, dates get a small table of their own.
-5. **The first page stays small.** Its scripts may be up to 275 KB compressed, which a test checks from step 11 of phase 1 on. Writing in several languages, the grid and the full calendar load only when someone opens them.
+5. **The first page stays small.** Its scripts may be up to 275 KB compressed, which a test checks. With the home screen they are 269 KB now, so a widget has to load by itself. Writing in several languages, the grid and the full calendar load only when someone opens them.
 
 What we learned from another app's calendar and home screen is in [Calendar and dashboard](reference/calendar-and-dashboard.md).
 

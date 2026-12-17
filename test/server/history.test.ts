@@ -32,7 +32,7 @@ onBothEngines('a version', db => {
     await edit(ed, entry, { nick: 'ab' })
     await edit(ed, entry, { nick: 'abc' })
     const { items, ...rest } = await history(ed, entry)
-    expect(rest).toEqual({ title: 'One', type: goats.id, next: null, isCut: false, linked: [] })
+    expect(rest).toEqual({ title: 'One', type: goats.id, next: null, most: 50, isCut: false, linked: [] })
     expect(items).toEqual([
       {
         id: expect.any(String),

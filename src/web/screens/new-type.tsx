@@ -9,6 +9,7 @@ import { useTypes } from '../api.ts'
 import { Builder } from '../builder/builder.tsx'
 import { lookOf, startFrom, type Template, templates } from '../builder/templates.ts'
 import { ProblemText } from '../parts/form.tsx'
+import { panel } from '../parts/panel.tsx'
 import { TypeIcon } from '../parts/type-icon.tsx'
 import { Back, Page, useMe } from './shell.tsx'
 
@@ -30,11 +31,7 @@ export function NewType() {
         <ul className="grid gap-3 sm:grid-cols-2">
           {templates.map(each => (
             <li key={each}>
-              <Link
-                to="/types/new"
-                search={{ from: each }}
-                className="flex h-full items-start gap-3 rounded-xl border bg-card p-4 outline-none hover:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-              >
+              <Link to="/types/new" search={{ from: each }} {...panel('tile', 'flex h-full items-start gap-3')}>
                 <TypeIcon {...lookOf(each)} className="size-9 rounded-lg" />
                 <span className="flex flex-col gap-0.5">
                   <span className="font-medium">{t(`templates.${each}.name`)}</span>

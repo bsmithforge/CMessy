@@ -18,6 +18,7 @@ import {
 import type { EntryType } from '../../shared/types.ts'
 import { Button } from './button.tsx'
 import { Field, FieldContent, FieldDescription, FieldLabel } from './field.tsx'
+import { panel } from './panel.tsx'
 import { RadioGroup, RadioGroupItem } from './radio-group.tsx'
 import { Select } from './select.tsx'
 import { Switch } from './switch.tsx'
@@ -185,7 +186,7 @@ export function AccessEditor({
               <h3 id={`${id}-types`} className="text-sm font-medium">
                 {t('access.types')}
               </h3>
-              <ul className="divide-y rounded-lg border">
+              <ul {...panel('list', 'rounded-lg')}>
                 {types.map(type => (
                   <li key={type.id} className="flex items-center gap-2.5 px-2.5 py-1.5">
                     <TypeIcon {...type} />
@@ -219,15 +220,16 @@ export function AccessEditor({
               return (
                 <Field key={each} orientation="horizontal" data-disabled={disabled || off}>
                   <FieldContent>
-                    <FieldLabel htmlFor={`${id}-${each}`} className="items-baseline">
+                    <FieldLabel htmlFor={`${id}-may-${each}`} className="items-baseline">
                       {t(`permissions.${each}`)}
                       {different.permissions.includes(each) && changedMark}
                     </FieldLabel>
-                    <FieldDescription id={`${id}-${each}-hint`}>{t(`permissions.${each}Hint`)}</FieldDescription>
+                    <FieldDescription id={`${id}-may-${each}-hint`}>{t(`permissions.${each}Hint`)}</FieldDescription>
                   </FieldContent>
                   <Switch
-                    id={`${id}-${each}`}
-                    aria-describedby={`${id}-${each}-hint`}
+                    // Not only the name of the permission: one of them is also the name of a heading above.
+                    id={`${id}-may-${each}`}
+                    aria-describedby={`${id}-may-${each}-hint`}
                     checked={on}
                     disabled={disabled || off}
                     onCheckedChange={checked =>

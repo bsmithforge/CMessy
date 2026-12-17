@@ -5,7 +5,7 @@ import type { Linked } from '../../shared/entries.ts'
 import { isEmpty } from '../../shared/fields/index.ts'
 import type { Change } from '../../shared/history.ts'
 import type { EntryType } from '../../shared/types.ts'
-import { useWords } from '../entry/value.tsx'
+import { useWords } from '../entry/words.ts'
 
 const longest = 60
 const shorten = (text: string) => {

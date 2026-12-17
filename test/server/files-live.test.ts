@@ -287,7 +287,7 @@ test('a backup made while files are added has them, and restoring it brings them
   const backup = await makeBackup(running.folder)
   adding = false
   await busy
-  expect(readdirSync(backup).sort()).toEqual(['database.db', 'files', 'secret'])
+  expect(readdirSync(backup).sort()).toEqual(['database.db', 'files', 'secret', 'themes'])
   await running.stop()
 
   const elsewhere = temporaryFolder()

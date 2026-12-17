@@ -18,6 +18,7 @@ import { Button } from '../parts/button.tsx'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../parts/dropdown-menu.tsx'
 import { ProblemText } from '../parts/form.tsx'
 import { ShowMore, useList } from '../parts/list.tsx'
+import { panel } from '../parts/panel.tsx'
 import { Select } from '../parts/select.tsx'
 import { useMe } from '../screens/shell.tsx'
 import { formatTime, formatWhen } from '../text/format.ts'
@@ -101,7 +102,7 @@ export function Log({
       <ProblemText error={list.error} />
       {isEmptyLog && only && <p className="text-sm text-muted-foreground">{t('log.nothing')}</p>}
       {list.items && !isEmptyLog && (
-        <ol className={`divide-y rounded-xl border bg-card ${list.isPlaceholderData ? 'opacity-60' : ''}`}>
+        <ol {...panel('list', list.isPlaceholderData ? 'opacity-60' : '')}>
           {list.items.map(item => (
             <Item
               key={item.id}

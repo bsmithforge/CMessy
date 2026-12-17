@@ -5,6 +5,7 @@ import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Field } from '../../shared/types.ts'
 import { Button } from '../parts/button.tsx'
+import { goTo } from '../parts/go-to.ts'
 import { Input } from '../parts/input.tsx'
 import { Reorder } from '../parts/reorder.tsx'
 import { isNew, moved, newOption } from './draft.ts'
@@ -19,21 +20,24 @@ export function Options({ field, onChange }: { field: Field; onChange: (change: 
   const change = (next: typeof shown) => onChange({ options: [...next, ...hidden] })
   /** Adds an option after one of them, and goes there. */
   const add = (after = shown.length - 1) => {
-    change(shown.toSpliced(after + 1, 0, newOption()))
-    requestAnimationFrame(() => list.current?.querySelectorAll('input')[after + 1]?.focus())
+    goTo(
+      () => change(shown.toSpliced(after + 1, 0, newOption())),
+      () => list.current?.querySelectorAll('input')[after + 1],
+    )
   }
   const remove = (index: number) => {
     const option = shown[index]!
     const start = field.default
-    onChange({
-      // A saved one is hidden. The server drops it for good if no entry uses it.
-      options: isNew(option)
-        ? options.filter(each => each !== option)
-        : [...shown.toSpliced(index, 1), ...hidden, { ...option, hidden: true }],
-      ...(start === option.id ? { default: undefined } : {}),
-      ...(Array.isArray(start) ? { default: start.filter(each => each !== option.id) } : {}),
-    })
-    requestAnimationFrame(() => list.current?.querySelectorAll('input')[Math.max(index - 1, 0)]?.focus())
+    const fewer = () =>
+      onChange({
+        // A saved one is hidden. The server drops it for good if no entry uses it.
+        options: isNew(option)
+          ? options.filter(each => each !== option)
+          : [...shown.toSpliced(index, 1), ...hidden, { ...option, hidden: true }],
+        ...(start === option.id ? { default: undefined } : {}),
+        ...(Array.isArray(start) ? { default: start.filter(each => each !== option.id) } : {}),
+      })
+    goTo(fewer, () => list.current?.querySelectorAll('input')[Math.max(index - 1, 0)])
   }
 
   return (

@@ -3,7 +3,6 @@
 
 import { PlusIcon, Trash2Icon } from 'lucide-react'
 import { Button } from '../parts/button.tsx'
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '../parts/card.tsx'
 import {
   Dialog,
   DialogClose,
@@ -26,6 +25,7 @@ import {
 import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel } from '../parts/field.tsx'
 import { Input } from '../parts/input.tsx'
 import { Mark } from '../parts/mark.tsx'
+import { panel } from '../parts/panel.tsx'
 import { Switch } from '../parts/switch.tsx'
 import { ThemeMenu } from '../parts/theme-menu.tsx'
 
@@ -67,37 +67,32 @@ export default function Parts() {
       </section>
 
       <div className="grid items-start gap-6 sm:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Harbour lights</CardTitle>
-            <CardDescription>A song, started in November</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <FieldGroup>
-              <Field>
-                <FieldLabel htmlFor="title">Title</FieldLabel>
-                <Input id="title" defaultValue="Harbour lights" />
-                <FieldDescription>Everything needs one. The rest can wait.</FieldDescription>
-              </Field>
-              <Field data-invalid>
-                <FieldLabel htmlFor="tempo">Tempo</FieldLabel>
-                <Input id="tempo" defaultValue="fast" aria-invalid aria-describedby="tempo-error" />
-                <FieldError id="tempo-error">Tempo must be a number, such as 120.</FieldError>
-              </Field>
-              <Field orientation="horizontal">
-                <FieldContent>
-                  <FieldLabel htmlFor="finished">Finished</FieldLabel>
-                  <FieldDescription>Ready to record</FieldDescription>
-                </FieldContent>
-                <Switch id="finished" defaultChecked />
-              </Field>
-            </FieldGroup>
-          </CardContent>
-          <CardFooter className="justify-end gap-2">
+        <div {...panel('box', 'flex flex-col gap-4')}>
+          <h2 className="font-medium">A box</h2>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="title">Title</FieldLabel>
+              <Input id="title" defaultValue="Harbour lights" />
+              <FieldDescription>Everything needs one. The rest can wait.</FieldDescription>
+            </Field>
+            <Field data-invalid>
+              <FieldLabel htmlFor="tempo">Tempo</FieldLabel>
+              <Input id="tempo" defaultValue="fast" aria-invalid aria-describedby="tempo-error" />
+              <FieldError id="tempo-error">Tempo must be a number, such as 120.</FieldError>
+            </Field>
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldLabel htmlFor="finished">Finished</FieldLabel>
+                <FieldDescription>Ready to record</FieldDescription>
+              </FieldContent>
+              <Switch id="finished" defaultChecked />
+            </Field>
+          </FieldGroup>
+          <div className="flex justify-end gap-2">
             <Button variant="ghost">Cancel</Button>
             <Button>Save</Button>
-          </CardFooter>
-        </Card>
+          </div>
+        </div>
 
         <div className="flex flex-col items-start gap-3">
           <Dialog>
@@ -128,7 +123,19 @@ export default function Parts() {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          <ul {...panel('list', 'w-full')}>
+            <li className="px-4 py-3">A list</li>
+            <li className="px-4 py-3">With lines between</li>
+          </ul>
+          <a href="/parts" {...panel('tile', 'w-full')}>
+            A tile leads somewhere
+          </a>
+          <div {...panel('row', 'w-full')}>A row in a form</div>
+          <div {...panel('empty', 'w-full')}>Nothing here yet</div>
         </div>
+      </div>
+      <div {...panel('bar')}>
+        <Button>A bar at the bottom</Button>
       </div>
     </main>
   )

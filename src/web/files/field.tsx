@@ -8,6 +8,7 @@ import { isAbout, useFile } from '../api.ts'
 import type { InputAttributes } from '../entry/input.tsx'
 import { Button } from '../parts/button.tsx'
 import { ProblemText } from '../parts/form.tsx'
+import { panel } from '../parts/panel.tsx'
 import { useMe } from '../screens/shell.tsx'
 import { formatSize } from '../text/format.ts'
 import { FileText } from './describe.tsx'
@@ -17,7 +18,7 @@ import { Details, Gone, IconOfFile } from './view.tsx'
 /** A window that was opened from here is somewhere else on the page, but React passes on what happens in it. */
 const isHere = ({ currentTarget, target }: SyntheticEvent) => currentTarget.contains(target as Node)
 
-const row = 'flex items-start gap-3 rounded-lg border bg-card p-2'
+const row = 'flex items-start gap-3 p-2'
 
 export function FileField({
   many,
@@ -109,7 +110,10 @@ export function FileField({
           cancel(key)
         }}
       />
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-dashed border-input p-2 has-aria-invalid:border-destructive">
+      <div
+        data-slot="drop-area"
+        className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-dashed border-input p-2 has-aria-invalid:border-destructive"
+      >
         <Button
           ref={button}
           id={id}
@@ -150,7 +154,7 @@ function Chosen({ id, onRemove }: { id: string; onRemove: () => void }) {
   const { file, isGone } = useFile(id)
   const shown = shownAs(file?.type ?? '')
   return (
-    <li className={row}>
+    <li {...panel('row', row)}>
       {file ? (
         <>
           <Details file={file} className="shrink-0 rounded-md">
@@ -209,7 +213,7 @@ export function UploadList({
   return (
     <ul className="flex flex-col gap-2">
       {uploads.map(({ key, file: { name }, part, error }) => (
-        <li key={key} className={`${row} items-center`}>
+        <li key={key} {...panel('row', `${row} items-center`)}>
           <div className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
             <span className="truncate">{name}</span>
             {error ? (

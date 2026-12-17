@@ -7,6 +7,9 @@ import { defineConfig } from '@playwright/test'
 import { setupCode } from './test/browser/people.ts'
 
 const port = 3918
+// Set in this process before the workers start, so that they all find the same folder. Tests of themes put theirs in it.
+process.env.TEST_DATA_DIR ||= mkdtempSync(join(tmpdir(), 'pocketorganizer-browser-'))
+const dataDir = process.env.TEST_DATA_DIR
 
 export default defineConfig({
   testDir: 'test/browser',
@@ -27,7 +30,7 @@ export default defineConfig({
     url: `http://localhost:${port}/api/v1/health`,
     env: {
       PORT: String(port),
-      DATA_DIR: mkdtempSync(join(tmpdir(), 'pocketorganizer-browser-')),
+      DATA_DIR: dataDir,
       SETUP_CODE: setupCode,
     },
   },

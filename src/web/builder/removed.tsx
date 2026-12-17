@@ -17,6 +17,7 @@ import {
   DialogTrigger,
 } from '../parts/dialog.tsx'
 import { ProblemText } from '../parts/form.tsx'
+import { panel } from '../parts/panel.tsx'
 import { kindIcons } from './kinds.tsx'
 
 export function Removed({
@@ -43,7 +44,7 @@ export function Removed({
         </h2>
         <p className="text-sm text-muted-foreground">{t('removed.hint')}</p>
       </div>
-      <ul className="divide-y rounded-xl border bg-card">
+      <ul {...panel('list')}>
         {fields.map(field => {
           const Icon = kindIcons[field.kind]
           return (

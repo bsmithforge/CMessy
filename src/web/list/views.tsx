@@ -23,13 +23,17 @@ export function useViews(type: string) {
   return { views: data?.items, error }
 }
 
-const refreshViews = (type: string) => queries.invalidateQueries({ queryKey: ['views', type] })
+/** Also where the views of every type are listed. */
+const refreshViews = () => queries.invalidateQueries({ queryKey: ['views'] })
 
 /** The one that is open is marked by its address. */
 export function ViewTabs({ type, views }: { type: EntryType; views: View[] }) {
   const { t } = useTranslation()
-  const tab =
-    'flex shrink-0 items-center gap-1.5 border-b-2 border-transparent px-1 pb-2 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:text-foreground focus-visible:underline aria-[current=page]:border-primary aria-[current=page]:font-medium aria-[current=page]:text-foreground'
+  const tab = {
+    'data-slot': 'tab',
+    className:
+      'flex shrink-0 items-center gap-1.5 border-b-2 border-transparent px-1 pb-2 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:text-foreground focus-visible:underline aria-[current=page]:border-primary aria-[current=page]:font-medium aria-[current=page]:text-foreground',
+  }
   return (
     <nav aria-label={t('views.label')} className="flex gap-5 overflow-x-auto border-b">
       <Link
@@ -37,7 +41,7 @@ export function ViewTabs({ type, views }: { type: EntryType; views: View[] }) {
         params={{ key: type.key }}
         search={{ view: undefined }}
         activeOptions={{ explicitUndefined: true }}
-        className={tab}
+        {...tab}
       >
         {t('views.all')}
       </Link>
@@ -47,7 +51,7 @@ export function ViewTabs({ type, views }: { type: EntryType; views: View[] }) {
           to="/t/$key"
           params={{ key: type.key }}
           search={{ view: view.id }}
-          className={tab}
+          {...tab}
           title={view.shared ? t('views.sharedBy', { name: view.by.name }) : undefined}
         >
           <span className="max-w-48 truncate">{view.name}</span>
@@ -81,7 +85,7 @@ export function ViewActions({
   const { t } = useTranslation()
   const navigate = useNavigate()
   const show = async (id?: string) => {
-    await refreshViews(type.id)
+    await refreshViews()
     await navigate({ to: '/t/$key', params: { key: type.key }, search: id ? { view: id } : {} })
   }
   if (!changed && !view?.canChange) return null
@@ -111,7 +115,7 @@ export function ViewActions({
             title={t('views.changeTitle', { name: view.name })}
             submit={t('save')}
             onSend={input =>
-              send('PATCH', `/views/${view.id}`, { marker: view.marker, ...input }).then(() => refreshViews(type.id))
+              send('PATCH', `/views/${view.id}`, { marker: view.marker, ...input }).then(() => refreshViews())
             }
           />
           <Sure

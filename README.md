@@ -9,7 +9,7 @@
 
 You define the kinds of things that exist and what to record about each, whether that's contacts, events, blog posts, songs or craft projects. Small, self-hosted and open source.
 
-**Status: early development.** You can set it up, invite people, define what you want to keep track of, and add entries that link to each other. Text is written in an editor with formatting, and can link to other entries. Any entry can have running notes, and fields that remember every past value. Pictures, sound, video and other files can be added to fields, texts and notes. Lists can be filtered, sorted, grouped, searched and saved as views to share. Every entry keeps its earlier versions, which say what changed and can be brought back. The finishing touches are still to come. The full design is in [SPEC.md](SPEC.md), and the first version is being built in the order set out in [docs/phase-1.md](docs/phase-1.md).
+**Status: early development.** You can set it up, invite people, define what you want to keep track of, and add entries that link to each other. Text is written in an editor with formatting, and can link to other entries. Any entry can have running notes, and fields that remember every past value. Pictures, sound, video and other files can be added to fields, texts and notes. Lists can be filtered, sorted, grouped, searched and saved as views to share. Every entry keeps its earlier versions, which say what changed and can be brought back. The home screen shows what each person puts on it, and the name, logo and colour are yours to choose. That is everything planned for the first phase. Sending, calendars, and import and export come next. The full design is in [SPEC.md](SPEC.md), and it is built in the order set out in [docs/phase-1.md](docs/phase-1.md) and [docs/phase-2.md](docs/phase-2.md).
 
 ## What it will do
 
@@ -35,6 +35,12 @@ docker compose up -d --build
 
 Then open http://localhost:3000. It asks for a setup code, which `docker compose logs pocketorganizer` shows. Settings, backups and updates are covered in [docs/running.md](docs/running.md).
 
+| To read on | |
+|---|---|
+| [Guide](docs/guide.md) | A short tour for anyone who uses it |
+| [Themes](docs/themes.md) | Changing how it looks, and making your own |
+| [API](docs/api.md) | Every address, for connecting other programs. It may still change |
+
 ## Work on it
 
 You need Node.js 24 or newer. [AGENTS.md](AGENTS.md) explains how the code is arranged and which rules it follows, for people and AI agents alike.
@@ -48,6 +54,7 @@ npm run dev
 |---|---|
 | `npm run dev` | Runs the app and updates it as you edit. `/parts` shows every part of the interface |
 | `npm run check` | Checks types, formatting and code rules |
+| `npm run api` | Writes [docs/api.md](docs/api.md) again |
 | `npm test` | Runs the tests on SQLite and PostgreSQL. Nothing to install |
 | `npm run test:browser` | Tests the built app in a browser. Run `npx playwright install chromium` once first |
 | `npm run test:container` | Builds the image and tests it. Needs Docker |

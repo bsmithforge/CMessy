@@ -143,6 +143,7 @@ export function TypeIcon({ icon, color, className }: { icon: string; color: stri
   return (
     <span
       aria-hidden
+      data-slot="type-icon"
       data-tone={color}
       className={cn(
         'flex size-6 shrink-0 items-center justify-center rounded-md bg-(--tone-soft) text-sm leading-none text-(--tone) [&_svg]:size-[60%]!',

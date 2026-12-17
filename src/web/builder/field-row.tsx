@@ -10,6 +10,7 @@ import { Button } from '../parts/button.tsx'
 import { FieldError } from '../parts/field.tsx'
 import { problemText } from '../parts/form.tsx'
 import { Input } from '../parts/input.tsx'
+import { panel } from '../parts/panel.tsx'
 import { kindIcons } from './kinds.tsx'
 
 export function FieldRow({
@@ -45,10 +46,11 @@ export function FieldRow({
   return (
     <div
       data-field={field.id}
-      className={cn(
-        'rounded-xl border bg-card',
-        problems.length > 0 && 'border-destructive ring-3 ring-destructive/20',
+      {...panel(
+        'row',
+        'rounded-xl p-0 data-invalid:border-destructive data-invalid:ring-3 data-invalid:ring-destructive/20',
       )}
+      {...(problems.length ? { 'data-invalid': true } : {})}
     >
       <div className="flex items-center gap-1.5 p-2">
         {handle}

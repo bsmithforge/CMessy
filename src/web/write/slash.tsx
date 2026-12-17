@@ -144,6 +144,7 @@ export function Slash({ editor, onKey, onLink, onFile }: Props) {
             finalFocus={false}
             id={id}
             role="listbox"
+            data-slot="popover"
             aria-label={t('write.add')}
             className="max-h-[min(20rem,var(--available-height))] w-56 overflow-y-auto rounded-lg bg-popover p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none"
             onMouseDown={event => event.preventDefault()}
@@ -155,6 +156,7 @@ export function Slash({ editor, onKey, onLink, onFile }: Props) {
                 key={option.name}
                 id={`${id}-${i}`}
                 role="option"
+                data-slot="option"
                 aria-selected={i === chosen}
                 className="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 aria-selected:bg-accent [&_svg]:size-4 [&_svg]:shrink-0"
                 onPointerMove={() => show(found, i)}

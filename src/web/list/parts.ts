@@ -17,17 +17,18 @@ import {
   type Shape,
 } from '../../shared/views.ts'
 import { ask } from '../api.ts'
-import { useWords } from '../entry/value.tsx'
+import { useWords } from '../entry/words.ts'
 import { formatDate, formatWhen } from '../text/format.ts'
 
 export type Named = Part & { name: string }
 
 /** Every field of a type, those that only some of its entries have, and what is known about any entry. */
-export function useParts(type: EntryType): Named[] {
+export function useParts(type: EntryType, withExtras = true): Named[] {
   const { t } = useTranslation()
   const { data } = useQuery({
     queryKey: ['entries', 'extra-fields', type.id],
     queryFn: () => ask<List<ExtraPart>>(`/types/${type.id}/extra-fields`),
+    enabled: withExtras,
   })
   const extras = data?.items ?? []
   const all = partsOf(type, extras)

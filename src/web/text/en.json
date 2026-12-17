@@ -13,9 +13,13 @@
   },
   "theme": {
     "label": "Light or dark",
+    "labelAll": "Light, dark or a theme",
     "system": "Same as this device",
     "light": "Light",
-    "dark": "Dark"
+    "dark": "Dark",
+    "themes": "Theme",
+    "usual": "The usual one",
+    "sounds": "Sounds"
   },
   "unreachable": {
     "title": "The server isn't answering",
@@ -72,6 +76,7 @@
     "submit": "Save and sign in"
   },
   "menu": {
+    "skip": "Skip to the content",
     "label": "Menu",
     "open": "Open menu",
     "home": "Home",
@@ -79,14 +84,40 @@
     "account": "Your account",
     "signOut": "Sign out",
     "addType": "Add a type",
-    "search": "Search"
+    "search": "Search",
+    "settings": "Settings",
+    "activity": "Activity"
   },
   "home": {
     "title": "Home",
     "empty": "Nothing to keep track of yet",
     "emptyHint": "Start by saying what you want to keep track of. It can be anything: people, songs, recipes, repairs. You decide what to write down about each one, and can change that later.",
     "emptyHintOthers": "There's nothing here that you can see yet. Someone who can change types or manage members can help.",
-    "invite": "Invite people"
+    "invite": "Invite people",
+    "arrange": "Arrange",
+    "arrangeHint": "Only you see your home screen. Choose what is on it, and drag it into order.",
+    "bare": "Your home screen is empty. Press Arrange to put something on it.",
+    "more": "Something else to show",
+    "add": "Add it",
+    "remove": "Take {{name}} off the home screen",
+    "wide": "Full width",
+    "wideOf": "{{name}}: full width",
+    "startAgain": "Start again",
+    "viewOf": "{{type}}: {{name}}",
+    "goneFrom": "{{type}}: a view that is gone",
+    "seeAll": "See all {{count}}",
+    "recent": "Recent changes",
+    "nothingRecent": "Nothing has changed lately.",
+    "did": {
+      "entry_added": "{{name}} added it",
+      "entry_changed": "{{name}} changed it",
+      "entry_restored": "{{name}} took it out of the trash",
+      "version_restored": "{{name}} went back to an earlier version",
+      "log_added": "{{name}} added to its log",
+      "log_corrected": "{{name}} corrected its log"
+    },
+    "makeItYours": "Choose a logo and colour",
+    "allActivity": "See everything that happened"
   },
   "notFound": {
     "title": "Nothing here",
@@ -130,7 +161,8 @@
     "remove": "Remove {{name}}",
     "removeHint": "They're signed out at once and can't come back without a new invitation. Their name stays on their work.",
     "removeSure": "Remove {{name}}?",
-    "keep": "Keep"
+    "keep": "Keep",
+    "activity": "What {{name}} did"
   },
   "links": {
     "copy": "Copy",
@@ -454,7 +486,9 @@
     "deleteLinkedMany_one": "More than {{count}} other entry links to it.",
     "deleteLinkedMany_other": "More than {{count}} other entries link to it.",
     "restore": "Restore",
-    "purgeHint": "Everything written in it is gone at once, and links to it disappear. It can't be brought back. Backups you made earlier still have it."
+    "purgeHint": "Everything written in it is gone at once, and links to it disappear. It can't be brought back. Backups you made earlier still have it.",
+    "alsoOpen_one": "{{names}} also has this open",
+    "alsoOpen_other": "{{names}} also have this open"
   },
   "files": {
     "file": "File",
@@ -586,7 +620,7 @@
     "notLoaded": "The editor couldn't be loaded. Reload the page when you have a connection again. The text itself is safe.",
     "placeholder": "Write here, or type / to add something",
     "toolbar": "Formatting",
-    "style": "Style",
+    "styleNow": "Style: {{name}}",
     "bold": "Bold",
     "italic": "Italic",
     "strike": "Crossed out",
@@ -757,6 +791,82 @@
     "gift": "Gift",
     "list-checks": "Checklist"
   },
+  "activity": {
+    "title": "Activity",
+    "about": "What it is about",
+    "everything": "Everything",
+    "subjects": {
+      "entries": "Entries",
+      "types": "Types",
+      "people": "People",
+      "settings": "Settings"
+    },
+    "byEveryone": "Show everyone",
+    "nothing": "Nothing has happened yet.",
+    "kept": "Who signed in is kept for {{count}} days. Everything else is kept for good.",
+    "nobody": "Someone on the server",
+    "gone": "No longer here",
+    "settings": {
+      "name": "the name",
+      "logo": "the logo",
+      "color": "the colour",
+      "timeZone": "the time zone",
+      "versions": "how many versions are kept"
+    },
+    "did": {
+      "entry_added": "{{name}} added it",
+      "entry_changed": "{{name}} changed it",
+      "entry_trashed": "{{name}} put it in the trash",
+      "entry_restored": "{{name}} took it out of the trash",
+      "version_restored": "{{name}} went back to an earlier version",
+      "entry_deleted": "{{name}} deleted it for good",
+      "entry_deleted_late": "Deleted after 30 days in the trash",
+      "log_added": "{{name}} added to its log",
+      "log_corrected": "{{name}} corrected its log",
+      "log_removed": "{{name}} took something out of its log",
+      "log_restored": "{{name}} put something back into its log",
+      "log_deleted": "{{name}} deleted something in its log for good",
+      "type_added": "{{name}} added this type",
+      "type_changed": "{{name}} changed this type",
+      "type_removed": "{{name}} deleted a type",
+      "field_converted": "{{name}} turned a field into another kind",
+      "field_deleted": "{{name}} deleted a field for good",
+      "setup": "{{name}} set this place up",
+      "signed_in": "Signed in",
+      "invited": "{{name}} invited them",
+      "invitation_cancelled": "{{name}} cancelled the invitation",
+      "joined": "{{name}} joined",
+      "access_changed": "{{name}} changed what they may do",
+      "person_removed": "{{name}} removed them",
+      "password_link_made": "{{name}} made a link for a new password",
+      "password_link_cancelled": "{{name}} cancelled the link for a new password",
+      "password_changed": "Chose a new password",
+      "account_changed": "Changed their name or email",
+      "settings_changed": "{{name}} changed {{what}}"
+    }
+  },
+  "settings": {
+    "title": "Settings",
+    "notAllowed": "You don't have permission to change the settings.",
+    "logo": "Logo",
+    "logoHint": "It is shown beside the name, on the sign-in page and in the browser tab. Anyone who can open the sign-in page can see it.",
+    "chooseLogo": "Choose a picture",
+    "removeLogo": "Use the usual one",
+    "noPicture": "This can't be opened as a picture. Try a PNG, JPEG or SVG.",
+    "rest": "Everything else",
+    "name": "Name",
+    "nameHint": "What this place is called, such as a business, a project or a family.",
+    "color": "Colour",
+    "colorHint": "The colours of every screen follow from this one, in light and dark.",
+    "ownColor": "The usual one",
+    "otherColor": "Any other colour",
+    "timeZone": "Time zone",
+    "timeZoneHint": "Times are shown as they are there, unless one has its own time zone.",
+    "versions": "Earlier versions",
+    "versionsOf": "Keep {{count}} of each entry",
+    "versionsHint": "More of them take more space.",
+    "fewerVersions": "Where an entry has more than {{count}}, the oldest are deleted for good within an hour of saving."
+  },
   "problems": {
     "unexpected": "Something went wrong. The details are in the server's log.",
     "too_large": "This is too large to send.",
@@ -834,7 +944,8 @@
     "invalid_value_log_text": "This is too long. Up to 10,000 characters fit.",
     "invalid_value_log_links": "A note can link to up to 50 entries that you can see.",
     "invalid_value_log_field": "This field has only one value now. Reload the page to see it.",
-    "unknown_name_log_field": "This field was removed. Reload the page to see what is left."
+    "unknown_name_log_field": "This field was removed. Reload the page to see what is left.",
+    "required_name": "Enter a name."
   },
   "list": {
     "search": "Search in these",

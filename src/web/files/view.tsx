@@ -14,6 +14,7 @@ import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { contentOf, type FileInfo, shownAs } from '../../shared/files.ts'
 import { useFile } from '../api.ts'
+import { panel } from '../parts/panel.tsx'
 import { formatSize } from '../text/format.ts'
 import { FileDetails } from './details.tsx'
 import { roomFor } from './room.ts'
@@ -50,16 +51,22 @@ export function Files({ ids }: { ids: string[] }) {
 }
 
 /** Something to press that shows everything about a file. */
-export function Details({ file, children, className }: { file: FileInfo; children: ReactNode; className: string }) {
+export function Details({
+  file,
+  children,
+  className = '',
+  ...props
+}: React.ComponentProps<'button'> & { file: FileInfo }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   return (
     <>
       <button
+        {...props}
         type="button"
         aria-label={t('files.about', { name: file.description || file.name })}
         aria-haspopup="dialog"
-        className={`outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${className}`}
+        className={`outline-none focus-visible:ring-2 focus-visible:ring-ring ${className}`}
         onClick={() => setOpen(true)}
       >
         {children}
@@ -117,10 +124,7 @@ function FileView({ id, most }: { id: string; most: string }) {
       </Details>
     )
   return (
-    <Details
-      file={file}
-      className="flex max-w-full items-center gap-2 rounded-lg border bg-card px-3 py-2 text-start text-sm hover:bg-muted"
-    >
+    <Details file={file} {...panel('row', 'flex max-w-full items-center gap-2 py-2 text-start text-sm hover:bg-muted')}>
       <IconOfFile type={file.type} />
       <span className="min-w-0 truncate">{file.name}</span>
       <span className="shrink-0 text-muted-foreground">{formatSize(file.size)}</span>

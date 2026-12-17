@@ -7,6 +7,7 @@ import { useTypes } from '../api.ts'
 import { SearchBox } from '../list/search-box.tsx'
 import { ProblemText } from '../parts/form.tsx'
 import { ShowMore, useList } from '../parts/list.tsx'
+import { panel } from '../parts/panel.tsx'
 import { TypeIcon } from '../parts/type-icon.tsx'
 import { Page } from './shell.tsx'
 
@@ -30,11 +31,11 @@ export function SearchScreen() {
       <ProblemText error={list.error} />
       {text && list.items?.length === 0 && <p role="status">{t('search.nothing')}</p>}
       {text && list.items && list.items.length > 0 && (
-        <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+        <ul {...panel('list', 'overflow-hidden')}>
           {list.items.map(each => {
             const type = types.find(({ id }) => id === each.type)
             return (
-              <li key={each.id}>
+              <li key={each.id} data-slot="line">
                 <Link
                   to="/entries/$id"
                   params={{ id: each.id }}

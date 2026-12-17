@@ -3,9 +3,6 @@
 import type { Entry, ExtraField, Linked, Trace, Values } from './entries.ts'
 import type { Kind } from './types.ts'
 
-/** How many versions are kept of each entry. Older ones are removed after a while. */
-export const mostVersions = 50
-
 /** What happened to one field. */
 export interface Change {
   /** The ID of the field, and what it is called now. */
@@ -41,6 +38,8 @@ export interface History {
   type: string
   items: VersionItem[]
   next: null
+  /** How many are kept. Older ones are removed after a while. */
+  most: number
   /** Whether there were more once. */
   isCut: boolean
   linked: Linked[]

@@ -2,6 +2,7 @@
 
 import type { ColumnType, Generated } from 'kysely'
 import type { Access, Role } from '../../shared/access.ts'
+import type { Widget } from '../../shared/home.ts'
 import type { Shape } from '../../shared/views.ts'
 import type { StoredExtra } from './entries.ts'
 import type { Content, RevisionKind } from './history.ts'
@@ -58,7 +59,20 @@ export interface Tables {
   }
   rate_limits: { key: string; count: number; until: string }
 
-  brands: { id: string; name: string; time_zone: string; default_language: string; created_at: string }
+  brands: {
+    id: string
+    name: string
+    time_zone: string
+    default_language: string
+    created_at: string
+    color: string | null
+    /** The ID of a file. */
+    logo: string | null
+    /** How many versions are kept of each entry. */
+    versions: Generated<number>
+    /** Goes up with each change of the settings, apart from the logo. */
+    marker: Generated<number>
+  }
   members: {
     brand_id: string
     user_id: string
@@ -204,6 +218,11 @@ export interface Tables {
     shape: Json<Shape>
     marker: number
     created_at: string
+  }
+  homes: {
+    brand_id: string
+    user_id: string
+    widgets: Json<Widget[]>
   }
 
   activity: {

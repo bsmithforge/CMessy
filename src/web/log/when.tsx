@@ -43,7 +43,7 @@ export function When({
           <Input
             id={id}
             type="date"
-            className="w-36 bg-card"
+            className="w-36"
             aria-label={t('log.day')}
             max={today()}
             value={day}
@@ -53,7 +53,7 @@ export function When({
           />
           <Input
             type="time"
-            className="w-28 bg-card"
+            className="w-28"
             aria-label={t('log.time')}
             value={time}
             onChange={({ target }) => target.validity.badInput || set(day, target.value)}

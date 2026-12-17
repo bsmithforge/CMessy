@@ -48,6 +48,7 @@ const isUsed = ({ or, exists, selectFrom }: From) =>
     exists(selectFrom('file_uses').select('file_id').whereRef('file_uses.file_id', '=', 'files.id')),
     exists(selectFrom('log_files').select('file_id').whereRef('log_files.file_id', '=', 'files.id')),
     exists(selectFrom('revision_files').select('file_id').whereRef('revision_files.file_id', '=', 'files.id')),
+    exists(selectFrom('brands').select('logo').whereRef('brands.logo', '=', 'files.id')),
   ])
 
 /** One that is about to be deleted counts as gone. */
@@ -125,8 +126,8 @@ export async function describeFiles(db: Database, ids: Iterable<string>): Promis
   return all.flatMap(each => found.get(each) ?? [])
 }
 
-export const hashOf = (db: Database, id: string) =>
-  db.selectFrom('files').select('hash').where('id', '=', id).executeTakeFirstOrThrow()
+export const contentOf = (db: Database, id: string) =>
+  db.selectFrom('files').select(['name', 'type', 'size', 'hash']).where('id', '=', id).executeTakeFirstOrThrow()
 
 export const changeFile = (db: Database, id: string, change: { name?: string; description?: string }) =>
   db.updateTable('files').set(change).where('id', '=', id).execute()
@@ -216,6 +217,7 @@ export async function giveUpFile(db: Database, id: string) {
   await db.deleteFrom('file_uses').where('file_id', '=', id).execute()
   await db.deleteFrom('log_files').where('file_id', '=', id).execute()
   await db.deleteFrom('revision_files').where('file_id', '=', id).execute()
+  await db.updateTable('brands').set({ logo: null }).where('logo', '=', id).execute()
   await db.updateTable('files').set({ remove_at: new Date().toISOString() }).where('id', '=', id).execute()
 }
 

@@ -10,6 +10,7 @@ import { ask, queries, send } from '../api.ts'
 import { Button } from '../parts/button.tsx'
 import { FieldError } from '../parts/field.tsx'
 import { problemsIn, problemText } from '../parts/form.tsx'
+import { panel } from '../parts/panel.tsx'
 import { kindIcons } from './kinds.tsx'
 
 interface Adopted {
@@ -54,7 +55,7 @@ export function Repeated({
         <p className="text-sm text-muted-foreground">{t(disabled ? 'convert.saveFirst' : 'repeated.hint')}</p>
       </div>
       {repeated.length > 0 && (
-        <ul className="divide-y rounded-xl border bg-card">
+        <ul {...panel('list')}>
           {repeated.map(each => {
             const Icon = kindIcons[each.kind]
             return (

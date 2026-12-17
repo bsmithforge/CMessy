@@ -156,6 +156,7 @@ export default function Editor({
         attributes: {
           role: 'textbox',
           'aria-multiline': 'true',
+          'data-slot': 'text',
           class: `formatted outline-none ${simple ? 'min-h-16 px-2.5 py-2' : 'min-h-40 px-7 py-3 sm:px-8'}`,
           ...(JSON.parse(now) as Record<string, string>),
         },
@@ -191,6 +192,7 @@ export default function Editor({
   const links = { editor, linked, onPicked, self }
   return (
     <div
+      data-slot="editor"
       data-invalid={attributes['aria-invalid']}
       className="rounded-lg border border-input bg-card focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 data-invalid:border-destructive"
     >

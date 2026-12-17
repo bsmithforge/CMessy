@@ -33,13 +33,18 @@ export function Entrance({
       <header className="flex justify-end p-3">
         <ThemeMenu />
       </header>
-      <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 px-6 pt-4 pb-24">
+      <main
+        data-slot="entrance"
+        className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 px-6 pt-4 pb-24"
+      >
         <div className="flex flex-col gap-3">
           <div className="flex items-center gap-2.5">
             <Mark className="size-8" />
             <span className="font-heading font-medium">{place}</span>
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+          <h1 data-slot="page-title" className="text-2xl font-semibold tracking-tight">
+            {title}
+          </h1>
           {intro && <p className="text-muted-foreground">{intro}</p>}
         </div>
         {children}

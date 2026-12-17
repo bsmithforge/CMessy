@@ -55,8 +55,11 @@ export function Toolbar({ editor, simple, onLink, onFile }: Props) {
       onClick={() => blocks[name].run(editor)}
     />
   )
+  const styleName =
+    level && level > 3 ? t('write.heading', { level }) : t(style ? `write.blocks.${style}` : 'write.blocks.text')
   return (
     <Base.Root
+      data-slot="toolbar"
       aria-label={t('write.toolbar')}
       className="flex flex-wrap items-center gap-0.5 border-b bg-card p-1"
       // Otherwise the text would lose the focus, and on a phone the keyboard would close.
@@ -67,14 +70,9 @@ export function Toolbar({ editor, simple, onLink, onFile }: Props) {
           <Choose
             editor={editor}
             disabled={inTable}
-            trigger={
-              <span className="min-w-20 text-start">
-                {level && level > 3
-                  ? t('write.heading', { level })
-                  : t(style ? `write.blocks.${style}` : 'write.blocks.text')}
-              </span>
-            }
-            label={t('write.style')}
+            trigger={<span className="min-w-20 text-start">{styleName}</span>}
+            // The name says what is shown too, for those who say what they see to press it.
+            label={t('write.styleNow', { name: styleName })}
           >
             <DropdownMenuRadioGroup value={level && level > 3 ? '' : (style ?? '')}>
               {styles.map(name => (

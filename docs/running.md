@@ -63,7 +63,7 @@ This works while PocketOrganizer is running:
 docker compose exec pocketorganizer pocketorganizer backup
 ```
 
-It prints the name of the backup, such as `2026-12-15-193012`. The backup is a folder with the database, the uploads and the app secret. It is still on the same disk as everything else, so copy it somewhere safe, starting with your own home folder:
+It says where it saved the backup, such as `Backup saved in /data/backups/2026-12-15-193012`. The last part is its name. The backup is a folder with the database, the uploads, the themes and the app secret. It is still on the same disk as everything else, so copy it somewhere safe, starting with your own home folder:
 
 ```sh
 docker compose cp pocketorganizer:/data/backups/2026-12-15-193012 ~/
@@ -88,6 +88,16 @@ What was there before is set aside, not deleted. The command prints where.
 ```sh
 docker compose run --rm -v ~/2026-12-15-193012:/backup:ro pocketorganizer restore /backup
 ```
+
+## Themes
+
+A theme changes how everything looks, for those who choose it. Put its folder in `themes` in the data folder, and it appears in the menu with light and dark, without a restart:
+
+```sh
+docker compose cp ~/my-theme pocketorganizer:/data/themes/
+```
+
+Only add themes you trust. [themes.md](themes.md) says why, and how to make one.
 
 ## Update
 

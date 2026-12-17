@@ -44,6 +44,11 @@ export interface Brand {
   id: string
   name: string
   timeZone: string
+  color: string | null
+  /** The ID of a file. */
+  logo: string | null
+  versions: number
+  marker: number
 }
 
 /** The brands someone belongs to, oldest first. */
@@ -51,7 +56,8 @@ export async function brandsOf(db: Database, user: string): Promise<Brand[]> {
   return db
     .selectFrom('members')
     .innerJoin('brands', 'brands.id', 'members.brand_id')
-    .select(['brands.id', 'brands.name', 'brands.time_zone as timeZone'])
+    .select(['brands.id', 'brands.name', 'brands.time_zone as timeZone', 'brands.color', 'brands.logo'])
+    .select(['brands.versions', 'brands.marker'])
     .where('members.user_id', '=', user)
     .orderBy('brands.id')
     .execute()
@@ -120,4 +126,4 @@ export async function addBrand(db: Database, { name, timeZone }: { name: string;
 }
 
 export const firstBrand = (db: Database) =>
-  db.selectFrom('brands').select(['id', 'name']).orderBy('id').limit(1).executeTakeFirst()
+  db.selectFrom('brands').select(['id', 'name', 'color', 'logo']).orderBy('id').limit(1).executeTakeFirst()

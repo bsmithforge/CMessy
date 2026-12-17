@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { PlusIcon } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { can, covers, startingAccess } from '../../shared/access.ts'
 import type { Invitation, Member, NewLink } from '../../shared/people.ts'
@@ -10,9 +10,10 @@ import { queries, send, useTypes } from '../api.ts'
 import { AccessEditor, RoleName, within } from '../parts/access-editor.tsx'
 import { Button } from '../parts/button.tsx'
 import { CopyLink } from '../parts/copy-link.tsx'
-import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle } from '../parts/dialog.tsx'
+import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../parts/dialog.tsx'
 import { Form, ProblemText, TextField } from '../parts/form.tsx'
 import { ShowMore, useList } from '../parts/list.tsx'
+import { panel } from '../parts/panel.tsx'
 import { Page, useMe } from './shell.tsx'
 
 /** When a link runs out, in words. */
@@ -28,7 +29,6 @@ export function useWhen() {
 export function People() {
   const { t } = useTranslation()
   const { person, access } = useMe()
-  const [inviting, setInviting] = useState(false)
   const { data: types } = useTypes()
   const members = useList<Member>('people', '/members')
   const invitations = useList<Invitation>('people', '/invitations')
@@ -44,10 +44,16 @@ export function People() {
     <Page
       title={t('people.title')}
       actions={
-        <Button onClick={() => setInviting(true)}>
-          <PlusIcon data-icon="inline-start" />
-          {t('people.invite')}
-        </Button>
+        // With its own button, closing it brings the keyboard back there.
+        <Dialog>
+          <DialogTrigger render={<Button />}>
+            <PlusIcon data-icon="inline-start" />
+            {t('people.invite')}
+          </DialogTrigger>
+          <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-xl">
+            {types && <Invite types={types} />}
+          </DialogContent>
+        </Dialog>
       }
     >
       <Section title={t('people.here')} list={members}>
@@ -81,11 +87,6 @@ export function People() {
           ))}
         </Section>
       )}
-      <Dialog open={inviting} onOpenChange={setInviting}>
-        <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-xl">
-          {types && <Invite types={types} />}
-        </DialogContent>
-      </Dialog>
     </Page>
   )
 }
@@ -103,7 +104,11 @@ function Section({
     <section className="flex flex-col gap-3">
       <h2 className="font-medium">{title}</h2>
       <ProblemText error={list.error} />
-      {!list.error && <ul className="divide-y overflow-hidden rounded-xl border bg-card">{children}</ul>}
+      {!list.error && (
+        <ul tabIndex={-1} {...panel('list', 'overflow-hidden outline-none')}>
+          {children}
+        </ul>
+      )}
       <ShowMore list={list} />
     </section>
   )
@@ -113,7 +118,16 @@ function Waiting({ invitation }: { invitation: Invitation }) {
   const { t } = useTranslation()
   const when = useWhen()
   const { id, email, access, expires, madeBy, canChange } = invitation
-  const refresh = () => queries.invalidateQueries({ queryKey: ['people', '/invitations'] })
+  const row = useRef<HTMLLIElement>(null)
+  const refresh = async () => {
+    const list = row.current?.parentElement
+    await queries.invalidateQueries({ queryKey: ['people', '/invitations'] })
+    // This line may be gone now, and the keyboard with it. It goes on from the list, or the screen.
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body)
+        (list?.isConnected ? list : document.querySelector('main'))?.focus({ preventScroll: true })
+    })
+  }
   const [link, setLink] = useState<NewLink>()
   const replace = useMutation({
     mutationFn: () => send<NewLink>('POST', `/invitations/${id}/replace`),
@@ -127,7 +141,7 @@ function Waiting({ invitation }: { invitation: Invitation }) {
   }
 
   return (
-    <li className="flex flex-col gap-2 px-4 py-3">
+    <li ref={row} className="flex flex-col gap-2 px-4 py-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <span className="flex min-w-0 flex-1 basis-48 flex-col">
           <span className="truncate font-medium">{email}</span>

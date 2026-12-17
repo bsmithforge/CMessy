@@ -55,7 +55,6 @@ export function FileText({
       </FieldLabel>
       <Input
         id={id}
-        className="bg-card"
         autoComplete="off"
         maxLength={mostOfFile[part]}
         value={typed ?? file[part]}

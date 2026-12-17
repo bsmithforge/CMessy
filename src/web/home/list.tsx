@@ -1,0 +1,116 @@
+// The first few entries of a type or of one of its views.
+
+import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
+import { PlusIcon } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import type { List } from '../../shared/people.ts'
+import type { EntryType } from '../../shared/types.ts'
+import { canShow, emptyShape, type Shape, type View } from '../../shared/views.ts'
+import { ask, useTypes } from '../api.ts'
+import { useEntries } from '../list/entries.ts'
+import { findPart, startingColumns, useCell, useParts } from '../list/parts.ts'
+import { asButton } from '../parts/button.tsx'
+import { ProblemText } from '../parts/form.tsx'
+import { TypeIcon } from '../parts/type-icon.tsx'
+import { Frame, lead, line, Waiting } from './frame.tsx'
+import type { Of } from './widgets.ts'
+
+const most = 5
+
+/** The views of every type at once, because a home screen often has several. */
+export const useAllViews = () =>
+  useQuery({ queryKey: ['views'], queryFn: () => ask<List<View>>('/views'), select: ({ items }) => items })
+
+export function ListWidget({ widget }: { widget: Of<'list'> }) {
+  const type = useTypes().data?.find(each => each.id === widget.type)
+  const { data: views, error } = useAllViews()
+  const view = views?.find(each => each.id === widget.view)
+  if (!type) return null
+  if (widget.view && !view) return <NoView type={type} error={error} isLoading={!views} />
+  return <Entries type={type} view={view} wide={widget.wide} />
+}
+
+const icon = (type: EntryType) => <TypeIcon {...type} className="size-6 shrink-0 rounded" />
+
+function NoView({ type, error, isLoading }: { type: EntryType; error: Error | null; isLoading: boolean }) {
+  const { t } = useTranslation()
+  return (
+    <Frame kind="list" icon={icon(type)} title={type.plural}>
+      <div className="px-4 text-muted-foreground">
+        {error ? <ProblemText error={error} /> : !isLoading && t('views.gone')}
+      </div>
+      {isLoading && <Waiting lines={most} />}
+    </Frame>
+  )
+}
+
+function Entries({ type, view, wide }: { type: EntryType; view: View | undefined; wide: boolean | undefined }) {
+  const { t } = useTranslation()
+  const shape: Shape = view?.shape ?? emptyShape
+  const list = useEntries(type.id, { ...shape, group: null }, '', true, most)
+  // Fields that only some entries have are never shown unless a view asks for them.
+  const parts = useParts(type, view !== undefined)
+  const cell = useCell(type)
+  // What it is sorted by says most about why these are the first.
+  const columns = [...new Set([...shape.sort.map(each => each.field), ...(shape.columns ?? startingColumns(type))])]
+    .flatMap(ref => findPart(parts, ref) ?? [])
+    .filter(canShow)
+    .slice(0, wide ? 3 : 1)
+  const address = { params: { key: type.key }, search: view ? { view: view.id } : {} }
+  const canEdit = type.level === 'edit'
+  return (
+    <Frame
+      kind="list"
+      icon={icon(type)}
+      title={
+        <Link to="/t/$key" {...address} className="hover:underline">
+          {view ? view.name : type.plural}
+        </Link>
+      }
+      action={
+        canEdit && (
+          <Link
+            to="/entries/$id"
+            params={{ id: 'new' }}
+            search={{ type: type.key }}
+            aria-label={t('entry.add', { name: type.name })}
+            title={t('entry.add', { name: type.name })}
+            {...asButton({ variant: 'ghost', size: 'icon-sm' })}
+          >
+            <PlusIcon />
+          </Link>
+        )
+      }
+    >
+      {list.error ? (
+        <div className="px-4">
+          <ProblemText error={list.error} />
+        </div>
+      ) : !list.items ? (
+        <Waiting lines={Math.min(type.entries || 1, most)} />
+      ) : list.items.length ? (
+        <ul>
+          {list.items.map(entry => {
+            const said = columns.map(part => cell(part, entry)).filter(Boolean)
+            return (
+              <li key={entry.id} data-slot="line" className={line}>
+                <Link to="/entries/$id" params={{ id: entry.id }} className={lead}>
+                  {entry.title || t('entry.untitled')}
+                </Link>
+                {said.length > 0 && <span className="max-w-1/2 truncate">{said.join(' · ')}</span>}
+              </li>
+            )
+          })}
+        </ul>
+      ) : (
+        <p className="px-4 text-muted-foreground">{t(view ? 'list.nothingFits' : 'entry.none')}</p>
+      )}
+      {list.total !== undefined && list.total > most && (
+        <Link to="/t/$key" {...address} className="self-start px-4 text-link hover:underline">
+          {t('home.seeAll', { count: list.total })}
+        </Link>
+      )}
+    </Frame>
+  )
+}

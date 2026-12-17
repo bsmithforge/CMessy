@@ -16,7 +16,8 @@ test('sets up a new install, and signs out and in again', async ({ page }) => {
   await page.goto('/members')
   await expect(page).toHaveTitle('Set this up')
   await page.getByRole('button', { name: 'Create account' }).click()
-  await expect(page.getByText('This is needed.')).toHaveCount(3)
+  await expect(page.getByText('This is needed.')).toHaveCount(2)
+  await expect(page.getByText('Enter a name.')).toHaveCount(1)
   await expect(page.getByLabel('Setup code')).toBeFocused()
 
   await page.getByLabel('Setup code').fill('a wrong code')

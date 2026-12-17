@@ -1,7 +1,7 @@
 // One person: what they may do, helping them back in, and removing them.
 
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useNavigate, useParams } from '@tanstack/react-router'
+import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Access } from '../../shared/access.ts'
@@ -23,6 +23,7 @@ import {
   DialogTrigger,
 } from '../parts/dialog.tsx'
 import { ProblemText } from '../parts/form.tsx'
+import { panel } from '../parts/panel.tsx'
 import { useWhen } from './people.tsx'
 import { Back, NotFound, Page, useMe } from './shell.tsx'
 
@@ -42,7 +43,13 @@ export function PersonScreen() {
   const isMe = id === me.person.id
   return (
     <Page title={name} before={<Back to="/members">{t('person.back')}</Back>}>
-      <p className="-mt-6 text-muted-foreground">{email}</p>
+      <p className="-mt-6 text-muted-foreground">
+        {email}
+        <br />
+        <Link to="/activity" search={{ by: id }} className="text-sm text-link hover:underline">
+          {t('person.activity', { name })}
+        </Link>
+      </p>
       {!canChange && (
         <p className="rounded-lg bg-muted px-4 py-3 text-sm">
           {isMe ? t('person.yourself') : t('person.more', { name })}
@@ -95,7 +102,7 @@ function AccessForm({
       />
       <ProblemText error={save.error} />
       {changed && (
-        <div className="sticky bottom-4 flex gap-2 rounded-xl border bg-card p-3 shadow-lg">
+        <div {...panel('bar')}>
           <Button disabled={save.isPending} onClick={() => save.mutate()}>
             {t('save')}
           </Button>

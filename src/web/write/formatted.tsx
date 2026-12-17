@@ -214,5 +214,9 @@ export const Formatted = memo(function Formatted({ text, was, linked = [] }: Pro
     )
   }
 
-  return <div className="formatted max-w-prose">{all(tree.children)}</div>
+  return (
+    <div data-slot="text" className="formatted max-w-prose">
+      {all(tree.children)}
+    </div>
+  )
 })

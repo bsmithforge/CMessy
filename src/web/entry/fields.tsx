@@ -21,7 +21,9 @@ import { DialogTrigger } from '../parts/dialog.tsx'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../parts/dropdown-menu.tsx'
 import { FieldDescription, FieldError, FieldLabel, Field as Row } from '../parts/field.tsx'
 import { problemText } from '../parts/form.tsx'
+import { goTo } from '../parts/go-to.ts'
 import { Input } from '../parts/input.tsx'
+import { panel } from '../parts/panel.tsx'
 import { Switch } from '../parts/switch.tsx'
 import { useMe } from '../screens/shell.tsx'
 import { current, type Draft, type ExtraPart, extrasOf, newId } from './draft.ts'
@@ -107,16 +109,17 @@ function RunningField({ field, form }: { field: Field; form: FormState }) {
           <span className="font-normal text-muted-foreground">{t('entry.needed')}</span>
         )}
       </FieldLabel>
-      <Running
-        id={id}
-        fieldId={field.id}
-        field={field}
-        form={form}
-        // Someone may have made it a running field while this was being typed.
-        left={mine[field.id]}
-        onLeft={() => field.id in mine && form.onDecide(field.id, 'theirs')}
-        className="rounded-lg border bg-card p-3"
-      />
+      <div {...panel('row')}>
+        <Running
+          id={id}
+          fieldId={field.id}
+          field={field}
+          form={form}
+          // Someone may have made it a running field while this was being typed.
+          left={mine[field.id]}
+          onLeft={() => field.id in mine && form.onDecide(field.id, 'theirs')}
+        />
+      </div>
       {field.help && <FieldDescription>{field.help}</FieldDescription>}
     </Row>
   )
@@ -146,7 +149,7 @@ function Clash({ part, form, children }: { part: string; form: FormState; childr
   const { by: name, theirs } = clash
   const shown = children(theirs)
   return (
-    <div role="alert" className="flex flex-col gap-2.5 rounded-lg border border-destructive/40 bg-card p-3 text-sm">
+    <div role="alert" data-invalid {...panel('row', 'flex flex-col gap-2.5 border-destructive/40 text-sm')}>
       <p className="font-medium">{t(shown ? 'entry.clash' : 'entry.clashEmptied', { name })}</p>
       {shown && <div className="max-h-60 overflow-y-auto rounded-md bg-muted px-3 py-2">{shown}</div>}
       <div className="flex flex-wrap gap-2">
@@ -170,8 +173,10 @@ export function Extras({ form, type, saved }: { form: FormState; type: EntryType
   const others = useOthers(type, saved)
   const add = (kind: Kind) => {
     const part = `extra.${newId()}`
-    form.onChange(part, { name: '', kind })
-    requestAnimationFrame(() => list.current?.querySelector<HTMLElement>(`[data-part="${part}"] input`)?.focus())
+    goTo(
+      () => form.onChange(part, { name: '', kind }),
+      () => list.current?.querySelector<HTMLElement>(`[data-part="${part}"] input`),
+    )
   }
   return (
     <section ref={list} className="flex flex-col items-start gap-3">
@@ -262,7 +267,7 @@ function ExtraRow({
     'aria-label': t('field.remove', { name: value?.name || t('field.unnamed') }),
   } as const
   return (
-    <li data-part={part} className="relative flex flex-col gap-2 rounded-xl border p-3">
+    <li data-part={part} {...panel('box', 'relative flex flex-col gap-2 bg-transparent p-3')}>
       {value && (
         <>
           <div className="flex items-center gap-2 pe-9">

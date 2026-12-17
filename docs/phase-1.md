@@ -97,6 +97,9 @@ src/
     parts/          buttons, fields, menus and so on
     builder/        where people define types
     entry/          filling in an entry
+    home/           the widgets of the home screen
+    settings/       name, logo and colour
+    theme/          choosing a theme, and its sounds
     list/           the table, its filters and its views
     editor/         formatted text
     text/           every word in the interface, for translation
@@ -143,7 +146,7 @@ Every table except the shared ones carries its brand. Links between tables inclu
 
 | Table | Holds |
 |---|---|
-| `brands` | Name, time zone, default language. The key, logo and colour come with the steps that use them |
+| `brands` | Name, logo, colour, time zone, default language, how many versions to keep, marker. The key comes with the step that uses it |
 | `members` | Person, starting role, usual access to types, levels for single types, permissions, marker |
 | `invitations` | Permissions to give, hash of the link, who made it, expires, used, cancelled |
 | `types` | Key, names, icon, colour, private, fields (JSON), switches, guidance, marker |
@@ -161,6 +164,7 @@ Every table except the shared ones carries its brand. Links between tables inclu
 | `conversions` | Type, when, what a field was and what it became |
 | `views` | Type, owner, shared, name, its shape (JSON: filters, sorting, grouping, columns), marker |
 | `activity` | When, who, what they did, to what, details |
+| `homes` | Person, the widgets on their home screen (JSON) |
 
 - **IDs** are random but sort by time. Fields and choice options have IDs too, so renaming never touches an entry.
 - **The sort copy** holds short text without capitals or accents. "Élan" then sorts beside "Elan" on both engines.
@@ -495,7 +499,7 @@ Left for later steps:
 - **Phase 2:** versions of each language.
 - **Later versions:** marking a change that isn't in any word, such as another language for a code block or another alignment in a table. The list says that the text changed, but the version doesn't show where.
 
-### 11. Finish
+### 11. Finish (done)
 
 A home screen made of widgets, name, logo and colour, themes, the activity log, showing who else has an entry open, clean-up jobs, phone layout, keyboard and screen reader checks, and a short guide. Also the API reference, described below.
 
@@ -527,6 +531,68 @@ Not included: themes that replace the parts themselves. Those would be code that
 - **It starts here and not in phase 3,** because describing about 50 addresses now is little work, and every later step then adds its own. It is marked as "may still change" until API tokens arrive.
 - **Not included yet:** a page to try requests on, and a description for each install with its own types. Those come with tokens in phase 3.
 
+**Result:** both hold. The final check was done in a container by an AI agent that had only [guide.md](guide.md), using only the interface, and all six parts worked. A person who hasn't seen PocketOrganizer should still try it once. Materia, a theme in a repository of its own, changes every screen. Trying it out showed which parts needed names of their own, and after they had them, it needed no change to the app.
+
+On both engines, 1,230 tests of the rules pass, with 132 in a real browser and 9 of the container. They also pass on real PostgreSQL and on Node 24. The checks found faults that are all fixed now. The worst ones: a note removed from a log still showed in the recent changes, letters typed straight after adding a field were lost, and the page stayed blank while the server was away. Rules were broken on purpose 32 times, one at a time. The tests noticed 31. The other, the size limit of a logo, is checked in two places, so breaking one of them changes nothing.
+
+The browser tests ran in Chrome only. Screen readers were checked through the names and roles that the browser hands them, not with a real one.
+
+Measured again on 17 December 2026, on the same laptop:
+
+| | SQLite | PostgreSQL | Limit |
+|---|---|---|---|
+| Slowest list | 87 ms | 94 ms | 150 ms |
+| Slowest search | 158 ms | 171 ms | 600 ms |
+
+Decisions made along the way:
+
+*The home screen*
+
+- **Each change is saved at once,** like everywhere else. Until someone arranges their own, it shows the first few types and the recent changes.
+- **A widget shows the first five entries** of its list and leads to the rest. Each loads by itself, so a slow one holds nothing up.
+
+*Settings*
+
+- **The logo is drawn again in the browser,** as a PNG of at most 512 pixels. An SVG therefore works without the server ever keeping one, and whatever is hidden in a photo, such as where it was taken, is gone.
+- **The colour shows on the whole screen while someone chooses.** Colours that would be too light or too dark to read are adjusted where words need it, so nobody can pick an unreadable one.
+- **The time zone can be changed too.** It was taken from the browser at setup, with no way to correct it.
+- **Between 10 and 200 versions** of each entry can be kept.
+
+*Themes*
+
+- **Names of parts are the promise,** not class names: `data-slot` on parts, `data-button` on everything that looks like a button, `data-widget` on the home screen. [themes.md](themes.md) lists them.
+- **They are read each time someone opens the app,** so adding one needs no restart.
+- **A backup holds them,** so that a copy looks the same.
+- **Anyone can load the files of a theme,** because the sign-in page uses it too. Only stylesheets, fonts, pictures and sounds are handed out.
+
+*Activity*
+
+- **Everyone gets what is about things they can see.** People who only view get changes, not what was deleted. What is gone for good can't say whether it was hidden, so only someone who sees every type hears of it.
+- **The screen is in the menu for those who manage people or settings.** Others reach it from the recent changes, to keep their menu short.
+- **Who has an entry open is only kept in memory.** A minute later it is of no use to anyone. The same question brings news of what others saved, so nobody goes on reading something old.
+
+*The API reference*
+
+- **Each address describes itself, right beside its code.** The test that tries every address as someone without access reads who may use it from there, so the two can't differ.
+- **Every answer in the tests of the rules is compared with its shape.** A name that is missing, new or misspelled fails. This would also notice something being given out that shouldn't be.
+- **`docs/api.md` is written by a test,** so it took no new tool.
+
+*Finishing*
+
+- **The first load is 220 KB, down from 257 KB.** Checking the filters in an address no longer brings the Markdown converter along. The home screen brings it to 269 KB, which is what the test measures.
+- **Files of the interface are compressed when the app is built.** Until now they were sent as they are, unless a proxy compressed them.
+- **Invitations are forgotten 90 days after they were used, cancelled or ran out,** like sign-ins. Everything else that runs out goes the next day.
+- **Every screen is checked against WCAG 2.2 AA by a test,** in light and dark, with axe. It is only used by the tests, so the app doesn't grow. It found a switch without a name and a button whose name differed from its words.
+- **The keyboard never starts again at the top.** Opening a screen puts it at the start of the content, and when what was pressed goes away, it goes on from the nearest place. Only after a page loads does the first Tab offer to skip the menu.
+- **What is typed straight after adding a field lands in it,** even within the same moment. The menu it was chosen from took the first letters before.
+
+Left for later steps:
+
+- **Phase 2:** the calendar and what is due to be sent, as widgets.
+- **Phase 3:** a page to try requests on, and a description for each install with its own types.
+- **Phase 4:** a theme for a whole brand.
+- **Later versions:** undoing a whole day's changes from the activity, and looking through it by date.
+
 Permissions are tested in every step from 3 onwards, not left to the end.
 
 ## Tests
@@ -553,28 +619,4 @@ Phase 1 is finished when someone who hasn't seen PocketOrganizer can do all of t
 
 ## Addresses used in phase 1
 
-The interface uses these. They may still change until API tokens arrive in phase 3, when `/api/v1` becomes a promise to others.
-
-| Path | Use |
-|---|---|
-| `/setup`, `/session` | First run, signing in and out |
-| `/links` | Opening and using an invitation or password link |
-| `/account` | Your own name, email and password |
-| `/invitations`, `/members` | People and permissions |
-| `/brand` | Name, logo, colour |
-| `/types` | Types and their fields |
-| `/types/{id}/extra-fields`, `/types/{id}/values` | What a list can be shaped by besides the type's own fields, and the tags and people to choose from |
-| `/types/{id}/extra-fields/adopt` | Giving a field that several entries have for themselves to the whole type |
-| `/entries`, `/entries/{id}` | List by any shape, create, read, change, move to the trash |
-| `/entries/{id}/restore`, `/entries/{id}/delete-for-good` | What can be done from the trash |
-| `/entries/{id}/log` | Reading and adding running notes and fields |
-| `/entries/{id}/log/{item}`, with `/restore` or `/delete-for-good` | Correcting or removing one, and what can be done after that |
-| `/entries/{id}/linked-from` | What links to this |
-| `/entries/{id}/history`, `/entries/{id}/history/{version}`, with `/restore` | Earlier versions, opening one, and going back to it |
-| `/views` | Saved views |
-| `/search` | Search across types |
-| `/files`, `/files/{id}` | Upload, where it is used, change its name and description |
-| `/files/{id}/content` | Opening it, whole or in part |
-| `/files/{id}/delete-for-good` | Deleting it everywhere it is used |
-| `/activity` | What happened |
-| `/health` | Whether the app and its database are working |
+[docs/api.md](api.md) lists them all. It is made from the code. They may still change until API tokens arrive in phase 3, when `/api/v1` becomes a promise to others.

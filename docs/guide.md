@@ -1,0 +1,60 @@
+# Using PocketOrganizer
+
+A short tour for anyone who uses it. How to run and back up the server is in [running.md](running.md).
+
+## Start with one kind of thing
+
+PocketOrganizer knows nothing about what you keep track of until you tell it. Each kind of thing is a **type**, such as Songs, Repairs or Animals.
+
+1. Press **Add a type** in the menu, and pick a starting point. *Blank* has only a name.
+2. Say what one of them is called, and what several are called.
+3. Add a field for each thing you want to write down, and choose its kind: a date, a number, one choice from a list, a picture, a link to another entry.
+4. Under **Try the form** you see how it will look. Press **Add this type** when you like it.
+
+Two or three fields are plenty to begin with. You can add, rename and remove fields at any time. A removed field keeps what was written in it, so you can bring it back.
+
+## Add entries
+
+Open the type and press the button that adds one, such as **Add Animal**. Everything saves by itself while you write.
+
+- **Links** connect entries, such as a song to the people who wrote it. The other entry shows it too, under *Linked from*.
+- **Something only this one needs** can be a field of its own: **Add a field to this one only**. If it turns out that they all need it, give it to all of them later.
+- **In longer texts,** type `/` to add a heading, a list, a picture or a table.
+
+## Notes, and values that change
+
+Every entry has a **log**. Write a note in it whenever something happens, and it keeps the date and your name.
+
+A field can also remember. Turn on **Keep every value** in its settings, for a weight, a price or a stage. Each new value is then added to the log with its date, and the old ones stay.
+
+## Find things again
+
+- **Search** in the menu looks through everything you can see, also in notes.
+- **A list** can be filtered, sorted and grouped by any field, and you choose its columns.
+- **Save as a new view** keeps that way of looking at it. Share it, and everyone who can see the type has it too.
+- **Home** shows the lists you want to see first. Press **Arrange** to add, move or remove them. Yours is only for you.
+
+## Nothing is lost by accident
+
+- **Deleted entries** wait in the trash for 30 days.
+- **See earlier versions** on an entry shows what changed and who changed it, and goes back to any of them.
+- **If two people change the same thing** at once, you are asked which to keep. The other goes into the earlier versions.
+- **If the connection drops,** go on writing. It is saved once the server answers again.
+
+## Work with others
+
+Under **Members**, press **Invite someone** and send them the link. You choose what they can do:
+
+- **What they see:** for all types, or type by type. Anything they can't see is never mentioned to them.
+- **What else they may do:** change types, delete for good, manage members, or change the settings.
+
+A type can be **private**. Then only Owners and the people you pick know about it.
+
+## Make it yours
+
+- **Settings** has the name, logo and colour of the whole place, its time zone, and how many earlier versions to keep.
+- **The button at the bottom of the menu** switches between light and dark, for this device only. If the server has [themes](themes.md), they are there too.
+
+## By keyboard
+
+Everything works without a mouse. Tab moves on, Enter opens, the arrow keys move through menus, and Escape closes. After a page loads, the first Tab offers to skip the menu. From then on, opening a screen puts you at the start of its content. Where things can be dragged, the arrow keys move them as well.

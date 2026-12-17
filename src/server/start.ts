@@ -3,6 +3,7 @@
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { serve } from '@hono/node-server'
+import { clearOut } from './actions/activity.ts'
 import { cleanFiles } from './actions/files.ts'
 import { trimHistory } from './actions/history.ts'
 import { prepareSetup } from './actions/setup.ts'
@@ -34,11 +35,15 @@ export async function start(settings: Settings, webFolder: string) {
   if (await secretChanged(db, secret))
     say("WARNING: The app secret isn't the one used before, so everyone has to sign in again.")
 
+  for (const each of await folder.themes.problems()) say(`WARNING: ${each}`)
+
   const tools: Tools = {
     db,
     sessions: createSessions(db, secret, settings.address),
     address: settings.address,
     files: folder.files,
+    themes: folder.themes,
+    openings: new Map(),
     mostUpload: settings.mostUpload * 1024 * 1024,
   }
   const code = await prepareSetup(tools, settings.setupCode)
@@ -59,6 +64,7 @@ export async function start(settings: Settings, webFolder: string) {
     empty_trash: emptyTrash(folder.files),
     clean_files: cleanFiles(folder.files),
     trim_history: trimHistory,
+    clear_out: clearOut,
   })
 
   return {

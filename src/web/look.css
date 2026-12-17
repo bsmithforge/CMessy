@@ -6,7 +6,7 @@
 
 /* Every colour follows from --brand, so changing the look means changing one value. */
 :root {
-  --brand: oklch(0.47 0.085 220);
+  --brand: var(--chosen-brand, oklch(0.47 0.085 220));
   color-scheme: light;
 
   --background: oklch(from var(--brand) 0.982 min(c, 0.005) h);
@@ -15,10 +15,11 @@
   --card-foreground: var(--foreground);
   --popover: var(--card);
   --popover-foreground: var(--foreground);
-  --primary: var(--brand);
+  /* Never so pale that a button or a switch gets lost on the page. */
+  --primary: oklch(from var(--brand) min(l, 0.82) c h);
   /* Black or white, whichever can be read on the brand colour. */
   --primary-foreground: oklch(from var(--primary) clamp(0, (0.564 - l) * 1000, 1) 0 0);
-  --link: oklch(from var(--brand) min(l, 0.53) c h);
+  --link: oklch(from var(--brand) min(l, 0.5) c h);
   --secondary: oklch(from var(--brand) 0.945 min(c, 0.014) h);
   --secondary-foreground: var(--foreground);
   --muted: oklch(from var(--brand) 0.96 min(c, 0.008) h);
@@ -29,8 +30,12 @@
   --added: oklch(0.5 0.13 150);
   --border: oklch(from var(--brand) 0.905 min(c, 0.01) h);
   --input: oklch(from var(--brand) 0.8 min(c, 0.015) h);
-  --ring: var(--primary);
+  --ring: oklch(from var(--brand) min(l, 0.6) c h);
   --radius: 0.5rem;
+
+  --body-font: ui-sans-serif, system-ui, sans-serif;
+  --heading-font: "Bricolage Grotesque Variable", var(--body-font);
+  --code-font: ui-monospace, monospace;
 }
 
 .dark {
@@ -41,6 +46,7 @@
   --card: oklch(from var(--brand) 0.225 min(c, 0.013) h);
   --primary: oklch(from var(--brand) max(l, 0.74) c h);
   --link: var(--primary);
+  --ring: var(--primary);
   --secondary: oklch(from var(--brand) 0.3 min(c, 0.018) h);
   --muted: oklch(from var(--brand) 0.265 min(c, 0.014) h);
   --muted-foreground: oklch(from var(--brand) 0.73 min(c, 0.018) h);
@@ -102,7 +108,9 @@
 }
 
 @theme inline {
-  --font-heading: "Bricolage Grotesque Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--body-font);
+  --font-heading: var(--heading-font);
+  --font-mono: var(--code-font);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -301,7 +309,7 @@ del img {
     border-radius: 0.3em;
     background: var(--secondary);
     padding: 0.1em 0.35em;
-    font-family: ui-monospace, monospace;
+    font-family: var(--code-font);
     font-size: 0.88em;
   }
   pre {
@@ -309,7 +317,7 @@ del img {
     border-radius: var(--radius);
     background: var(--secondary);
     padding: 0.75em 1em;
-    font-family: ui-monospace, monospace;
+    font-family: var(--code-font);
     font-size: 0.88em;
     line-height: 1.5;
 

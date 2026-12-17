@@ -5,12 +5,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Hono } from 'hono'
 import { afterAll } from 'vitest'
+import { z } from 'zod'
 import { prepareSetup } from '../../src/server/actions/setup.ts'
 import type { Database } from '../../src/server/data/database.ts'
 import { places } from '../../src/server/data/folder.ts'
 import { createSessions } from '../../src/server/data/sign-in.ts'
 import { folderStorage } from '../../src/server/data/storage.ts'
+import { folderThemes } from '../../src/server/data/themes.ts'
+import { problems } from '../../src/server/routes/answers.ts'
 import { createApp } from '../../src/server/routes/app.ts'
+import { type Address, addressesOf, statusOf } from '../../src/server/routes/reference.ts'
 import type { Tools } from '../../src/server/tools.ts'
 import { startingAccess } from '../../src/shared/access.ts'
 
@@ -28,10 +32,30 @@ export function toolsFor(db: Database, address = ''): Tools {
     sessions: createSessions(db, 's'.repeat(32), address),
     address,
     files: folderStorage(places(folder)),
+    themes: folderThemes(places(folder).themes),
+    openings: new Map(),
     mostUpload: 1024 * 1024,
   }
   folders.set(tools, folder)
   return tools
+}
+
+/** Compares every answer that the tests get with what the reference says about it. */
+let known: { method: string; path: RegExp; about: Address }[] | undefined
+function checkAnswer(app: Hono, method: string, path: string, status: number, json: unknown) {
+  known ??= addressesOf(app).map(about => ({
+    method: about.method,
+    path: new RegExp(`^${about.path.replace(/:\w+/g, '[^/]+')}$`),
+    about,
+  }))
+  const address = known.find(each => each.method === method && each.path.test(path.split('?')[0]!))?.about
+  if (!address) return
+  const isWell = status < 400
+  if (isWell && status !== statusOf(address)) throw new Error(`${method} ${path} answered ${status}`)
+  const shape = isWell ? address.gives : problems
+  const result = shape?.safeParse(json)
+  if (result?.error) throw new Error(`${method} ${path} isn't as described: ${z.prettifyError(result.error)}`)
+  if (!shape && json !== undefined && !address.givesFile) throw new Error(`${method} ${path} should give nothing`)
 }
 
 export function openBrowser(app: Hono, from = '10.0.0.1') {
@@ -55,6 +79,7 @@ export function openBrowser(app: Hono, from = '10.0.0.1') {
     const text = await answer.text()
     // biome-ignore lint/suspicious/noExplicitAny: tests look at whatever arrives
     const json: any = text ? JSON.parse(text) : undefined
+    checkAnswer(app, method, path, answer.status, json)
     const codes = (json?.errors ?? []).map((each: { code: string; field?: string }) =>
       each.field ? `${each.code} ${each.field}` : each.code,
     )

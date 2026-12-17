@@ -37,8 +37,15 @@ const variants = cva(
   },
 )
 
-/** The look of a button, for links. */
-const buttonVariants = (look?: Parameters<typeof variants>[0]) => cn(variants(look))
+/**
+ * Makes a link look like a button: <Link {...asButton({ variant: 'outline' })}>. A theme finds every
+ * button by "data-button", because what opens a window or a menu has a name of its own already.
+ */
+const asButton = (look: Parameters<typeof variants>[0] = {}) => ({
+  'data-button': look?.variant ?? 'default',
+  'data-size': look?.size ?? 'default',
+  className: cn(variants(look)),
+})
 
 function Button({
   className,
@@ -46,7 +53,7 @@ function Button({
   size = 'default',
   ...props
 }: ButtonPrimitive.Props & VariantProps<typeof variants>) {
-  return <ButtonPrimitive data-slot="button" className={buttonVariants({ variant, size, className })} {...props} />
+  return <ButtonPrimitive data-slot="button" {...asButton({ variant, size, className })} {...props} />
 }
 
-export { Button, buttonVariants }
+export { asButton, Button }

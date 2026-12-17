@@ -12,7 +12,7 @@ import { Field, FieldDescription, FieldLabel } from './field.tsx'
 import { Input } from './input.tsx'
 import { TypeIcon } from './type-icon.tsx'
 
-const ring = 'outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
+const ring = 'outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
 export function IconPicker({
   icon,
@@ -55,6 +55,7 @@ export function IconPicker({
                 value={each}
                 aria-label={t(`colors.${each}`)}
                 data-tone={each}
+                data-slot="swatch"
                 className={`flex size-7 cursor-pointer items-center justify-center rounded-full bg-(--tone) text-(--tone-soft) ${ring}`}
               >
                 <Radio.Indicator>

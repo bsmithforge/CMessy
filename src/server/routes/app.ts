@@ -5,15 +5,22 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { secureHeaders } from 'hono/secure-headers'
+import { z } from 'zod'
 import { errorCodes, type Problem, Refused } from '../../shared/errors.ts'
 import { notFound, whoIs } from '../access.ts'
 import { say } from '../problem.ts'
 import type { Tools } from '../tools.ts'
+import { about } from './about.ts'
+import { activityRoutes } from './activity.ts'
+import { brandRoutes } from './brand.ts'
 import { entryRoutes } from './entries.ts'
 import { fileRoutes, lockFiles } from './files.ts'
+import { homeRoutes } from './home.ts'
 import { logRoutes } from './log.ts'
 import { keep, openRoutes } from './open.ts'
 import { peopleRoutes, type SignedIn } from './people.ts'
+import { describeApi } from './reference.ts'
+import { themeFiles } from './themes.ts'
 import { typeRoutes } from './types.ts'
 import { viewRoutes } from './views.ts'
 import { sameSite } from './visitor.ts'
@@ -26,7 +33,8 @@ const limitBody = bodyLimit({
 })
 
 export function createApp(tools: Tools, webFolder: string, proxies = 0) {
-  const api = new Hono<SignedIn>()
+  let description: object | undefined
+  const api: Hono<SignedIn> = new Hono<SignedIn>()
     // Files have a limit of their own.
     .use((c, next) => (c.req.method === 'POST' && c.req.path === '/api/v1/files' ? next() : limitBody(c, next)))
     .use(sameSite(tools.address))
@@ -35,6 +43,15 @@ export function createApp(tools: Tools, webFolder: string, proxies = 0) {
       await next()
     })
     .route('/', openRoutes(tools, proxies))
+    .get(
+      '/openapi.json',
+      about('open', 'This description, for tools that read OpenAPI.', { gives: z.record(z.string(), z.unknown()) }),
+      c => {
+        // Not before someone asks, because every address has to be there by then.
+        description ??= describeApi(api)
+        return c.json(description)
+      },
+    )
     // Everything added below this needs someone who is signed in.
     .use(async (c, next) => {
       const visit = await whoIs(tools, c.req.raw.headers)
@@ -49,6 +66,9 @@ export function createApp(tools: Tools, webFolder: string, proxies = 0) {
     .route('/', logRoutes(tools))
     .route('/', viewRoutes(tools))
     .route('/', fileRoutes(tools))
+    .route('/', homeRoutes(tools))
+    .route('/', brandRoutes(tools))
+    .route('/', activityRoutes(tools))
 
   const app = new Hono()
   app.onError((error, c) => {
@@ -61,6 +81,8 @@ export function createApp(tools: Tools, webFolder: string, proxies = 0) {
   })
   // Before the others, because the last to finish has the last word.
   app.use('/api/v1/files/:id/content', lockFiles)
+  app.use('/api/v1/logo/:id', lockFiles)
+  app.use('/themes/*', lockFiles)
   app.use(
     secureHeaders({
       contentSecurityPolicy: {
@@ -82,10 +104,13 @@ export function createApp(tools: Tools, webFolder: string, proxies = 0) {
     throw notFound()
   })
 
+  app.route('/themes', themeFiles(tools))
+
   // The names of built files change with their content, so browsers can keep them.
   const files = (cache: string, path?: string) =>
     serveStatic({
       root: webFolder,
+      precompressed: true,
       ...(path ? { path } : {}),
       onFound: (_, c) => {
         c.header('Cache-Control', cache)

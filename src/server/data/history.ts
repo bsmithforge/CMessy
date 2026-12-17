@@ -3,7 +3,6 @@
 
 import { type RawBuilder, sql } from 'kysely'
 import { isEmpty } from '../../shared/fields/index.ts'
-import { mostVersions } from '../../shared/history.ts'
 import { isPostgres } from './column-types.ts'
 import { type Database, save } from './database.ts'
 import type { StoredEntry, StoredExtra, Writing } from './entries.ts'
@@ -93,14 +92,14 @@ export const lastRevision = (db: Database, entry: string) =>
     .executeTakeFirst()
 
 /** The newest first. What was put aside doesn't count towards the number that is kept. */
-export async function readRevisions(db: Database, entry: string): Promise<Revision[]> {
+export async function readRevisions(db: Database, entry: string, most: number): Promise<Revision[]> {
   const read = (kind: '=' | '!=') =>
     revisions(db, entry)
       .where('kind', kind, 'aside')
       .innerJoin('users', 'users.id', 'revisions.made_by')
       .select(['revisions.id', 'number', 'kind', 'before', 'started_at as since', 'ended_at as at'])
       .select(['restored_from as from', 'users.id as user', 'users.name'])
-      .limit(mostVersions)
+      .limit(most)
       .execute()
   const rows = [...(await read('!=')), ...(await read('='))].sort((a, b) => b.number - a.number)
   return rows.map(({ user, name, before, ...row }) => ({
@@ -163,18 +162,20 @@ export const goOnWith = (db: Database, id: string) =>
 
 /** Removes the oldest versions of entries that have more than are kept, in every language. */
 export async function trimRevisions(db: Database) {
+  const brands = await db.selectFrom('brands').select(['id', 'versions']).execute()
   // Counted apart, so that what was put aside never pushes out what an entry said.
-  for (const kind of ['=', '!='] as const) await trimKind(db, kind)
+  for (const { id, versions } of brands) for (const kind of ['=', '!='] as const) await trimKind(db, id, versions, kind)
 }
 
-async function trimKind(db: Database, kind: '=' | '!=') {
+async function trimKind(db: Database, brand: string, most: number, kind: '=' | '!=') {
   for (;;) {
     const long = await db
       .selectFrom('revisions')
       .select(['entry_id', 'language'])
+      .where('brand_id', '=', brand)
       .where('kind', kind, 'aside')
       .groupBy(['entry_id', 'language'])
-      .having(({ fn }) => fn.countAll(), '>', mostVersions)
+      .having(({ fn }) => fn.countAll(), '>', most)
       .limit(100)
       .execute()
     if (!long.length) return
@@ -185,7 +186,7 @@ async function trimKind(db: Database, kind: '=' | '!=') {
           .where('entry_id', '=', entry_id)
           .where('language', '=', language)
           .where('kind', kind, 'aside')
-        const newest = await these.select('number').orderBy('number', 'desc').limit(mostVersions).execute()
+        const newest = await these.select('number').orderBy('number', 'desc').limit(most).execute()
         const old = these.select('id').where('number', '<', newest.at(-1)!.number)
         const files = await db
           .selectFrom('revision_files')

@@ -84,7 +84,7 @@ Version 1 offers only SQLite. PostgreSQL follows, and people must be able to mov
 - The automated tests run on both engines, even before PostgreSQL is offered.
 - Backups don't depend on the engine. Swapping means: back up, change the setting, restore.
 - Connections to PostgreSQL switch off its JIT, which compiles long queries before running them. Here that takes longer than the query itself: searching everything took 534 ms with it and 176 ms without.
-- PostgreSQL runs several saves at once, and SQLite one at a time. Saves that touch the same file wait for each other. Before PostgreSQL is offered, a save it gives up because two waited for each other has to be tried again, and the clean-up of files has to wait for saves too.
+- PostgreSQL runs several saves at once, and SQLite one at a time. Saves that touch the same file wait for each other. One that it gives up, because two waited for each other, is tried again. Before PostgreSQL is offered, the clean-up of files has to wait for saves too.
 
 ### Filtering on anything
 
@@ -119,6 +119,7 @@ The names don't include the product name, so a rename or rebrand doesn't break e
 One command writes the whole install, database and files, to a single archive, and another restores it. It is also how you move between hosts.
 
 - The archive includes everyone's details, password hashes and the app secret, so it must be kept as safe as a password.
+- It includes the server's themes too, so that the new copy looks the same.
 - After a restore, webhooks are paused until someone turns them back on. Otherwise the old and new copies could both trigger the same posts.
 
 ### Stack
@@ -145,7 +146,7 @@ Targets to be checked in CI. They are not measurements.
 - Idle memory under 150 MB, comfortable on a 512 MB server
 - Image under 250 MB uncompressed
 - Ready to serve within 2 seconds of starting
-- The first page loads up to 275 KB of scripts, compressed. Everything else loads when it is needed
+- The first page loads up to 275 KB of scripts, compressed. Everything else loads when it is needed, and a theme doesn't count
 
 ## 4. Concepts
 
@@ -217,7 +218,7 @@ Each field has a label, a key used in files and the API, optional help text, and
 
 Any field can be used to filter, sort and group, and there is nothing to set up for that. Only long and formatted text can't be grouped by, since it hardly ever repeats.
 
-Date and time fields use your time zone unless another is chosen, so an event in Paris keeps Paris time. Plain dates, such as a birthday, have no time zone and never shift.
+Date and time fields use the time zone in the settings unless another is chosen, so an event in Paris keeps Paris time. Plain dates, such as a birthday, have no time zone and never shift.
 
 ### Changing a type later
 
@@ -304,7 +305,7 @@ Changes are saved as you go. Everything one person writes until they stop for 30
 - **What wasn't chosen** when two people changed the same thing is there as well, for those who can edit the entry.
 - **Pictures and other files** stay for as long as a version has them. Someone who can only view the entry can't open those that it no longer uses.
 
-The newest 50 versions of each entry are kept, counted separately for each language. A setting will change the number. Running notes, running fields and the copies kept with sends don't count towards it and are never trimmed.
+The newest 50 versions of each entry are kept, counted separately for each language. A setting changes the number, from 10 to 200. Running notes, running fields and the copies kept with sends don't count towards it and are never trimmed.
 
 ## 7. Views and the calendar
 
@@ -438,7 +439,8 @@ With a single brand:
 2. **List:** one type, with its views, filters and search. Types with Sending show the grid condensed into each row
 3. **Calendar:** the one from the home screen, at its full size
 4. **Entry:** fields, the log, and what links to it. Types with Languages show them side by side, and types with Sending show the grid
-5. **Settings:** types, languages, channels, people, look, API tokens, webhooks, import and export
+5. **Activity:** who did what, for those who manage people or settings
+6. **Settings:** types, languages, channels, people, look, API tokens, webhooks, import and export
 
 Types are listed in the sidebar, each with its own icon. Someone who only tracks contacts never sees the words "channel" or "language".
 
@@ -481,7 +483,7 @@ In testing, the editor's standard converter silently dropped embeds, HTML, comme
 
 ### Two people at once
 
-Languages save separately, so an author and a translator don't collide. If someone else has the same text open, you see who. If they change different fields, both changes are kept. If they change the same one, the second person chooses, and the other version stays in the history.
+Languages save separately, so an author and a translator don't collide. If someone else has the same entry open, you see who, and what they save appears on your screen too. If you both change different fields, both changes are kept. If you both change the same one, the second person chooses, and the other version stays in the history.
 
 ### Deleting
 
@@ -496,6 +498,10 @@ Adding a field is picking a kind from a menu and naming it. Fields are dragged i
 ### Everywhere
 
 Works on a phone, by keyboard and with a screen reader, in light and dark.
+
+### Themes
+
+A theme changes how everything looks, and can add fonts, pictures and sounds. It is a folder with a stylesheet, not code, which whoever runs the server puts in the data folder. Each person chooses one for their own device. Without any, nothing about them shows. [docs/themes.md](docs/themes.md) says how to make one.
 
 ## 10. Markdown files
 
@@ -677,7 +683,7 @@ PocketOrganizer's own interface uses this API, so these apply from phase 1.
 - **Markdown on request.** Any entry can be read or written as Markdown instead of JSON.
 - **Catching up.** `updated_since` returns only what changed.
 - **Safe retries.** Repeating a request with the same key doesn't create a duplicate.
-- **Generated reference.** Each install serves its own OpenAPI description, which tools such as n8n and Postman can read.
+- **Generated reference.** Each install gives an OpenAPI description at `/api/v1/openapi.json`, which tools such as n8n and Postman can read. [docs/api.md](docs/api.md) is made from the same. From phase 3 on it also describes the install's own types.
 
 Requests are rate limited per token. Changes made by a token appear in the activity log under its name. `/api/v1` only gains things; anything that would break an existing integration goes into a new version.
 
@@ -805,7 +811,8 @@ Database changes run automatically when a new version starts, after a copy of th
 PocketOrganizer will hold other people's phone numbers and private notes, so:
 
 - Types for people start private, and their fields aren't shared with websites until you say so
-- The activity log names what changed, not the old or new values
+- The activity log names what changed, not the old or new values. Everyone can ask for it, and gets only what is about things they can see
+- Sign-ins are forgotten after 90 days, and everything else in the activity log is kept
 - Exports, calendar links and tokens that include a private type say so before they are created, and are recorded in the activity log
 - The data folder isn't encrypted by PocketOrganizer. Use a host or disk that encrypts it
 
@@ -885,7 +892,7 @@ The interface text goes through a translation layer from the start. Version 1 sh
 | Table | Holds |
 |---|---|
 | `users`, `sessions`, `accounts`, `verifications`, `password_links`, `rate_limits` | Sign-in |
-| `brands` | Name, key, look, time zone, default language |
+| `brands` | Name, key, look, time zone, default language, how many versions to keep |
 | `members`, `invitations` | Who belongs to which brand, their starting role, usual access, levels for single types, and permissions |
 | `install_settings` | Sign-in page look, email server |
 | `jobs` | Scheduled work |
@@ -903,6 +910,7 @@ The interface text goes through a translation layer from the start. Version 1 sh
 | `log` | Entry, date, who, text, the field and value for a running field, and what it said before it was corrected |
 | `log_links` | What notes link to, and the values of running links |
 | `views` | Type, owner, shared or not, filters, sorting, grouping, columns, layout |
+| `homes` | What each person has on their home screen |
 | `calendar_links` | View, owner, included fields, secret address |
 | `releases` | Entry, language, channel, going or not, planned, hold, channel text |
 | `sends` | Release, when, who or what, link, note, exact copy of what was sent |

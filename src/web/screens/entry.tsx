@@ -13,6 +13,7 @@ import type { EntryType } from '../../shared/types.ts'
 import { ask, findType, isAbout, onFileDeleted, onRefused, queries, send, useTypes } from '../api.ts'
 import { current, type ExtraPart, type Parts, partsOf, unsaved } from '../entry/draft.ts'
 import { EntryField, Extras, type FormState } from '../entry/fields.tsx'
+import { Others } from '../entry/others.tsx'
 import { createSaver, isSaved, type Server, type State } from '../entry/saver.ts'
 import { Delete, DeleteForGood, daysLeft, Restore, refreshLists } from '../entry/trash.tsx'
 import { LinkedName, Value } from '../entry/value.tsx'
@@ -24,6 +25,7 @@ import { FieldDescription, FieldError, FieldLabel, Field as Row } from '../parts
 import { ProblemText, problemText } from '../parts/form.tsx'
 import { Input } from '../parts/input.tsx'
 import { ShowMore, useList } from '../parts/list.tsx'
+import { panel } from '../parts/panel.tsx'
 import { formatTime } from '../text/format.ts'
 import { useUnsaved } from '../unsaved.ts'
 import { Back, NotFound, Page, useMe } from './shell.tsx'
@@ -229,7 +231,8 @@ function Writing({
           <Back to="/t/$key" params={{ key: type.key }} className="self-center">
             {type.plural}
           </Back>
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+            {state.entry && <Others entry={state.entry} onChanged={saver.refresh} />}
             <Progress state={state} />
             {state.entry && (
               <Delete
@@ -254,7 +257,7 @@ function Writing({
         }}
       >
         {type.guidance && (
-          <details className="rounded-xl border bg-card px-4 py-3 text-sm">
+          <details {...panel('box', 'py-3 text-sm')}>
             <summary className="cursor-pointer font-medium">{t('entry.guidance')}</summary>
             <p className="mt-2 max-w-prose whitespace-pre-wrap text-muted-foreground">{type.guidance}</p>
           </details>
@@ -306,10 +309,7 @@ function Trouble({ state, title, onRetry }: { state: State; title: string; onRet
   ) : undefined
   if (!text) return null
   return (
-    <div
-      role="status"
-      className="sticky bottom-4 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3 text-sm shadow-lg"
-    >
+    <div role="status" {...panel('bar', 'justify-between gap-3 text-sm')}>
       {text}
       {doing === 'retrying' && (
         <Button size="sm" variant="outline" onClick={onRetry}>
@@ -334,7 +334,7 @@ function Leftovers({ state: { draft }, type }: { state: State; type: EntryType }
   return left.map(([part, { value }]) => {
     const field = type.fields.find(each => each.id === part)
     return (
-      <div key={part} role="alert" className="flex flex-col gap-2 rounded-lg border border-destructive/40 p-3 text-sm">
+      <div key={part} role="alert" data-invalid {...panel('row', 'flex flex-col gap-2 border-destructive/40 text-sm')}>
         <p className="font-medium">{t('entry.fieldGone')}</p>
         {field ? <Value field={field} value={value} /> : <p className="whitespace-pre-wrap">{String(value)}</p>}
       </div>
@@ -349,7 +349,7 @@ function LinkedFrom({ id }: { id: string }) {
   return (
     <section className="flex flex-col gap-3 border-t pt-6">
       <h2 className="font-medium">{t('entry.linkedFrom')}</h2>
-      <ul className="divide-y rounded-xl border bg-card">
+      <ul {...panel('list')}>
         {list.items.map(each => (
           <li key={each.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
             <LinkedName id={each.id} linked={[each]} />
@@ -401,7 +401,7 @@ function KeyField({ form: { draft, onChange } }: { form: FormState }) {
       <FieldLabel htmlFor={id}>{t('entry.key')}</FieldLabel>
       <Input
         id={id}
-        className="max-w-sm bg-card font-mono"
+        className="max-w-sm font-mono"
         maxLength={60}
         autoCapitalize="none"
         spellCheck={false}
@@ -447,7 +447,7 @@ function Reading({ type, entry }: { type: EntryType; entry: Entry }) {
       }
     >
       {trashed && (
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4 text-sm">
+        <div {...panel('box', 'flex flex-wrap items-center gap-3 text-sm')}>
           <p className="flex-1 basis-60">{t('trash.here', { count: daysLeft(trashed) })}</p>
           <Restore
             entry={entry}
@@ -465,6 +465,9 @@ function Reading({ type, entry }: { type: EntryType; entry: Entry }) {
             />
           )}
         </div>
+      )}
+      {!trashed && (
+        <Others entry={entry} onChanged={() => queries.invalidateQueries({ queryKey: ['entry', entry.id] })} />
       )}
       {filled.length > 0 && (
         <dl className="flex flex-col gap-5">

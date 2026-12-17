@@ -25,6 +25,7 @@ import {
   DialogTrigger,
 } from '../parts/dialog.tsx'
 import { ProblemText } from '../parts/form.tsx'
+import { panel } from '../parts/panel.tsx'
 import { Select } from '../parts/select.tsx'
 
 interface Answer {
@@ -133,7 +134,7 @@ function Outcome({ found: { fits, loses, fails, examples }, name }: { found: Con
       {examples.length > 0 && (
         <>
           <p>{t('convert.kept', { name })}</p>
-          <dl className="divide-y overflow-hidden rounded-lg border">
+          <dl {...panel('list', 'overflow-hidden rounded-lg')}>
             {examples.map((each, i) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: they never change places, and two can be the same
               <div key={i} className="flex gap-3 px-3 py-2">

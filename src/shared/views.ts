@@ -4,55 +4,11 @@ import type { Linked, ListedEntry } from './entries.ts'
 import { isDay } from './fields/date.ts'
 import { isEmpty, rules } from './fields/index.ts'
 import { plain } from './keys.ts'
+import type { Shape, Test } from './shape.ts'
 import type { EntryType, Field, Kind } from './types.ts'
 
-/** What a condition looks for. Those that need no value stand on their own. */
-export const tests = [
-  'contains',
-  'is',
-  'starts_with',
-  'equals',
-  'above',
-  'below',
-  'between',
-  'on',
-  'before',
-  'after',
-  'next_days',
-  'last_days',
-  'not_last_days',
-  'any_of',
-  'none_of',
-  'yes',
-  'no',
-  'empty',
-  'not_empty',
-] as const
-export type Test = (typeof tests)[number]
+export * from './shape.ts'
 
-export interface Condition {
-  /** What it looks at. See Part. */
-  field: string
-  is: Test
-  value?: unknown
-}
-
-export interface Order {
-  field: string
-  /** From the highest to the lowest. */
-  down?: boolean
-}
-
-export interface Shape {
-  match: 'all' | 'any'
-  conditions: Condition[]
-  sort: Order[]
-  group: Order | null
-  /** Empty means the ones that the type starts with. */
-  columns: string[] | null
-}
-
-export const emptyShape: Shape = { match: 'all', conditions: [], sort: [], group: null, columns: null }
 export const mostOf = { conditions: 20, sort: 3, columns: 30, values: 50, shape: 4000, views: 100, words: 200 }
 
 /**
@@ -189,25 +145,6 @@ export function checkValue({ kind, options = [] }: Part, is: Test, value: unknow
     default:
       return one(value)
   }
-}
-
-/** Whether something has the form of a shape. What it says is checked against a type later. */
-export function isShape(value: unknown): value is Shape {
-  const is = (each: unknown): each is Record<string, unknown> => typeof each === 'object' && each !== null
-  const isOrder = (each: unknown) =>
-    is(each) && typeof each.field === 'string' && ['undefined', 'boolean'].includes(typeof each.down)
-  return (
-    is(value) &&
-    (value.match === 'all' || value.match === 'any') &&
-    Array.isArray(value.conditions) &&
-    value.conditions.every(
-      each => is(each) && typeof each.field === 'string' && (tests as readonly unknown[]).includes(each.is),
-    ) &&
-    Array.isArray(value.sort) &&
-    value.sort.every(isOrder) &&
-    (value.group === null || isOrder(value.group)) &&
-    (value.columns === null || (Array.isArray(value.columns) && value.columns.every(each => typeof each === 'string')))
-  )
 }
 
 export interface View {

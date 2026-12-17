@@ -8,7 +8,7 @@ const name = { name: 'Name', kind: 'text', title: true }
 const post = { name: 'Post', plural: 'Posts', fields: [name, { name: 'Body', kind: 'rich_text' }] }
 const body = (page: Page) => page.getByRole('textbox', { name: 'Body' })
 /** Only those of the text. The note below it has the same ones. */
-const tool = (page: Page, name: string) =>
+const tool = (page: Page, name: string | RegExp) =>
   page.getByRole('toolbar', { name: 'Formatting' }).first().getByRole('button', { name, exact: true })
 const linkBox = (page: Page) => page.getByRole('combobox', { name: 'An address, or a name to find here' })
 
@@ -41,7 +41,7 @@ const paste = (page: Page, { html = '', text = '' }) =>
 test('text is formatted with the buttons and the "/" menu, and opens again as it was', async ({ page }) => {
   const id = await write(page)
   await page.keyboard.type('Goats')
-  await tool(page, 'Style').click()
+  await tool(page, 'Style: Text').click()
   await page.getByRole('menuitemradio', { name: 'Heading 2' }).click()
   await expect(body(page)).toBeFocused()
   await page.keyboard.press('Enter')
@@ -176,7 +176,7 @@ test('the keyboard can leave the text', async ({ page }) => {
   // In a list, Tab moves the line in or out. After Escape it goes to what is next to the text.
   await page.keyboard.press('Escape')
   await page.keyboard.press('Shift+Tab')
-  await expect(tool(page, 'Style')).toBeFocused()
+  await expect(tool(page, /^Style: /)).toBeFocused()
 })
 
 // These are written by hand, after what each program puts on the clipboard.

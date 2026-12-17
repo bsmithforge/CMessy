@@ -10,6 +10,7 @@ import { LinkedName } from '../entry/value.tsx'
 import { Button } from '../parts/button.tsx'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../parts/dialog.tsx'
 import { ProblemText } from '../parts/form.tsx'
+import { panel } from '../parts/panel.tsx'
 import { formatSize, formatTime } from '../text/format.ts'
 import { FileText } from './describe.tsx'
 import { roomFor } from './room.ts'
@@ -95,7 +96,7 @@ function About({ file, onGone }: { file: Known; onGone: () => void }) {
       <section className="flex flex-col gap-1.5">
         <h3 className="text-sm text-muted-foreground">{t('files.usedIn')}</h3>
         {uses.length > 0 && (
-          <ul className="max-h-48 divide-y overflow-y-auto rounded-lg border">
+          <ul {...panel('list', 'max-h-48 overflow-y-auto rounded-lg')}>
             {uses.map(each => (
               <li key={each.id} className="flex items-center justify-between gap-3 px-3 py-2">
                 <LinkedName id={each.id} linked={[each]} />

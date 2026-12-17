@@ -151,13 +151,7 @@ export function Say({
             onBusy={setBusy}
             attributes={{ id, ...(label ? { 'aria-label': label } : {}), ...wrong('value') }}
           />
-          <Input
-            className="bg-card"
-            aria-label={t('log.remark')}
-            placeholder={t('log.remark')}
-            autoComplete="off"
-            {...textProps}
-          />
+          <Input aria-label={t('log.remark')} placeholder={t('log.remark')} autoComplete="off" {...textProps} />
         </>
       ) : (
         <>

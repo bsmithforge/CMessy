@@ -1,6 +1,5 @@
 // The entries of one type, and those in its trash.
 
-import { useInfiniteQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { ArrowUpDownIcon, Columns3Icon, ListFilterIcon, LockIcon, PlusIcon, Rows3Icon } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
@@ -8,19 +7,21 @@ import { useTranslation } from 'react-i18next'
 import { can } from '../../shared/access.ts'
 import type { Entry, Linked } from '../../shared/entries.ts'
 import type { EntryType } from '../../shared/types.ts'
-import { type EntryList, emptyShape, type Shape } from '../../shared/views.ts'
-import { ask, isAbout, useTypes } from '../api.ts'
+import { emptyShape, type Shape } from '../../shared/views.ts'
+import { isAbout, useTypes } from '../api.ts'
 import { same } from '../entry/draft.ts'
 import { DeleteForGood, daysLeft, Restore, refreshLists } from '../entry/trash.tsx'
 import { ColumnPanel, GroupPanel, SortPanel } from '../list/arrange.tsx'
+import { useEntries } from '../list/entries.ts'
 import { FilterPanel } from '../list/filter.tsx'
 import { isShaped, useParts } from '../list/parts.ts'
 import { SearchBox } from '../list/search-box.tsx'
 import { Table } from '../list/table.tsx'
 import { useViews, ViewActions, ViewTabs } from '../list/views.tsx'
-import { Button, buttonVariants } from '../parts/button.tsx'
+import { asButton, Button } from '../parts/button.tsx'
 import { ProblemText } from '../parts/form.tsx'
 import { ShowMore, useList } from '../parts/list.tsx'
+import { panel } from '../parts/panel.tsx'
 import { TypeIcon } from '../parts/type-icon.tsx'
 import { Back, NotFound, Page, useMe } from './shell.tsx'
 
@@ -50,7 +51,7 @@ function Entries({ type }: { type: EntryType }) {
   const view = views?.find(each => each.id === viewId)
   const usual = view?.shape ?? emptyShape
   const shape = changed ?? usual
-  const [panel, setPanel] = useState<Panel>()
+  const [open, setOpen] = useState<Panel>()
   // What was just picked has a name here before the server answers with it.
   const [picked, setPicked] = useState<Linked[]>([])
 
@@ -94,12 +95,12 @@ function Entries({ type }: { type: EntryType }) {
       actions={
         <div className="flex flex-wrap items-center gap-2">
           {can(access, 'types') && canEdit && (
-            <Link to="/types/$id" params={{ id: type.id }} className={buttonVariants({ variant: 'outline' })}>
+            <Link to="/types/$id" params={{ id: type.id }} {...asButton({ variant: 'outline' })}>
               {t('type.changeThis')}
             </Link>
           )}
           {canEdit && (
-            <Link to="/entries/$id" params={{ id: 'new' }} search={{ type: type.key }} className={buttonVariants()}>
+            <Link to="/entries/$id" params={{ id: 'new' }} search={{ type: type.key }} {...asButton()}>
               <PlusIcon data-icon="inline-start" />
               {t('entry.add', { name: type.name })}
             </Link>
@@ -118,7 +119,7 @@ function Entries({ type }: { type: EntryType }) {
       {viewId && views && !view ? (
         <p className="text-muted-foreground">{t('views.gone')}</p>
       ) : isEmptyType ? (
-        <div className="flex flex-col items-start gap-3 rounded-xl border border-dashed p-8">
+        <div {...panel('empty')}>
           <h2 className="font-medium">{t('entry.none')}</h2>
           <p className="max-w-prose text-sm text-muted-foreground">
             {t(canEdit ? 'entry.noneHint' : 'entry.noneHintOthers')}
@@ -132,9 +133,9 @@ function Entries({ type }: { type: EntryType }) {
               <Button
                 key={name}
                 variant="outline"
-                aria-expanded={panel === name}
+                aria-expanded={open === name}
                 aria-controls="list-panel"
-                onClick={() => setPanel(panel === name ? undefined : name)}
+                onClick={() => setOpen(open === name ? undefined : name)}
               >
                 <Icon data-icon="inline-start" />
                 {t(`list.${name}`)}
@@ -146,13 +147,9 @@ function Entries({ type }: { type: EntryType }) {
               </Button>
             ))}
           </div>
-          {panel && (
-            <section
-              id="list-panel"
-              aria-label={t(`list.${panel}`)}
-              className="rounded-xl border bg-muted/30 p-3 sm:p-4"
-            >
-              {panel === 'filter' && (
+          {open && (
+            <section id="list-panel" aria-label={t(`list.${open}`)} {...panel('box', 'bg-muted/30 p-3 sm:p-4')}>
+              {open === 'filter' && (
                 <FilterPanel
                   type={type.id}
                   parts={parts}
@@ -162,9 +159,9 @@ function Entries({ type }: { type: EntryType }) {
                   onPicked={each => setPicked(all => [...all, each])}
                 />
               )}
-              {panel === 'sort' && <SortPanel parts={parts} shape={shape} onChange={reshape} />}
-              {panel === 'group' && <GroupPanel parts={parts} shape={shape} onChange={reshape} />}
-              {panel === 'columns' && <ColumnPanel parts={parts} shape={shape} onChange={reshape} type={type} />}
+              {open === 'sort' && <SortPanel parts={parts} shape={shape} onChange={reshape} />}
+              {open === 'group' && <GroupPanel parts={parts} shape={shape} onChange={reshape} />}
+              {open === 'columns' && <ColumnPanel parts={parts} shape={shape} onChange={reshape} type={type} />}
             </section>
           )}
           <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
@@ -183,7 +180,7 @@ function Entries({ type }: { type: EntryType }) {
           {list.error ? (
             <ListProblem error={list.error} />
           ) : list.items?.length === 0 ? (
-            <div className="flex flex-col items-start gap-3 rounded-xl border border-dashed p-8">
+            <div {...panel('empty')}>
               <p>{t('list.nothingFits')}</p>
               <Button variant="outline" onClick={() => go({ shape: { ...shape, conditions: [] }, text: '' })}>
                 {t('list.showAll')}
@@ -227,40 +224,12 @@ function ListProblem({ error }: { error: unknown }) {
       ? t('list.broken')
       : undefined
   return reason ? (
-    <p role="alert" className="rounded-xl border border-dashed p-8">
+    <p role="alert" {...panel('empty', 'block')}>
       {reason}
     </p>
   ) : (
     <ProblemText error={error} />
   )
-}
-
-/** The entries of a list, one page after another, with what else the server says about them. */
-function useEntries(type: string, shape: Shape, text: string, enabled: boolean) {
-  const { columns: _, ...asked } = shape
-  const query = new URLSearchParams({ type, ...(text ? { text } : {}), shape: JSON.stringify(asked) }).toString()
-  const { data, ...rest } = useInfiniteQuery({
-    queryKey: ['entries', type, query],
-    // The groups belong to what was asked then, also while the next answer is on its way.
-    queryFn: async ({ pageParam }) => ({
-      ...(await ask<EntryList>(`/entries?${query}&after=${pageParam}`)),
-      group: shape.group,
-    }),
-    initialPageParam: '',
-    getNextPageParam: page => page.next,
-    // The list before stays until the next one is there.
-    placeholderData: (before, query) => (query?.queryKey[1] === type ? before : undefined),
-    enabled,
-  })
-  const pages = data?.pages ?? []
-  return {
-    ...rest,
-    items: data && pages.flatMap(each => each.items),
-    groups: pages.flatMap(each => each.groups),
-    linked: pages.flatMap(each => each.linked),
-    total: pages[0]?.total,
-    group: pages[0]?.group ?? null,
-  }
 }
 
 function Trash({ type }: { type: EntryType }) {
@@ -280,7 +249,7 @@ function Trash({ type }: { type: EntryType }) {
       <ProblemText error={list.error} />
       {list.items?.length === 0 && <p>{t('trash.empty')}</p>}
       {list.items && list.items.length > 0 && (
-        <ul className="divide-y rounded-xl border bg-card">
+        <ul {...panel('list')}>
           {list.items.map(entry => (
             <li key={entry.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
               <span className="flex min-w-0 flex-1 basis-48 flex-col">

@@ -1,0 +1,1229 @@
+<!-- Made from the code by a test. To make it again: npm run api -->
+
+# The API
+
+Everything the interface does goes through this, so other programs can do the same. It is made from the code, and a test fails when it is out of date. A running app gives the same for tools, as OpenAPI, at `/api/v1/openapi.json`.
+
+**It may still change,** until there are tokens for other programs. For now, a program signs in like a person does.
+
+- **Every address** starts with `/api/v1`. What is sent and what comes back is JSON, apart from files.
+- **Signing in:** send `POST /session`, then send the cookies it gives with every request.
+- **A name that isn't listed here is refused,** so a misspelled one is never ignored.
+- **Something you can't see** gives the same answer as something that doesn't exist: `not_found`.
+- **Anything that goes wrong** gives a list of [Problems](#problems), each with a code for programs and a sentence for people.
+- **Lists come in pages.** Ask again with `next` as `after` until it is empty.
+- **Changing something takes its marker,** from the copy you have. If someone else changed it since, you get `changed` and nothing is lost.
+- **What a field holds** depends on its [kind](#kind). [The spec](../SPEC.md) says what each kind is for.
+
+```sh
+curl -c cookies -d '{"email": "sam@example.com", "password": "…"}' http://localhost:3000/api/v1/session
+curl -b cookies http://localhost:3000/api/v1/types
+```
+
+## Addresses
+
+### At /health
+
+#### `GET /health`
+
+Whether the app and its database are working.
+
+- **For:** Everyone, also without signing in.
+- **Gives:** an object (200)
+  - `status`: `"ok"`.
+
+### At /session
+
+#### `GET /session`
+
+Who you are, and what the interface needs to open with.
+
+- **For:** Everyone, also without signing in.
+- **Gives:** [Session](#session) (200)
+
+#### `POST /session`
+
+Signs you in. The session is kept in a cookie.
+
+- **For:** Everyone, also without signing in.
+- **Takes:** an object
+  - `email`: text of up to 254 characters.
+  - `password`: text of up to 200 characters.
+- **Gives:** nothing (204)
+
+#### `DELETE /session`
+
+Signs you out.
+
+- **For:** Everyone, also without signing in.
+- **Gives:** nothing (204)
+
+### At /logo
+
+#### `GET /logo/{id}`
+
+The logo. Its address is in the session.
+
+- **For:** Everyone, also without signing in.
+- **Gives:** a picture (200)
+
+### At /setup
+
+#### `POST /setup`
+
+Sets up a new install and makes you its Owner. Works once, with the code from the log.
+
+- **For:** Everyone, also without signing in.
+- **Takes:** an object
+  - `code`: text of up to 200 characters. From the log of the server.
+  - `place`: text of up to 100 characters. What to call this place.
+  - `name`: text of up to 100 characters. Your own name.
+  - `email`: text of up to 254 characters.
+  - `password`: text of up to 200 characters.
+  - `timeZone`: text.
+- **Gives:** nothing (204)
+
+### At /links
+
+#### `POST /links/check`
+
+What an invitation or password link is for. Looking never uses it up.
+
+- **For:** Everyone, also without signing in.
+- **Takes:** an object
+  - `token`: text of up to 100 characters. The end of the link, after the #.
+- **Gives:** [LinkPurpose](#linkpurpose) (200)
+
+#### `POST /links/join`
+
+Accepts an invitation and signs you in. Someone who has an account gives its password.
+
+- **For:** Everyone, also without signing in.
+- **Takes:** an object
+  - `token`: text of up to 100 characters. The end of the link, after the #.
+  - `name`: text of up to 100 characters, optional.
+  - `password`: text of up to 200 characters.
+- **Gives:** nothing (204)
+
+#### `POST /links/new-password`
+
+Sets a new password with a link, and signs you in.
+
+- **For:** Everyone, also without signing in.
+- **Takes:** an object
+  - `token`: text of up to 100 characters. The end of the link, after the #.
+  - `password`: text of up to 200 characters.
+- **Gives:** nothing (204)
+
+### At /openapi.json
+
+#### `GET /openapi.json`
+
+This description, for tools that read OpenAPI.
+
+- **For:** Everyone, also without signing in.
+- **Gives:** an object with anything under each name (200)
+
+### At /members
+
+#### `GET /members`
+
+Everyone here, in the order they joined.
+
+- **For:** Those with the permission "people".
+- **After the question mark:**
+  - `after`: text of up to 100 characters, optional. The "next" of the page before.
+  - `limit`: a whole number from 1 to 100, optional, usually `50`. The most to give at once.
+- **Gives:** an object (200)
+  - `items`: a list of [Member](#member).
+  - `next`: text or null. Ask again with this as "after" for the rest. Null at the end.
+
+#### `GET /members/{id}`
+
+One person.
+
+- **For:** Those with the permission "people".
+- **Gives:** [Member](#member) (200)
+
+#### `PATCH /members/{id}`
+
+Changes what someone may do. Nobody can give more than they have, or change themselves.
+
+- **For:** Those with the permission "people".
+- **Takes:** an object
+  - `access`: [Access](#access).
+  - `marker`: a whole number. From your copy of it. Refused if someone changed it since.
+- **Gives:** [Member](#member) (200)
+
+#### `DELETE /members/{id}`
+
+Removes someone. Their name stays on their work.
+
+- **For:** Those with the permission "people".
+- **Gives:** nothing (204)
+
+#### `POST /members/{id}/password-link`
+
+Makes a link for a new password, which works for 7 days. The one before stops working.
+
+- **For:** Those with the permission "people".
+- **Gives:** [NewLink](#newlink) (201)
+
+#### `DELETE /members/{id}/password-link`
+
+Cancels that link.
+
+- **For:** Those with the permission "people".
+- **Gives:** nothing (204)
+
+### At /invitations
+
+#### `GET /invitations`
+
+Invitations that nobody has used yet, also those that ran out.
+
+- **For:** Those with the permission "people".
+- **After the question mark:**
+  - `after`: text of up to 100 characters, optional. The "next" of the page before.
+  - `limit`: a whole number from 1 to 100, optional, usually `50`. The most to give at once.
+- **Gives:** an object (200)
+  - `items`: a list of [Invitation](#invitation).
+  - `next`: text or null. Ask again with this as "after" for the rest. Null at the end.
+
+#### `POST /invitations`
+
+Invites someone. The link works once, for 7 days.
+
+- **For:** Those with the permission "people".
+- **Takes:** an object
+  - `email`: text of up to 254 characters.
+  - `access`: [Access](#access).
+- **Gives:** [NewLink](#newlink) (201)
+
+#### `DELETE /invitations/{id}`
+
+Cancels an invitation.
+
+- **For:** Those with the permission "people".
+- **Gives:** nothing (204)
+
+#### `POST /invitations/{id}/replace`
+
+Makes a new link for an invitation. The one before stops working.
+
+- **For:** Those with the permission "people".
+- **Gives:** [NewLink](#newlink) (201)
+
+### At /account
+
+#### `PATCH /account`
+
+Changes your own name, email or password. The last two need your current password.
+
+- **For:** Anyone who is signed in, about what they can see.
+- **Takes:** an object
+  - `name`: text of up to 100 characters, optional.
+  - `email`: text of up to 254 characters, optional.
+  - `newPassword`: text of up to 200 characters, optional.
+  - `password`: text of up to 200 characters, optional. The one you have now.
+- **Gives:** nothing (204)
+
+### At /types
+
+#### `GET /types`
+
+Every type you can see, with its fields.
+
+- **For:** Anyone who is signed in, about what they can see.
+- **Gives:** an object (200)
+  - `items`: a list of [Type](#type).
+  - `next`: text or null. Ask again with this as "after" for the rest. Null at the end.
+
+#### `POST /types`
+
+Adds a type.
+
+- **For:** Those with the permission "types".
+- **Takes:** an object
+  - `key`: text, optional.
+  - `name`: text of up to 100 characters.
+  - `plural`: text of up to 100 characters.
+  - `icon`: text. The name of an icon, or an emoji.
+  - `color`: one of `"gray"`, `"red"`, `"orange"`, `"yellow"`, `"green"`, `"teal"`, `"blue"`, `"indigo"`, `"purple"`, `"pink"`.
+  - `private`: true or false. Only for Owners and the people who were picked.
+  - `guidance`: text of up to 10,000 characters, optional. Advice for whoever writes the entries.
+  - `fields`: a list of [FieldInput](#fieldinput).
+- **Gives:** [Type](#type) (201)
+
+#### `GET /types/{id}`
+
+One type.
+
+- **For:** Anyone who is signed in, about what they can see.
+- **Gives:** [Type](#type) (200)
+
+#### `PATCH /types/{id}`
+
+Changes a type. Send every field it should have, because one that is left out is refused unless it was deleted for good.
+
+- **For:** Those with the permission "types".
+- **Takes:** an object
+  - `key`: text, optional.
+  - `name`: text of up to 100 characters, optional.
+  - `plural`: text of up to 100 characters, optional.
+  - `icon`: text, optional. The name of an icon, or an emoji.
+  - `color`: one of `"gray"`, `"red"`, `"orange"`, `"yellow"`, `"green"`, `"teal"`, `"blue"`, `"indigo"`, `"purple"`, `"pink"`, optional.
+  - `private`: true or false, optional. Only for Owners and the people who were picked.
+  - `guidance`: text of up to 10,000 characters, optional.
+  - `fields`: a list of [FieldInput](#fieldinput), optional.
+  - `marker`: a whole number. From your copy of it. Refused if someone changed it since.
+- **Gives:** [Type](#type) (200)
+
+#### `DELETE /types/{id}`
+
+Deletes a type that has no entries, not even in the trash.
+
+- **For:** Those with the permission "types".
+- **Gives:** nothing (204)
+
+#### `POST /types/{id}/extra-fields/adopt`
+
+Gives a field that several entries have for themselves to the whole type.
+
+- **For:** Those with the permission "types".
+- **Takes:** an object
+  - `ref`: text of up to 200 characters. From /types/{id}/extra-fields.
+  - `marker`: a whole number. From your copy of it. Refused if someone changed it since.
+- **Gives:** an object (200)
+  - `type`: [Type](#type).
+  - `moved`: a whole number.
+  - `kept`: a whole number.
+
+#### `POST /types/{id}/fields/{field}/convert`
+
+Turns a field into another kind, or only shows what that would do to its values.
+
+- **For:** Those with the permission "types".
+- **Takes:** an object
+  - `kind`: [Kind](#kind).
+  - `unit`: text of up to 20 characters, optional.
+  - `marker`: a whole number. From your copy of it. Refused if someone changed it since.
+  - `apply`: true or false. False only shows what would happen.
+- **Gives:** an object (200)
+  - `conversion`: [Conversion](#conversion).
+  - `type`: [Type](#type).
+
+#### `DELETE /types/{id}/fields/{field}`
+
+Deletes a hidden field and its values for good.
+
+- **For:** Those with the permission "types".
+- **After the question mark:**
+  - `marker`: a whole number. From your copy of the type.
+- **Gives:** nothing (204)
+
+#### `GET /types/{id}/extra-fields`
+
+Fields that single entries have for themselves, by which a list can be shaped too.
+
+- **For:** Anyone who is signed in, about what they can see.
+- **Gives:** an object (200)
+  - `items`: a list of [ExtraPart](#extrapart).
+  - `next`: text or null. Ask again with this as "after" for the rest. Null at the end.
+
+#### `GET /types/{id}/values`
+
+The tags or people to choose from in a condition.
+
+- **For:** Anyone who is signed in, about what they can see.
+- **After the question mark:**
+  - `field`: text. A field with tags, or "entry:added_by" or "entry:changed_by".
+  - `text`: text of up to 200 characters, optional. Words to look for.
+- **Gives:** an object (200)
+  - `items`: a list of objects.
+    - `value`: text.
+    - `name`: text.
+    - `entries`: a whole number.
+  - `next`: text or null. Ask again with this as "after" for the rest. Null at the end.
+
+### At /search
+
+#### `GET /search`
+
+Entries with these words in them, the best first.
+
+- **For:** Anyone who is signed in, about what they can see.
+- **After the question mark:**
+  - `text`: text of up to 200 characters, optional. Words to look for.
+  - `types`: text, optional. The IDs of types, with commas between them. All of them if left out.
+  - `title`: text, optional. "true" only looks at what entries are called.
+  - `after`: text of up to 4,000 characters, optional. The "next" of the page before.
+  - `limit`: a whole number from 1 to 100, optional, usually `50`. The most to give at once.
+- **Gives:** an object (200)
+  - `items`: a list of [Found](#found).
+  - `next`: text or null. Ask again with this as "after" for the rest. Null at the end.
+
+### At /entries
+
+#### `GET /entries`
+
+Entries of one type, filtered, sorted and grouped by a shape.
+
+- **For:** Anyone who is signed in, about what they can see.
+- **After the question mark:**
+  - `type`: text. The ID of a type.
+  - `trashed`: text, optional. "true" for what is in the trash.
+  - `text`: text of up to 200 characters, optional. Words to look for.
+  - `shape`: text of up to 8,000 characters, optional. A Shape, as JSON.
+  - `after`: text of up to 4,000 characters, optional. The "next" of the page before.
+  - `limit`: a whole number from 1 to 100, optional, usually `50`. The most to give at once.
+- **Gives:** [EntryList](#entrylist) (200)
+
+#### `POST /entries`
+
+Adds an entry. Sending the same "once" again doesn't add another.
+
+- **For:** Those who may change entries of that type.
+- **Takes:** an object
+  - `type`: text. The ID of a type.
+  - `key`: text of up to 60 characters, optional. Its short name. Made from the title if left out.
+  - `values`: an object with anything under each name, optional. Values by the key of their field.
+  - `extra`: a list of [ExtraFieldInput](#extrafieldinput), optional. Fields that only this one has.
+  - `once`: a UUID, optional. Made up by you. Sending the same one again adds nothing.
+- **Gives:** [Entry](#entry) (201)
+
+#### `GET /entries/{id}`
+
+One entry.
+
+- **For:** Anyone who is signed in, about what they can see.
+- **Gives:** [Entry](#entry) (200)
+
+#### `PATCH /entries/{id}`
+
+Changes an entry. Only send the values that change, and null to empty one.
+
+- **For:** Those who may change entries of that type.
+- **Takes:** an object
+  - `marker`: text. From your copy of it. Refused if someone changed it since.
+  - `key`: text of up to 60 characters, optional. Its short name. Made from the title if left out.
+  - `values`: an object with anything under each name, optional. Values by the key of their field.
+  - `extra`: a list of [ExtraFieldInput](#extrafieldinput), optional. Fields that only this one has.
+  - `asides`: a list of objects, optional. What someone gave up for what somebody else wrote. It only goes into the history.
+    - `id`: a UUID.
+    - `values`: an object with anything under each name, optional. Values by the key of their field.
+    - `extra`: a list of [ExtraFieldInput](#extrafieldinput), optional. Fields that only this one has.
+- **Gives:** [Entry](#entry) (200)
+
+#### `DELETE /entries/{id}`
+
+Puts an entry in the trash, where it stays for 30 days.
+
+- **For:** Those who may change entries of that type.
+- **Gives:** nothing (204)
+
+#### `POST /entries/{id}/restore`
+
+Takes an entry out of the trash.
+
+- **For:** Those who may change entries of that type.
+- **Gives:** nothing (204)
+
+#### `POST /entries/{id}/delete-for-good`
+
+Deletes an entry from the trash, with everything that belongs to it.
+
+- **For:** Those who may change entries of that type, with the permission "purge".
+- **Gives:** nothing (204)
+
+#### `POST /entries/{id}/open`
+
+Says that you have an entry open, and gives who else does. Ask again every 20 seconds.
+
+- **For:** Anyone who is signed in, about what they can see.
+- **Gives:** [Opening](#opening) (200)
+
+#### `DELETE /entries/{id}/open`
+
+Says that you don't have it open any more.
+
+- **For:** Anyone who is signed in, about what they can see.
+- **Gives:** nothing (204)
+
+#### `GET /entries/{id}/history`
+
+Its earlier versions, the newest first.
+
+- **For:** Anyone who is signed in, about what they can see.
+- **Gives:** [History](#history) (200)
+
+#### `GET /entries/{id}/history/{version}`
+
+One version, with what it said before.
+
+- **For:** Anyone who is signed in, about what they can see.
+- **Gives:** [Version](#version) (200)
+
+#### `POST /entries/{id}/history/{version}/restore`
+
+Goes back to a version. What it says now becomes a version as well.
+
+- **For:** Those who may change entries of that type.
+- **Takes:** an object
+  - `marker`: text. From your copy of it. Refused if someone changed it since.
+- **Gives:** [Entry](#entry) (200)
+
+#### `GET /entries/{id}/linked-from`
+
+The entries that link to this one.
+
+- **For:** Anyone who is signed in, about what they can see.
+- **After the question mark:**
+  - `after`: text of up to 100 characters, optional. The "next" of the page before.
+  - `limit`: a whole number from 1 to 100, optional, usually `50`. The most to give at once.
+- **Gives:** an object (200)
+  - `items`: a list of [LinkBack](#linkback).
+  - `next`: text or null. Ask again with this as "after" for the rest. Null at the end.
+
+#### `GET /entries/{id}/log`
+
+Its notes and the values of its running fields, the newest first.
+
+- **For:** Anyone who is signed in, about what they can see.
+- **After the question mark:**
+  - `field`: text, optional. The key or the ID of one field.
+  - `notes`: text, optional. "true" for only the notes.
+  - `after`: text of up to 200 characters, optional. The "next" of the page before.
+  - `limit`: a whole number from 1 to 100, optional, usually `50`. The most to give at once.
+- **Gives:** [Log](#log) (200)
+
+#### `POST /entries/{id}/log`
+
+Adds a note, or a value to a running field. Sending the same "once" again doesn't add another.
+
+- **For:** Those who may change entries of that type.
+- **Takes:** an object
+  - `field`: text, optional. The key or the ID of a running field. Left out for a note.
+  - `at`: text of up to 40 characters, optional. When it was so: a moment, or a day such as 2026-12-15. Now if left out.
+  - `value`: anything, optional. For a running field.
+  - `text`: text of up to 10,000 characters, optional. A note as Markdown, or a remark beside a value.
+  - `links`: a list of text, optional. The IDs of entries that a note links to.
+  - `once`: a UUID, optional. Made up by you. Sending the same one again adds nothing.
+- **Gives:** [LogItem](#logitem) (201)
+
+#### `PATCH /entries/{id}/log/{item}`
+
+Corrects something in the log. What it said before is kept.
+
+- **For:** Those who may change entries of that type.
+- **Takes:** an object
+  - `marker`: a whole number. From your copy of it. Refused if someone changed it since.
+  - `at`: text of up to 40 characters, optional. When it was so: a moment, or a day such as 2026-12-15. Now if left out.
+  - `value`: anything, optional. For a running field.
+  - `text`: text of up to 10,000 characters, optional. A note as Markdown, or a remark beside a value.
+  - `links`: a list of text, optional. The IDs of entries that a note links to.
+- **Gives:** [LogItem](#logitem) (200)
+
+#### `DELETE /entries/{id}/log/{item}`
+
+Takes something out of the log. It can be put back.
+
+- **For:** Those who may change entries of that type.
+- **Gives:** [LogItem](#logitem) (200)
+
+#### `POST /entries/{id}/log/{item}/restore`
+
+Puts it back.
+
+- **For:** Those who may change entries of that type.
+- **Gives:** [LogItem](#logitem) (200)
+
+#### `POST /entries/{id}/log/{item}/delete-for-good`
+
+Deletes something from the log for good.
+
+- **For:** Those who may change entries of that type, with the permission "purge".
+- **Gives:** nothing (204)
+
+### At /views
+
+#### `GET /views`
+
+Your own views and those that others shared. Of every type, or of one.
+
+- **For:** Anyone who is signed in, about what they can see.
+- **After the question mark:**
+  - `type`: text, optional. The ID of a type.
+- **Gives:** an object (200)
+  - `items`: a list of [View](#view).
+  - `next`: text or null. Ask again with this as "after" for the rest. Null at the end.
+
+#### `POST /views`
+
+Saves a view. Sharing it is for those who may change entries of that type.
+
+- **For:** Anyone who is signed in, about what they can see.
+- **Takes:** an object
+  - `type`: text. The ID of a type.
+  - `name`: text of up to 100 characters.
+  - `shared`: true or false, optional, usually `false`. With everyone who can see the type.
+  - `shape`: [ShapeInput](#shapeinput), optional.
+- **Gives:** [View](#view) (201)
+
+#### `PATCH /views/{id}`
+
+Changes a view.
+
+- **For:** Only whoever made it.
+- **Takes:** an object
+  - `marker`: a whole number. From your copy of it. Refused if someone changed it since.
+  - `name`: text of up to 100 characters, optional.
+  - `shared`: true or false, optional.
+  - `shape`: [ShapeInput](#shapeinput), optional.
+- **Gives:** [View](#view) (200)
+
+#### `DELETE /views/{id}`
+
+Deletes a view.
+
+- **For:** Only whoever made it.
+- **Gives:** nothing (204)
+
+### At /files
+
+#### `POST /files`
+
+Uploads a file, if you may change entries of any type. Until one uses it, only you can open it, and it is deleted after 30 days.
+
+- **For:** Those who may change entries of that type.
+- **After the question mark:**
+  - `name`: text of up to 1,000 characters. What to call it, such as "photo.jpg".
+- **Takes:** the file itself
+- **Gives:** [File](#file) (201)
+
+#### `GET /files/{id}`
+
+What is known about a file, and where it is used.
+
+- **For:** Anyone who is signed in, about what they can see.
+- **Gives:** [FileDetails](#filedetails) (200)
+
+#### `PATCH /files/{id}`
+
+Changes what a file is called, or the words that describe it.
+
+- **For:** Those who may change entries of that type.
+- **Takes:** an object
+  - `name`: text of up to 200 characters, optional.
+  - `description`: text of up to 2,000 characters, optional.
+- **Gives:** [FileDetails](#filedetails) (200)
+
+#### `POST /files/{id}/delete-for-good`
+
+Deletes a file everywhere it is used.
+
+- **For:** Those who may change entries of that type, with the permission "purge".
+- **Gives:** nothing (204)
+
+#### `GET /files/{id}/content`
+
+The file itself. Parts of it can be asked for with "Range".
+
+- **For:** Anyone who is signed in, about what they can see.
+- **After the question mark:**
+  - `download`: text, optional. Anything here saves it instead of showing it.
+- **Gives:** the file (200)
+
+### At /home
+
+#### `GET /home`
+
+What you have on your home screen.
+
+- **For:** Anyone who is signed in, about what they can see.
+- **Gives:** [Home](#home) (200)
+
+#### `PUT /home`
+
+Arranges your home screen.
+
+- **For:** Anyone who is signed in, about what they can see.
+- **Takes:** an object
+  - `widgets`: a list of an object.
+    - Either:
+      - `id`: text of up to 100 characters.
+      - `wide`: true or false, optional.
+      - `kind`: `"list"`.
+      - `type`: text of up to 100 characters.
+      - `view`: text of up to 100 characters, optional.
+    - Or:
+      - `id`: text of up to 100 characters.
+      - `wide`: true or false, optional.
+      - `kind`: `"recent"`.
+- **Gives:** [Home](#home) (200)
+
+#### `DELETE /home`
+
+Goes back to what everyone starts with.
+
+- **For:** Anyone who is signed in, about what they can see.
+- **Gives:** nothing (204)
+
+### At /recent
+
+#### `GET /recent`
+
+The entries that changed last, each once.
+
+- **For:** Anyone who is signed in, about what they can see.
+- **After the question mark:**
+  - `limit`: a whole number from 1 to 50, optional, usually `8`. The most to give.
+- **Gives:** an object (200)
+  - `items`: a list of [RecentChange](#recentchange).
+  - `next`: text or null. Ask again with this as "after" for the rest. Null at the end.
+
+### At /brand
+
+#### `GET /brand`
+
+The settings of the whole place.
+
+- **For:** Those with the permission "settings".
+- **Gives:** [Settings](#settings) (200)
+
+#### `PATCH /brand`
+
+Changes them. Anything left out stays as it is.
+
+- **For:** Those with the permission "settings".
+- **Takes:** an object
+  - `marker`: a whole number. From your copy of it. Refused if someone changed it since.
+  - `name`: text of up to 100 characters, optional.
+  - `timeZone`: text, optional.
+  - `color`: text or null, optional. Null for the usual one.
+  - `versions`: a whole number from 10 to 200, optional. How many to keep of each entry.
+- **Gives:** [Settings](#settings) (200)
+
+#### `PUT /brand/logo`
+
+Replaces the logo.
+
+- **For:** Those with the permission "settings".
+- **Takes:** a picture of up to 1 MB
+- **Gives:** [Look](#look) (200)
+
+#### `DELETE /brand/logo`
+
+Goes back to the usual logo.
+
+- **For:** Those with the permission "settings".
+- **Gives:** nothing (204)
+
+### At /activity
+
+#### `GET /activity`
+
+Who did what, the newest first. Only about what you can see.
+
+- **For:** Anyone who is signed in, about what they can see.
+- **After the question mark:**
+  - `after`: text of up to 100 characters, optional. The "next" of the page before.
+  - `limit`: a whole number from 1 to 100, optional, usually `50`. The most to give at once.
+  - `about`: one of `"entries"`, `"types"`, `"people"`, `"settings"`, optional.
+  - `by`: text of up to 100 characters, optional. The ID of a person.
+- **Gives:** an object (200)
+  - `items`: a list of [ActivityItem](#activityitem).
+  - `next`: text or null. Ask again with this as "after" for the rest. Null at the end.
+
+## Shapes
+
+### Access
+
+- `role`: one of `"owner"`, `"admin"`, `"editor"`, `"viewer"`.
+- `usual`: one of `"none"`, `"view"`, `"edit"`. For every type that isn't private.
+- `permissions`: a list of one of `"types"`, `"purge"`, `"people"`, `"settings"`.
+- `types`: an object with one of `"none"`, `"view"`, `"edit"` under each name. Types where it isn't the usual one, by ID.
+
+### ActivityItem
+
+- `id`: text.
+- `at`: text. A moment, such as 2026-12-15T19:30:12.000Z.
+- `action`: one of `"entry_added"`, `"entry_changed"`, `"entry_restored"`, `"version_restored"`, `"log_added"`, `"log_corrected"`, `"entry_trashed"`, `"log_removed"`, `"log_restored"`, `"log_deleted"`, `"entry_deleted"`, `"type_added"`, `"type_changed"`, `"field_converted"`, `"field_deleted"`, `"type_removed"`, `"setup"`, `"signed_in"`, `"invited"`, `"invitation_cancelled"`, `"joined"`, `"access_changed"`, `"person_removed"`, `"password_link_made"`, `"password_link_cancelled"`, `"password_changed"`, `"account_changed"`, `"settings_changed"`.
+- `by`: [Person](#person) or null.
+- `entry`: [Linked](#linked), optional.
+- `type`: text, optional.
+- `person`: [Person](#person), optional.
+- `email`: text, optional.
+- `changed`: a list of text, optional.
+
+### Change
+
+- `id`: text.
+- `name`: text.
+- `kind`: [Kind](#kind).
+- `unit`: text, optional.
+- `extra`: `true`, optional.
+- `how`: one of `"added"`, `"removed"`, `"changed"`, `"renamed"`.
+- `was`: anything, optional. Depends on the kind of field.
+- `now`: anything, optional. Depends on the kind of field.
+
+### Conversion
+
+- `fits`: a whole number.
+- `loses`: a whole number.
+- `fails`: a whole number.
+- `examples`: a list of objects.
+  - `entry`: text.
+  - `value`: text.
+  - `loses`: true or false.
+
+### Entry
+
+- `id`: text.
+- `type`: text. The ID of its type.
+- `key`: text. Its short name.
+- `title`: text.
+- `values`: an object with anything under each name. Values by the key of their field. Empty ones are left out.
+- `linked`: a list of [Linked](#linked). Everything its links point at.
+- `files`: a list of [File](#file). Every file in it.
+- `marker`: text. Send it back when changing this entry.
+- `added`: [Trace](#trace).
+- `changed`: [Trace](#trace).
+- `trashed`: text, optional. When it was put in the trash.
+- `extra`: a list of [ExtraField](#extrafield). Fields that only this one has.
+- `last`: an object with [Last](#last) under each name. When each running field last got a value.
+- `lastNote`: [Last](#last), optional.
+
+### EntryList
+
+- `items`: a list of [ListedEntry](#listedentry).
+- `next`: text or null.
+- `groups`: a list of objects.
+  - `value`: text or a number or true or false or null.
+  - `entries`: a whole number.
+- `total`: a whole number, optional. Only with the first page.
+- `linked`: a list of [Linked](#linked). What the conditions link to.
+
+### ErrorCode
+
+It is one of `"invalid_json"`, `"invalid_value"`, `"required"`, `"too_short"`, `"too_many_options"`, `"file_empty"`, `"file_unsafe"`, `"file_disguised"`, `"unknown_name"`, `"wrong_code"`, `"wrong_password"`, `"not_signed_in"`, `"wrong_sign_in"`, `"not_allowed"`, `"not_same_site"`, `"unseen"`, `"more_than_you_have"`, `"not_found"`, `"already_set_up"`, `"already_exists"`, `"already_member"`, `"already_invited"`, `"changed"`, `"not_empty"`, `"not_hidden"`, `"file_in_use"`, `"is_running"`, `"in_trash"`, `"not_in_trash"`, `"link_ended"`, `"too_large"`, `"too_many_tries"`, `"unexpected"`, `"not_ready"`.
+
+### ExtraField
+
+- `id`: text.
+- `name`: text.
+- `kind`: [Kind](#kind).
+- `unit`: text, optional.
+- `running`: true or false, optional.
+- `value`: anything, optional. Depends on the kind of field.
+- `last`: [Last](#last), optional.
+
+### ExtraFieldInput
+
+- `id`: a UUID, optional. Of the one to change, or made up by you for a new one.
+- `name`: text of up to 100 characters, optional.
+- `kind`: [Kind](#kind), optional.
+- `unit`: text of up to 20 characters, optional.
+- `running`: true or false, optional.
+- `value`: anything, optional.
+- `remove`: true or false, optional. Takes the field away.
+
+### ExtraPart
+
+- `ref`: text. What to call it in a shape.
+- `name`: text.
+- `kind`: [Kind](#kind).
+- `unit`: text, optional.
+- `running`: true or false, optional.
+- `entries`: a whole number.
+
+### Field
+
+- `id`: text.
+- `key`: text. Its name in files and here.
+- `name`: text.
+- `kind`: [Kind](#kind).
+- `title`: true or false. The one field that names an entry.
+- `help`: text.
+- `required`: true or false.
+- `inList`: true or false. A starting column in lists.
+- `hidden`: true or false. Removed from entries, with its values kept.
+- `running`: true or false, optional. Each new value is added with its date.
+- `default`: anything, optional. What a new entry starts with.
+- `options`: a list of objects, optional.
+  - `id`: text.
+  - `name`: text.
+  - `hidden`: true or false.
+- `unit`: text, optional.
+- `to`: a list of text, optional. The types a link can point to. Empty means any.
+- `many`: true or false, optional.
+
+### FieldInput
+
+- `id`: text, optional. Of a field that is there already.
+- `key`: text, optional. Its name in files and here. Made from its name if left out.
+- `name`: text of up to 100 characters.
+- `kind`: [Kind](#kind).
+- `title`: true or false, optional, usually `false`. The one field that names an entry. Always short text.
+- `help`: text of up to 300 characters, optional.
+- `required`: true or false, optional, usually `false`.
+- `inList`: true or false, optional, usually `false`. A starting column in lists.
+- `hidden`: true or false, optional, usually `false`. Takes it off entries, with its values kept.
+- `running`: true or false, optional, usually `false`. Each new value is added with its date.
+- `default`: anything, optional. What a new entry starts with. "now" for the day or moment it is added.
+- `options`: a list of objects, optional.
+  - `id`: text, optional.
+  - `name`: text of up to 100 characters.
+  - `hidden`: true or false, optional, usually `false`.
+- `unit`: text of up to 20 characters, optional.
+- `to`: a list of text, optional. The types a link can point to, by ID. Empty for any.
+- `many`: true or false, optional. Whether a link or a file field can hold several.
+
+### File
+
+- `id`: text.
+- `name`: text.
+- `type`: text. What its content is, such as "image/jpeg".
+- `size`: a whole number. In bytes.
+- `width`: a whole number, optional.
+- `height`: a whole number, optional.
+- `description`: text.
+- `added`: [Trace](#trace).
+
+### FileDetails
+
+- `id`: text.
+- `name`: text.
+- `type`: text. What its content is, such as "image/jpeg".
+- `size`: a whole number. In bytes.
+- `width`: a whole number, optional.
+- `height`: a whole number, optional.
+- `description`: text.
+- `added`: [Trace](#trace).
+- `uses`: a list of objects. Up to 50 of the entries that use it.
+  - `id`: text.
+  - `type`: text. The ID of its type.
+  - `title`: text.
+  - `trashed`: true or false.
+  - `fields`: a list of text.
+  - `inNotes`: true or false.
+  - `isPast`: true or false. Only an earlier version still has the file.
+- `entries`: a whole number.
+- `elsewhere`: true or false. Whether it is also used somewhere you can't see.
+- `canChange`: true or false.
+- `canDelete`: true or false.
+
+### Found
+
+- `id`: text.
+- `type`: text. The ID of its type.
+- `title`: text.
+- `trashed`: true or false.
+- `found`: an object, optional. Where the words are, unless its title has them all.
+  - `field`: text, optional.
+  - `text`: text.
+
+### History
+
+- `title`: text.
+- `type`: text.
+- `items`: a list of [VersionItem](#versionitem).
+- `next`: null.
+- `most`: a whole number. How many are kept.
+- `isCut`: true or false. Whether there were more once.
+- `linked`: a list of [Linked](#linked).
+
+### Home
+
+- `widgets`: a list of [Widget](#widget) or null. Null until you arrange your own.
+
+### Invitation
+
+- `id`: text.
+- `email`: text.
+- `access`: [Access](#access).
+- `expires`: text. A moment, such as 2026-12-15T19:30:12.000Z.
+- `madeBy`: [Person](#person).
+- `canChange`: true or false.
+
+### Kind
+
+It is one of `"text"`, `"long_text"`, `"rich_text"`, `"number"`, `"toggle"`, `"date"`, `"date_time"`, `"choice"`, `"choices"`, `"tags"`, `"link"`, `"file"`, `"url"`, `"email"`, `"phone"`.
+
+### Last
+
+- `at`: text. A moment, or only a day such as 2026-12-15.
+- `by`: [Person](#person).
+- `count`: a whole number. How many there are altogether.
+
+### LinkBack
+
+- `id`: text.
+- `type`: text. The ID of its type.
+- `title`: text.
+- `trashed`: true or false.
+- `fields`: a list of text. The names of the fields that link.
+
+### LinkPurpose
+
+- Either:
+  - `kind`: `"invitation"`.
+  - `place`: text.
+  - `email`: text.
+  - `madeBy`: text.
+  - `hasAccount`: true or false.
+- Or:
+  - `kind`: `"password"`.
+  - `place`: text.
+  - `name`: text.
+  - `email`: text.
+
+### Linked
+
+- `id`: text.
+- `type`: text. The ID of its type.
+- `title`: text.
+- `trashed`: true or false.
+
+### ListedEntry
+
+- `id`: text.
+- `type`: text. The ID of its type.
+- `key`: text. Its short name.
+- `title`: text.
+- `values`: an object with anything under each name. Values by the key of their field. Empty ones are left out.
+- `linked`: a list of [Linked](#linked). Everything its links point at.
+- `files`: a list of [File](#file). Every file in it.
+- `marker`: text. Send it back when changing this entry.
+- `added`: [Trace](#trace).
+- `changed`: [Trace](#trace).
+- `trashed`: text, optional. When it was put in the trash.
+- `extra`: a list of [ExtraField](#extrafield). Fields that only this one has.
+- `last`: an object with [Last](#last) under each name. When each running field last got a value.
+- `lastNote`: [Last](#last), optional.
+- `group`: text or a number or true or false or null, optional.
+
+### Log
+
+- `items`: a list of [LogItem](#logitem).
+- `next`: text or null.
+- `linked`: a list of [Linked](#linked).
+- `files`: a list of [File](#file).
+
+### LogItem
+
+- `id`: text.
+- `field`: text, optional. Missing for a note.
+- `at`: text. A moment, or only a day such as 2026-12-15.
+- `value`: anything, optional. Depends on the kind of field.
+- `text`: text. A note as Markdown, or a remark beside a value.
+- `links`: a list of text.
+- `added`: [Trace](#trace).
+- `earlier`: a list of objects.
+  - `at`: text. A moment, or only a day such as 2026-12-15.
+  - `value`: anything, optional. Depends on the kind of field.
+  - `text`: text. A note as Markdown, or a remark beside a value.
+  - `links`: a list of text.
+  - `corrected`: [Trace](#trace).
+- `marker`: a whole number. Goes up with each change. Send it back when changing this.
+- `removed`: [Trace](#trace), optional.
+- `from`: [Linked](#linked), optional. The entry it was written in, for a note that links here.
+
+### Look
+
+- `color`: text or null. Such as #1f7c95.
+- `logo`: text or null. Its address.
+
+### Member
+
+- `id`: text.
+- `name`: text.
+- `email`: text.
+- `access`: [Access](#access).
+- `marker`: a whole number. Goes up with each change. Send it back when changing this.
+- `passwordLink`: text, optional. When their link for a new password runs out.
+- `canChange`: true or false.
+
+### NewLink
+
+- `id`: text, optional. Of the invitation, when it is for one.
+- `link`: text. It can't be shown again.
+- `expires`: text. A moment, such as 2026-12-15T19:30:12.000Z.
+
+### Opening
+
+- `others`: a list of [Person](#person).
+- `marker`: text. Of the entry now.
+
+### Person
+
+- `id`: text.
+- `name`: text.
+
+### Problems
+
+- `errors`: a list of objects.
+  - `code`: [ErrorCode](#errorcode).
+  - `message`: text. A plain sentence for people.
+  - `field`: text, optional. Where the problem is, such as "fields.2.name".
+  - `least`: a number, optional.
+  - `most`: a number, optional.
+  - `minutes`: a number, optional. How long to wait.
+
+### RecentChange
+
+- `id`: text.
+- `title`: text.
+- `type`: text.
+- `action`: one of `"entry_added"`, `"entry_changed"`, `"entry_restored"`, `"version_restored"`, `"log_added"`, `"log_corrected"`.
+- `at`: text. A moment, such as 2026-12-15T19:30:12.000Z.
+- `by`: [Person](#person).
+
+### Session
+
+- Either:
+  - `state`: `"setup"`.
+- Or:
+  - `state`: `"signed_out"`.
+  - `place`: text.
+  - `look`: [Look](#look).
+  - `themes`: a list of [Theme](#theme).
+- Or:
+  - `state`: `"signed_in"`.
+  - `place`: text.
+  - `look`: [Look](#look).
+  - `themes`: a list of [Theme](#theme).
+  - `timeZone`: text.
+  - `person`: an object.
+    - `id`: text.
+    - `name`: text.
+    - `email`: text.
+  - `access`: [Access](#access).
+  - `mostUpload`: a whole number. The most that one file can have, in bytes.
+
+### Settings
+
+- `color`: text or null. Such as #1f7c95.
+- `logo`: text or null. Its address.
+- `name`: text.
+- `timeZone`: text.
+- `versions`: a whole number.
+- `marker`: a whole number. Goes up with each change. Send it back when changing this.
+
+### Shape
+
+- `match`: one of `"all"`, `"any"`.
+- `conditions`: a list of objects.
+  - `field`: text.
+  - `is`: [Test](#test).
+  - `value`: anything, optional.
+- `sort`: a list of objects.
+  - `field`: text.
+  - `down`: true or false, optional.
+- `group`: an object or null.
+  - `field`: text.
+  - `down`: true or false, optional.
+- `columns`: a list of text or null.
+
+### ShapeInput
+
+- `match`: one of `"all"`, `"any"`, optional, usually `all`.
+- `conditions`: a list of objects, optional.
+  - `field`: text of up to 200 characters.
+  - `is`: [Test](#test).
+  - `value`: anything, optional.
+- `sort`: a list of objects, optional.
+  - `field`: text of up to 200 characters.
+  - `down`: true or false, optional.
+- `group`: an object or null, optional.
+  - `field`: text of up to 200 characters.
+  - `down`: true or false, optional.
+- `columns`: a list of text of up to 200 characters or null, optional. Null for those of the type.
+
+### Test
+
+It is one of `"contains"`, `"is"`, `"starts_with"`, `"equals"`, `"above"`, `"below"`, `"between"`, `"on"`, `"before"`, `"after"`, `"next_days"`, `"last_days"`, `"not_last_days"`, `"any_of"`, `"none_of"`, `"yes"`, `"no"`, `"empty"`, `"not_empty"`.
+
+### Theme
+
+- `key`: text.
+- `name`: text.
+- `look`: one of `"light"`, `"dark"`, `"both"`.
+- `stylesheet`: text.
+- `sounds`: an object with text under each name.
+
+### Trace
+
+- `at`: text. A moment, such as 2026-12-15T19:30:12.000Z.
+- `by`: [Person](#person).
+
+### Type
+
+- `id`: text.
+- `key`: text.
+- `name`: text.
+- `plural`: text.
+- `icon`: text.
+- `color`: text.
+- `private`: true or false.
+- `fields`: a list of [Field](#field).
+- `guidance`: text.
+- `marker`: a whole number. Goes up with each change. Send it back when changing this.
+- `level`: one of `"none"`, `"view"`, `"edit"`. What you may do with its entries.
+- `entries`: a whole number. Apart from those in the trash.
+
+### Version
+
+- `id`: text.
+- `at`: text. A moment, such as 2026-12-15T19:30:12.000Z.
+- `by`: [Person](#person).
+- `kind`: one of `"added"`, `"changed"`, `"restored"`, `"aside"`, `"earliest"`.
+- `since`: text. When this person started, and "at" is when they stopped.
+- `from`: text, optional. When the version ended that this one brought back.
+- `changes`: a list of [Change](#change).
+- `values`: an object with anything under each name. Values by the key of their field. Empty ones are left out.
+- `extra`: a list of [ExtraField](#extrafield).
+- `title`: text.
+- `linked`: a list of [Linked](#linked).
+- `files`: a list of [File](#file).
+- `was`: an object, optional. What it said before.
+  - `values`: an object with anything under each name. Values by the key of their field. Empty ones are left out.
+  - `extra`: a list of [ExtraField](#extrafield).
+- `type`: text.
+- `isNow`: true or false.
+- `mayRestore`: true or false.
+- `marker`: text.
+
+### VersionItem
+
+- `id`: text.
+- `at`: text. A moment, such as 2026-12-15T19:30:12.000Z.
+- `by`: [Person](#person).
+- `kind`: one of `"added"`, `"changed"`, `"restored"`, `"aside"`, `"earliest"`.
+- `since`: text. When this person started, and "at" is when they stopped.
+- `from`: text, optional. When the version ended that this one brought back.
+- `changes`: a list of [Change](#change).
+
+### View
+
+- `id`: text.
+- `type`: text.
+- `name`: text.
+- `shared`: true or false.
+- `shape`: [Shape](#shape).
+- `marker`: a whole number. Goes up with each change. Send it back when changing this.
+- `by`: [Person](#person).
+- `canChange`: true or false.
+
+### Widget
+
+- Either:
+  - `id`: text.
+  - `wide`: true or false, optional.
+  - `kind`: `"list"`.
+  - `type`: text.
+  - `view`: text, optional.
+- Or:
+  - `id`: text.
+  - `wide`: true or false, optional.
+  - `kind`: `"recent"`.

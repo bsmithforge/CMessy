@@ -10,6 +10,7 @@ import { ask, queries, send } from '../api.ts'
 import { LevelSelect } from '../parts/access-editor.tsx'
 import { Field, FieldContent, FieldDescription, FieldLabel } from '../parts/field.tsx'
 import { ProblemText } from '../parts/form.tsx'
+import { panel } from '../parts/panel.tsx'
 import { RadioGroup, RadioGroupItem } from '../parts/radio-group.tsx'
 import { useMe } from '../screens/shell.tsx'
 
@@ -88,7 +89,7 @@ function Picked({ type, mine }: { type: EntryType; mine: Access }) {
   if (!data) return <ProblemText error={error} />
   return (
     <>
-      <ul className="divide-y rounded-xl border bg-card">
+      <ul {...panel('list')}>
         {data.map(member => (
           <li key={member.id} className="flex items-center gap-3 px-3 py-2 text-sm">
             <label htmlFor={`${id}-${member.id}`} className="min-w-0 flex-1 truncate">

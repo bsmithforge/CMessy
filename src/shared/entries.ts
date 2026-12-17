@@ -45,6 +45,13 @@ export const extraKinds = [
   'phone',
 ] as const satisfies Kind[]
 
+/** Who else has an entry open, for whoever has it open too. */
+export interface Opening {
+  others: { id: string; name: string }[]
+  /** Of the entry now. A different one means that someone changed it. */
+  marker: string
+}
+
 /** What a link points at. */
 export interface Linked {
   id: string

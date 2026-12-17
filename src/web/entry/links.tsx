@@ -12,6 +12,7 @@ import { ask, useTypes } from '../api.ts'
 import { Button } from '../parts/button.tsx'
 import { ProblemText } from '../parts/form.tsx'
 import { Input } from '../parts/input.tsx'
+import { panel } from '../parts/panel.tsx'
 import { TypeIcon } from '../parts/type-icon.tsx'
 import type { InputAttributes } from './input.tsx'
 import { LinkedName } from './value.tsx'
@@ -37,7 +38,7 @@ export function Links({ field, value, onChange, linked, onPicked, self, without 
   return (
     <div className="flex flex-col gap-2">
       {value.length > 0 && (
-        <ul className="divide-y rounded-lg border bg-card">
+        <ul {...panel('list', 'rounded-lg')}>
           {value.map(id => {
             const name =
               id === 'other' ? t('entry.hidden') : linked.find(each => each.id === id)?.title || t('entry.untitled')
@@ -111,6 +112,7 @@ export function EntryOption({ entry, types }: { entry: Linked; types: EntryType[
   return (
     <Combobox.Item
       value={entry}
+      data-slot="option"
       className="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 outline-none data-highlighted:bg-accent"
     >
       {type && <TypeIcon {...type} className="size-5 rounded" />}
@@ -170,6 +172,7 @@ function Picker({
       <Combobox.Portal>
         <Combobox.Positioner sideOffset={4} align="start" className="z-50 outline-none">
           <Combobox.Popup
+            data-slot="popover"
             aria-label={words.search}
             className="max-h-(--available-height) w-80 max-w-(--available-width) overflow-y-auto rounded-lg bg-popover p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10"
           >

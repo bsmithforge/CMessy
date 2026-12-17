@@ -13,8 +13,10 @@ import { Button } from '../parts/button.tsx'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../parts/dropdown-menu.tsx'
 import { FieldDescription, FieldError, FieldLabel, Field as Row } from '../parts/field.tsx'
 import { ProblemText, problemText } from '../parts/form.tsx'
+import { goTo } from '../parts/go-to.ts'
 import { IconPicker } from '../parts/icon-picker.tsx'
 import { Input } from '../parts/input.tsx'
+import { panel } from '../parts/panel.tsx'
 import { Reorder } from '../parts/reorder.tsx'
 import { Textarea } from '../parts/textarea.tsx'
 import { useMe } from '../screens/shell.tsx'
@@ -99,18 +101,23 @@ export function Builder({
   const setFields = (shown: Field[], rest = hidden) => change({ fields: [...shown, ...rest] })
   const changeField = (field: Field, more: Partial<Field>) =>
     change({ fields: draft.fields.map(each => (each.id === field.id ? { ...each, ...more } : each)) })
-  const goTo = (field: string) =>
-    requestAnimationFrame(() => form.current?.querySelector<HTMLElement>(`[data-field="${field}"] input`)?.focus())
+  const nameOf = (field: string) => form.current?.querySelector<HTMLElement>(`[data-field="${field}"] input`)
   const add = (kind: Kind) => {
     const field = newField(kind)
-    setFields([...shown, field])
-    setOpen(field.id)
-    goTo(field.id)
+    goTo(
+      () => {
+        setFields([...shown, field])
+        setOpen(field.id)
+      },
+      () => nameOf(field.id),
+    )
   }
   const remove = (field: Field) => {
     const others = shown.filter(each => each !== field)
-    setFields(others, isNew(field) ? hidden : [...hidden, { ...field, hidden: true }])
-    goTo((others[shown.indexOf(field)] ?? others.at(-1)!).id)
+    goTo(
+      () => setFields(others, isNew(field) ? hidden : [...hidden, { ...field, hidden: true }]),
+      () => nameOf((others[shown.indexOf(field)] ?? others.at(-1)!).id),
+    )
   }
   const makeTitle = (field: Field) =>
     change({
@@ -237,13 +244,16 @@ export function Builder({
         <Removed
           type={saved}
           fields={hidden}
-          onShow={field => {
-            setFields(
-              [...shown, { ...field, hidden: false }],
-              hidden.filter(each => each !== field),
+          onShow={field =>
+            goTo(
+              () =>
+                setFields(
+                  [...shown, { ...field, hidden: false }],
+                  hidden.filter(each => each !== field),
+                ),
+              () => nameOf(field.id),
             )
-            goTo(field.id)
-          }}
+          }
           onDeleted={done}
           canDelete={can(access, 'purge') && !dirty}
         />
@@ -256,7 +266,6 @@ export function Builder({
           <FieldLabel htmlFor={`${id}-guidance`}>{t('type.guidance')}</FieldLabel>
           <Textarea
             id={`${id}-guidance`}
-            className="bg-card"
             maxLength={most.guidance}
             value={draft.guidance}
             onChange={({ target }) => change({ guidance: target.value })}
@@ -278,7 +287,7 @@ export function Builder({
       </section>
 
       {(dirty || !saved) && (
-        <div className="sticky bottom-4 z-20 flex flex-wrap items-center gap-2 rounded-xl border bg-card p-3 shadow-lg">
+        <div {...panel('bar')}>
           <Button type="submit" disabled={save.isPending} focusableWhenDisabled>
             {saved ? t('save') : t('type.add')}
           </Button>
@@ -334,7 +343,7 @@ function Words({
       <Input
         {...props}
         id={id}
-        className={`bg-card ${className}`}
+        className={className}
         maxLength={most.name}
         aria-invalid={problems.length > 0 || undefined}
         aria-describedby={`${id}-hint${problems.length ? ` ${id}-problem` : ''}`}

@@ -3,84 +3,115 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { colors, isIcon } from '../../shared/looks.ts'
-import { kinds, most } from '../../shared/types.ts'
+import { most } from '../../shared/types.ts'
 import { adoptField } from '../actions/adopt.ts'
 import { convertField, deleteField } from '../actions/fields.ts'
 import { deleteType, editType, makeType, oneType, visibleTypes } from '../actions/types.ts'
 import type { Tools } from '../tools.ts'
+import { about } from './about.ts'
+import { adopted, conversion, entryType, listOf } from './answers.ts'
 import { readBody, readQuery } from './input.ts'
 import type { SignedIn } from './people.ts'
-import { name } from './shapes.ts'
+import { kind, marker, name } from './shapes.ts'
 
 const line = (length: number) => z.string().trim().max(length, `can have up to ${length} characters`)
 
-const field = z.strictObject({
-  id: z.string().optional(),
-  key: z.string().optional(),
-  name,
-  kind: z.enum(kinds),
-  title: z.boolean().default(false),
-  help: line(most.help).default(''),
-  required: z.boolean().default(false),
-  inList: z.boolean().default(false),
-  hidden: z.boolean().default(false),
-  running: z.boolean().default(false),
-  default: z.unknown().optional(),
-  options: z
-    .array(z.strictObject({ id: z.string().optional(), name, hidden: z.boolean().default(false) }))
-    .max(most.options)
-    .optional(),
-  unit: line(most.unit).optional(),
-  to: z.array(z.string()).max(most.types).optional(),
-  many: z.boolean().optional(),
-})
+const field = z
+  .strictObject({
+    id: z.string().optional().describe('Of a field that is there already'),
+    key: z.string().optional().describe('Its name in files and here. Made from its name if left out'),
+    name,
+    kind,
+    title: z.boolean().default(false).describe('The one field that names an entry. Always short text'),
+    help: line(most.help).default(''),
+    required: z.boolean().default(false),
+    inList: z.boolean().default(false).describe('A starting column in lists'),
+    hidden: z.boolean().default(false).describe('Takes it off entries, with its values kept'),
+    running: z.boolean().default(false).describe('Each new value is added with its date'),
+    default: z.unknown().optional().describe('What a new entry starts with. "now" for the day or moment it is added'),
+    options: z
+      .array(z.strictObject({ id: z.string().optional(), name, hidden: z.boolean().default(false) }))
+      .max(most.options)
+      .optional(),
+    unit: line(most.unit).optional(),
+    to: z.array(z.string()).max(most.types).optional().describe('The types a link can point to, by ID. Empty for any'),
+    many: z.boolean().optional().describe('Whether a link or a file field can hold several'),
+  })
+  .meta({ id: 'FieldInput' })
 
 const typeShape = z.strictObject({
   key: z.string().optional(),
   name,
   plural: name,
-  icon: z.string().refine(isIcon, 'must be one of our icons, or an emoji'),
+  icon: z.string().refine(isIcon, 'must be one of our icons, or an emoji').describe('The name of an icon, or an emoji'),
   color: z.enum(colors),
-  private: z.boolean(),
-  guidance: line(most.guidance).default(''),
+  private: z.boolean().describe('Only for Owners and the people who were picked'),
+  guidance: line(most.guidance).default('').describe('Advice for whoever writes the entries'),
   fields: z.array(field).min(1).max(most.fields),
 })
-const marker = z.number().int()
 const changeShape = typeShape
   .extend({ guidance: line(most.guidance) })
   .partial()
   .extend({ marker })
 const convertShape = z.strictObject({
-  kind: z.enum(kinds),
+  kind,
   unit: line(most.unit).optional(),
   marker,
-  apply: z.boolean(),
+  apply: z.boolean().describe('False only shows what would happen'),
 })
-const adoptShape = z.strictObject({ ref: z.string().max(200), marker })
-const deleteQuery = z.strictObject({ marker: z.coerce.number().int() })
+const adoptShape = z.strictObject({ ref: z.string().max(200).describe('From /types/{id}/extra-fields'), marker })
+const deleteQuery = z.strictObject({ marker: z.coerce.number().int().describe('From your copy of the type') })
 
 export function typeRoutes(tools: Tools) {
   return new Hono<SignedIn>()
-    .get('/types', async c => c.json({ items: await visibleTypes(tools, c.get('person')), next: null }))
-    .post('/types', async c => c.json(await makeType(tools, c.get('person'), await readBody(c, typeShape)), 201))
-    .get('/types/:id', async c => c.json(await oneType(tools, c.get('person'), c.req.param('id'))))
-    .patch('/types/:id', async c =>
-      c.json(await editType(tools, c.get('person'), c.req.param('id'), await readBody(c, changeShape))),
+    .get('/types', about('own', 'Every type you can see, with its fields.', { gives: listOf(entryType) }), async c =>
+      c.json({ items: await visibleTypes(tools, c.get('person')), next: null }),
     )
-    .delete('/types/:id', async c => {
+    .post('/types', about('types', 'Adds a type.', { body: typeShape, gives: entryType, isNew: true }), async c =>
+      c.json(await makeType(tools, c.get('person'), await readBody(c, typeShape)), 201),
+    )
+    .get('/types/:id', about('own', 'One type.', { gives: entryType }), async c =>
+      c.json(await oneType(tools, c.get('person'), c.req.param('id'))),
+    )
+    .patch(
+      '/types/:id',
+      about(
+        'types',
+        'Changes a type. Send every field it should have, because one that is left out is refused unless it was deleted for good.',
+        { body: changeShape, gives: entryType },
+      ),
+      async c => c.json(await editType(tools, c.get('person'), c.req.param('id'), await readBody(c, changeShape))),
+    )
+    .delete('/types/:id', about('types', 'Deletes a type that has no entries, not even in the trash.'), async c => {
       await deleteType(tools, c.get('person'), c.req.param('id'))
       return c.body(null, 204)
     })
-    .post('/types/:id/extra-fields/adopt', async c =>
-      c.json(await adoptField(tools, c.get('person'), c.req.param('id'), await readBody(c, adoptShape))),
+    .post(
+      '/types/:id/extra-fields/adopt',
+      about('types', 'Gives a field that several entries have for themselves to the whole type.', {
+        body: adoptShape,
+        gives: adopted,
+      }),
+      async c => c.json(await adoptField(tools, c.get('person'), c.req.param('id'), await readBody(c, adoptShape))),
     )
-    .post('/types/:id/fields/:field/convert', async c => {
-      const { id, field } = c.req.param()
-      return c.json(await convertField(tools, c.get('person'), id, field, await readBody(c, convertShape)))
-    })
-    .delete('/types/:id/fields/:field', async c => {
-      const { id, field } = c.req.param()
-      await deleteField(tools, c.get('person'), id, field, readQuery(c, deleteQuery).marker)
-      return c.body(null, 204)
-    })
+    .post(
+      '/types/:id/fields/:field/convert',
+      about('types', 'Turns a field into another kind, or only shows what that would do to its values.', {
+        body: convertShape,
+        gives: conversion,
+      }),
+      async c => {
+        const { id, field } = c.req.param()
+        return c.json(await convertField(tools, c.get('person'), id, field, await readBody(c, convertShape)))
+      },
+    )
+    .delete(
+      '/types/:id/fields/:field',
+      about('types', 'Deletes a hidden field and its values for good.', { query: deleteQuery }),
+      async c => {
+        const { id, field } = c.req.param()
+        await deleteField(tools, c.get('person'), id, field, readQuery(c, deleteQuery).marker)
+        return c.body(null, 204)
+      },
+    )
 }

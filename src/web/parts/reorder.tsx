@@ -138,7 +138,7 @@ export function Reorder<Item extends { id: string }>({
                 disabled={disabled}
                 aria-label={t('reorder.move', { name: nameOf(item) })}
                 aria-describedby={hint}
-                className="flex h-8 w-6 shrink-0 cursor-grab! touch-none items-center justify-center rounded-md text-muted-foreground outline-none select-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 active:cursor-grabbing!"
+                className="flex h-8 w-6 shrink-0 cursor-grab! touch-none items-center justify-center rounded-md text-muted-foreground outline-none select-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing!"
                 onKeyDown={event => withKeys(event, index)}
                 onPointerDown={event => withPointer(event, item, index)}
               >

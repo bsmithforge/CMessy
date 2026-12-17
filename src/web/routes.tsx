@@ -1,10 +1,11 @@
 // Every address in the interface, and its screen.
 
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent } from '@tanstack/react-router'
-import { isShape, type Shape } from '../shared/views.ts'
+import { type Subject, subjects } from '../shared/activity.ts'
+import { isShape, type Shape } from '../shared/shape.ts'
 import { isTemplate, type Template } from './builder/templates.ts'
 import { Account } from './screens/account.tsx'
-import { Home } from './screens/home.tsx'
+import type { ActivityAddress } from './screens/activity.tsx'
 import { OpenLink } from './screens/link.tsx'
 import { Failed, NotFound, Shell } from './screens/shell.tsx'
 
@@ -17,12 +18,15 @@ interface ListAddress {
 }
 
 // The larger screens load when they are needed, so signing in doesn't wait for them.
+const Home = lazyRouteComponent(() => import('./screens/home.tsx'), 'Home')
 const EntryScreen = lazyRouteComponent(() => import('./screens/entry.tsx'), 'EntryScreen')
 const HistoryScreen = lazyRouteComponent(() => import('./screens/history.tsx'), 'HistoryScreen')
 const VersionScreen = lazyRouteComponent(() => import('./screens/history.tsx'), 'VersionScreen')
 const TypeScreen = lazyRouteComponent(() => import('./screens/type.tsx'), 'TypeScreen')
 const TrashScreen = lazyRouteComponent(() => import('./screens/type.tsx'), 'TrashScreen')
 const SearchScreen = lazyRouteComponent(() => import('./screens/search.tsx'), 'SearchScreen')
+const ActivityScreen = lazyRouteComponent(() => import('./screens/activity.tsx'), 'ActivityScreen')
+const SettingsScreen = lazyRouteComponent(() => import('./screens/settings.tsx'), 'SettingsScreen')
 const NewType = lazyRouteComponent(() => import('./screens/new-type.tsx'), 'NewType')
 const EditType = lazyRouteComponent(() => import('./screens/edit-type.tsx'), 'EditType')
 const People = lazyRouteComponent(() => import('./screens/people.tsx'), 'People')
@@ -37,6 +41,16 @@ const home = createRoute({ getParentRoute: () => inside, path: '/', component: H
 const people = createRoute({ getParentRoute: () => inside, path: '/members', component: People })
 const person = createRoute({ getParentRoute: () => inside, path: '/members/$id', component: PersonScreen })
 const account = createRoute({ getParentRoute: () => inside, path: '/account', component: Account })
+const activity = createRoute({
+  getParentRoute: () => inside,
+  path: '/activity',
+  component: ActivityScreen,
+  validateSearch: ({ about, by }: Record<string, unknown>): ActivityAddress => ({
+    ...(subjects.includes(about as Subject) ? { about: about as Subject } : {}),
+    ...(typeof by === 'string' ? { by } : {}),
+  }),
+})
+const settings = createRoute({ getParentRoute: () => inside, path: '/settings', component: SettingsScreen })
 const newType = createRoute({
   getParentRoute: () => inside,
   path: '/types/new',
@@ -91,6 +105,8 @@ const always = [
     people,
     person,
     account,
+    settings,
+    activity,
     newType,
     editType,
     type,

@@ -41,6 +41,9 @@ const most: Record<string, number> = {
   'GET /entries/:id/history': 15,
   'GET /entries/:id/history/:version': 18,
   'PATCH /entries/:id': 24,
+  'GET /home': 7,
+  'GET /recent': 8,
+  'GET /brand': 5,
 }
 
 test('are as few for many entries as for few', async () => {
@@ -85,6 +88,15 @@ test('are as few for many entries as for few', async () => {
     await count('GET /entries', 'GET', `/entries?type=${type.id}`)
     await count('GET /search', 'GET', '/search?text=entry')
     await count('GET /entries/:id', 'GET', `/entries/${first}`)
+    await owner.ask('PUT', '/home', {
+      widgets: [
+        { id: 'l', kind: 'list', type: type.id },
+        { id: 'r', kind: 'recent' },
+      ],
+    })
+    await count('GET /home', 'GET', '/home')
+    await count('GET /recent', 'GET', '/recent?limit=50')
+    await count('GET /brand', 'GET', '/brand')
     await count('GET /entries/:id/log', 'GET', `/entries/${first}/log`)
     await count('GET /entries/:id/linked-from', 'GET', `/entries/${first}/linked-from`)
     const { items } = (await owner.ask('GET', `/entries/${first}/history`)).json as History

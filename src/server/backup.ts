@@ -12,7 +12,7 @@ import {
   rmSync,
   statSync,
 } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { checkVersion, connect, save } from './data/database.ts'
 import { forgetMissingFiles } from './data/files.ts'
 import { claimFolder, newName, places } from './data/folder.ts'
@@ -22,6 +22,10 @@ import { CannotRun } from './problem.ts'
 
 /** Copies whole folders, sharing the space on disks that can. */
 const copy = (from: string, to: string) => cpSync(from, to, { recursive: true, mode: constants.COPYFILE_FICLONE })
+
+/** A theme can be a link to a folder elsewhere, and can come with its whole history. */
+const copyThemes = (from: string, to: string) =>
+  cpSync(from, to, { recursive: true, dereference: true, filter: each => basename(each) !== '.git' })
 
 /** The same for uploads, some of which can be deleted meanwhile. */
 function copyFiles(from: string, to: string) {
@@ -62,6 +66,7 @@ export async function makeBackup(folder: string): Promise<string> {
     await copySqliteFile(place.database, places(partial).database)
     if (existsSync(place.secret)) copy(place.secret, places(partial).secret)
     if (existsSync(place.files)) copyFiles(place.files, places(partial).files)
+    if (existsSync(place.themes)) copyThemes(place.themes, places(partial).themes)
     await forgetDeleted(places(partial))
     renameSync(partial, done)
   } catch (error) {
@@ -99,10 +104,12 @@ export async function restoreBackup(folder: string, name: string): Promise<strin
       await db.destroy()
     }
     if (!databaseOnly)
-      for (const part of ['files', 'secret'] as const)
+      for (const part of ['files', 'secret', 'themes'] as const)
         if (existsSync(places(from)[part])) copy(places(from)[part], copied[part])
 
     const parts = ['database.db', 'database.db-wal', 'database.db-shm', ...(databaseOnly ? [] : ['files', 'secret'])]
+    // Backups from before there were themes have none, and nothing depends on them.
+    if (existsSync(copied.themes)) parts.push('themes')
     const aside = newName(place.backups, 'replaced-')
     const old = parts.filter(part => existsSync(join(folder, part)))
     if (old.length) mkdirSync(aside, { recursive: true })

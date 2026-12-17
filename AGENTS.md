@@ -12,6 +12,9 @@ PocketOrganizer keeps track of **any kind of thing its users define**. It is sel
 | What is built, what comes next, what was decided on the way? | [docs/phase-1.md](docs/phase-1.md). Finished steps are marked "(done)" |
 | What comes after that? | [docs/phase-2.md](docs/phase-2.md), a draft |
 | How is it run, set up and backed up? | [docs/running.md](docs/running.md) |
+| How is it used? | [docs/guide.md](docs/guide.md) |
+| What does each address of the API take and give? | [docs/api.md](docs/api.md), made from the code |
+| What can a theme change? | [docs/themes.md](docs/themes.md) |
 | How do others solve this? | [docs/reference/](docs/reference/README.md). Notes only: follow the rules at its top |
 
 Read the step you are working on, and the "left for later" lists of the steps before it. If the code and these pages disagree, find out which is right and fix the other.
@@ -44,11 +47,12 @@ Read the step you are working on, and the "left for later" lists of the steps be
 ## Rules that are easy to break
 
 - **Never change a migration that is on `main`.** Add a new one to `src/server/data/migrations/` and list it in `index.ts`.
-- **A new address** has to be added to the list in `test/server/reach.test.ts`, with who may use it.
+- **A new address** says what it does with `about()`, right beside it: who may use it, what it takes and what it gives. Its answer needs a shape in `routes/answers.ts`. It also goes into `test/server/reach.test.ts`, with a request that would work. Then run `npm run api`, which writes `docs/api.md`.
 - **Refuse unknown names** in requests with strict Zod shapes. Never ignore them.
 - **Words for people** go in `en.json`, never in the code.
 - **No left or right in class names.** Use start and end, so that right-to-left languages work. A test checks this.
 - **Colours** come from `look.css`, where they all follow from one brand colour.
+- **Themes** build on colours, fonts and the names of parts. Use `panel()` for anything with an edge around it and `asButton()` for a link that looks like a button, and keep every `data-slot`. A new or changed name goes into `docs/themes.md`.
 - **Everything works by keyboard,** in dark mode and on a phone.
 
 ## Style
@@ -67,6 +71,7 @@ You need Node.js 24 or newer. Older ones fail in confusing ways.
 |---|---|
 | `npm run dev` | Runs the app. `/parts` shows every part of the interface |
 | `npm run check` | Types, formatting and layers. Run it after every change |
+| `npm run api` | Writes `docs/api.md` again, after an address or an answer changed |
 | `npx biome check --write src test` | Fixes formatting |
 | `npx vitest run --project tests` | Tests of the rules, on both engines. Add part of a file name to run fewer |
 | `SHOW_SPEED=1 npx vitest run --project speed` | Speed with 10,000 entries. Run it alone |
@@ -81,5 +86,6 @@ You need Node.js 24 or newer. Older ones fail in confusing ways.
    - `docs/phase-…`: the result, what was decided and why, what was left for later
    - `SPEC.md`, if what it does differs from what was planned
    - `docs/running.md`, if a setting or the way to run it changed
+   - `docs/guide.md`, if people use something in another way
    - `README.md`, if it can do something new
    - This file, if a rule or folder changed

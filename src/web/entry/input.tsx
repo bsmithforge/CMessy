@@ -71,7 +71,7 @@ export function ValueInput(props: InputProps) {
         <Input
           {...attributes}
           type="date"
-          className="max-w-44 bg-card"
+          className="max-w-44"
           max="9999-12-31"
           value={typeof value === 'string' ? value : ''}
           // A date that is only half typed looks empty, which would clear it.
@@ -168,11 +168,11 @@ function Typed({ field, value, onChange, attributes }: InputProps) {
     },
     onBlur: () => setTyped(undefined),
   }
-  if (kind === 'long_text') return <Textarea {...common} className="min-h-24 bg-card" />
+  if (kind === 'long_text') return <Textarea {...common} className="min-h-24" />
   if (kind === 'number')
     return (
       <div className="flex items-center gap-2">
-        <Input {...common} inputMode="decimal" autoComplete="off" className="max-w-40 bg-card" />
+        <Input {...common} inputMode="decimal" autoComplete="off" className="max-w-40" />
         {field.unit && <span className="text-sm text-muted-foreground">{field.unit}</span>}
       </div>
     )
@@ -184,7 +184,7 @@ function Typed({ field, value, onChange, attributes }: InputProps) {
       inputMode={modes[kind as keyof typeof modes] ?? 'text'}
       autoComplete="off"
       {...(kind === 'url' || kind === 'email' ? { autoCapitalize: 'none', spellCheck: false } : {})}
-      className={`bg-card ${field.title ? 'h-11 text-lg font-medium md:text-lg' : ''}`}
+      className={field.title ? 'h-11 text-lg font-medium md:text-lg' : ''}
     />
   )
 }
@@ -204,7 +204,7 @@ function MomentInput({ value, onChange, attributes, field }: InputProps) {
       <Input
         {...attributes}
         type="datetime-local"
-        className="max-w-56 bg-card"
+        className="max-w-56"
         max="9999-12-31T23:59"
         value={local.replace(' ', 'T')}
         onChange={({ target }) => {
@@ -281,9 +281,16 @@ function Tags({ value, onChange, attributes }: InputProps) {
     if (now.length > tags.length) onChange(now)
   }
   return (
-    <div className="flex min-h-8 flex-wrap items-center gap-1.5 rounded-lg border border-input bg-card p-1 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 has-aria-invalid:border-destructive">
+    <div
+      data-slot="tags"
+      className="flex min-h-8 flex-wrap items-center gap-1.5 rounded-lg border border-input bg-card p-1 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 has-aria-invalid:border-destructive"
+    >
       {tags.map(tag => (
-        <span key={tag} className="flex max-w-full items-center gap-0.5 rounded-md bg-secondary ps-2 text-sm">
+        <span
+          key={tag}
+          data-slot="chip"
+          className="flex max-w-full items-center gap-0.5 rounded-md bg-secondary ps-2 text-sm"
+        >
           <span className="truncate">{tag}</span>
           <Button
             variant="ghost"

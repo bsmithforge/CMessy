@@ -46,6 +46,8 @@ onBothEngines('setting up', db => {
     expect((await ask('GET', '/session')).json).toEqual({
       state: 'signed_in',
       place: 'Harbour',
+      look: { color: null, logo: null },
+      themes: [],
       timeZone: 'Europe/Paris',
       person: { id: expect.any(String), name: 'Sam', email: 'sam@example.com' },
       access: ownerAccess,
@@ -92,7 +94,12 @@ onBothEngines('signing in', db => {
   test('works, and ends when asked', async () => {
     const { app } = await setUpInstall(db())
     const { ask, cookies } = openBrowser(app)
-    expect((await ask('GET', '/session')).json).toEqual({ state: 'signed_out', place: 'Harbour' })
+    expect((await ask('GET', '/session')).json).toEqual({
+      state: 'signed_out',
+      place: 'Harbour',
+      look: { color: null, logo: null },
+      themes: [],
+    })
     expect((await ask('POST', '/session', { email: ' SAM@example.com', password })).status).toBe(204)
     expect((await ask('GET', '/session')).json).toMatchObject({ state: 'signed_in', person: { name: 'Sam' } })
 

@@ -3,6 +3,7 @@
 import { z } from 'zod'
 import { levels, permissions, roles } from '../../shared/access.ts'
 import { type List, leastPassword } from '../../shared/people.ts'
+import { kinds } from '../../shared/types.ts'
 import { tests } from '../../shared/views.ts'
 
 export const name = z.string().trim().min(1).max(100, 'can have up to 100 characters')
@@ -16,31 +17,51 @@ export const email = z
 /** For signing in, where a short password is simply a wrong one. */
 export const anyPassword = z.string().min(1).max(200)
 export const newPassword = z.string().min(leastPassword).max(200, 'can have up to 200 characters')
-export const token = z.string().min(1).max(100)
-export const access = z.strictObject({
-  role: z.enum(roles),
-  usual: z.enum(levels),
-  permissions: z.array(z.enum(permissions)),
-  // Always needed, so that leaving it out can't give someone back what was taken from them.
-  types: z.record(z.string(), z.enum(levels)),
-})
+export const token = z.string().min(1).max(100).describe('The end of the link, after the #')
+const isTimeZone = (value: string) => {
+  try {
+    return Boolean(new Intl.DateTimeFormat('en', { timeZone: value }))
+  } catch {
+    return false
+  }
+}
+export const timeZone = z.string().refine(isTimeZone, 'must be a time zone, such as Europe/Paris')
+
+// Names in the reference. See answers.ts.
+export const kind = z.enum(kinds).meta({ id: 'Kind' })
+export const test = z.enum(tests).meta({ id: 'Test' })
+
+export const access = z
+  .strictObject({
+    role: z.enum(roles),
+    usual: z.enum(levels).describe("For every type that isn't private"),
+    permissions: z.array(z.enum(permissions)),
+    // Always needed, so that leaving it out can't give someone back what was taken from them.
+    types: z.record(z.string(), z.enum(levels)).describe("Types where it isn't the usual one, by ID"),
+  })
+  .meta({ id: 'Access' })
 
 const order = z.strictObject({ field: z.string().max(200), down: z.boolean().optional() })
 /** How a list is filtered, sorted and grouped. Whether that fits the type is checked later. */
-export const shape = z.strictObject({
-  match: z.enum(['all', 'any']).default('all'),
-  conditions: z
-    .array(z.strictObject({ field: z.string().max(200), is: z.enum(tests), value: z.unknown().optional() }))
-    .default([]),
-  sort: z.array(order).default([]),
-  group: order.nullable().default(null),
-  columns: z.array(z.string().max(200)).nullable().default(null),
-})
+export const shape = z
+  .strictObject({
+    match: z.enum(['all', 'any']).default('all'),
+    conditions: z
+      .array(z.strictObject({ field: z.string().max(200), is: test, value: z.unknown().optional() }))
+      .default([]),
+    sort: z.array(order).default([]),
+    group: order.nullable().default(null),
+    columns: z.array(z.string().max(200)).nullable().default(null).describe('Null for those of the type'),
+  })
+  .meta({ id: 'ShapeInput' })
 
-export const limit = z.coerce.number().int().min(1).max(100).default(50)
+export const marker = z.number().int().describe('From your copy of it. Refused if someone changed it since')
+export const once = z.uuid().optional().describe('Made up by you. Sending the same one again adds nothing')
+
+export const limit = z.coerce.number().int().min(1).max(100).default(50).describe('The most to give at once')
 /** Lists come 50 at a time. */
 export const listQuery = z.strictObject({
-  after: z.string().max(100).default(''),
+  after: z.string().max(100).default('').describe('The "next" of the page before'),
   limit,
 })
 type Page<Item> = (after: string, limit: number) => Promise<Item[]>

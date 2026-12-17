@@ -12,11 +12,11 @@ import { forget, nameEntries, readMany } from '../data/entries.ts'
 import {
   addFile,
   changeFile,
+  contentOf,
   describeFiles,
   type Eyes,
   filesToRemove,
   giveUpFile,
-  hashOf,
   openable,
   removeFiles,
   usesOf,
@@ -48,15 +48,26 @@ export async function upload(
   if (!person.types.some(each => levelFor(person, each.id) === 'edit'))
     throw new Refused({ code: 'not_allowed', message: 'There is nothing here that you can add a file to.' })
   if (size !== undefined && size > mostUpload) throw tooLarge(mostUpload)
-  const arrived = await files.take(content ?? new ReadableStream({ start: each => each.close() }), mostUpload)
-  if (!arrived) throw tooLarge(mostUpload)
+  return takeIn({ db, files }, person, { name, content, most: mostUpload })
+}
+
+/** Checks and keeps what arrives. What else belongs to it can be done in the same save. */
+export async function takeIn(
+  { db, files }: Pick<Tools, 'db' | 'files'>,
+  person: Person,
+  { name, content, most }: { name: string; content: ReadableStream<Uint8Array> | null; most: number },
+  alsoDo?: (db: Database, file: { id: string; type: string }) => Promise<void>,
+): Promise<FileInfo> {
+  const arrived = await files.take(content ?? new ReadableStream({ start: each => each.close() }), most)
+  if (!arrived) throw tooLarge(most)
   try {
     const checked = await checkFile(name, arrived)
     const id = newId()
     await save(db, async db => {
       const file = { id, ...checked, size: arrived.size, hash: arrived.hash, by: person.id }
       await addFile(db, person.brand.id, file)
-      await record(db, { action: 'file_added', brand: person.brand.id, user: person.id, subject: id })
+      if (alsoDo) await alsoDo(db, file)
+      else await record(db, { action: 'file_added', brand: person.brand.id, user: person.id, subject: id })
       // Before anyone can learn of it, so that nothing ever points at a file that isn't there.
       await arrived.keep(id)
     })
@@ -209,8 +220,13 @@ export interface Opened {
 }
 
 export async function openFile({ db, files }: Tools, person: Person, id: string): Promise<Opened> {
-  const { name, type, size } = await findFile(db, person, id)
-  const { hash } = await hashOf(db, id)
+  await findFile(db, person, id)
+  return openStored({ db, files }, id)
+}
+
+/** Only for whoever already knows that this person may open it. */
+export async function openStored({ db, files }: Pick<Tools, 'db' | 'files'>, id: string): Promise<Opened> {
+  const { name, type, size, hash } = await contentOf(db, id)
   return {
     ...{ name, type, size, hash },
     canShow: shownAs(type) !== 'other',

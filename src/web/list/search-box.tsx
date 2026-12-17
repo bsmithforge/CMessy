@@ -46,7 +46,7 @@ export function SearchBox({
         />
         <Input
           type="search"
-          className={`bg-card ${large ? 'h-10 ps-9 md:text-base' : 'ps-8'}`}
+          className={large ? 'h-10 ps-9 md:text-base' : 'ps-8'}
           aria-label={label}
           placeholder={label}
           maxLength={200}

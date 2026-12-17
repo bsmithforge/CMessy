@@ -50,7 +50,7 @@ const isPointer = (kind: Kind) => kind === 'link' || kind === 'file'
  * someone put aside was never part of the entry, so it is only for those who could still put it there.
  */
 async function stepsOf(db: Database, person: Person, type: StoredType, entry: StoredEntry): Promise<Step[]> {
-  const revisions = await readRevisions(db, entry.id)
+  const revisions = await readRevisions(db, entry.id, person.brand.versions)
   const read = reader(type, entry, await readConversions(db, type.id), person.brand.timeZone)
   let next: Content | undefined = contentOf(entry, type.fields)
   let readAt = new Date().toISOString()
@@ -185,6 +185,7 @@ export async function historyOf({ db }: Tools, person: Person, id: string): Prom
     type: type.id,
     items: steps.map(each => itemOf(each, type, { seen })).filter(hasSomething),
     next: null,
+    most: person.brand.versions,
     isCut: (steps.at(-1)?.revision.number ?? 1) > 1,
     linked: seen,
   }

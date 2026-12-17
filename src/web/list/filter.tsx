@@ -276,7 +276,7 @@ function Comparison({ type, part, is, value, onChange, linked, onPicked }: Compa
             type="number"
             min={0}
             max={36_500}
-            className="w-24 bg-card"
+            className="w-24"
             aria-label={label}
             value={typeof value === 'number' ? value : ''}
             onChange={({ target }) => onChange(target.value ? Number(target.value) : undefined)}
@@ -293,7 +293,6 @@ function Comparison({ type, part, is, value, onChange, linked, onPicked }: Compa
       if (['number', 'date', 'date_time', 'moment', 'last'].includes(kind)) return input(simple, value, onChange, label)
       return (
         <Input
-          className="bg-card"
           aria-label={label}
           autoComplete="off"
           maxLength={mostOf.words}
@@ -336,7 +335,7 @@ function Known({
     <div className="flex flex-col gap-2">
       {(text || found.length > 10) && (
         <Input
-          className="max-w-56 bg-card"
+          className="max-w-56"
           aria-label={t('list.find')}
           placeholder={t('list.find')}
           value={text}

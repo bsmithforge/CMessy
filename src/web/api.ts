@@ -22,7 +22,7 @@ export async function ask<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export const send = <T = void>(
-  method: 'POST' | 'PATCH' | 'DELETE',
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   body?: object,
   signal: AbortSignal | null = null,
@@ -82,7 +82,14 @@ export function useFile(id: string) {
   return { file: isGone ? undefined : data, isGone }
 }
 
-export const useSession = () => useQuery({ queryKey: ['session'], queryFn: () => ask<Session>('/session') })
+export const useSession = () =>
+  useQuery({
+    queryKey: ['session'],
+    queryFn: () => ask<Session>('/session'),
+    // The screen that says the server is away shows the logo, which asks for this too. Trying again
+    // then would take that screen away, and bring it back, for ever.
+    retryOnMount: false,
+  })
 
 /** Every type this person can see, by name. */
 export const useTypes = () =>

@@ -5,50 +5,84 @@ import { z } from 'zod'
 import { mostInLog } from '../../shared/log.ts'
 import { addToLog, correctItem, deleteItemForGood, logOf, removeItem } from '../actions/log.ts'
 import type { Tools } from '../tools.ts'
+import { about } from './about.ts'
+import { log, logItem } from './answers.ts'
 import { readBody, readQuery } from './input.ts'
 import type { SignedIn } from './people.ts'
-import { limit } from './shapes.ts'
+import { limit, marker, once } from './shapes.ts'
 
 const logQuery = z.strictObject({
-  /** The key or the ID of one field. */
-  field: z.string().optional(),
-  /** Only the notes. */
-  notes: z.stringbool().default(false),
-  after: z.string().max(200).default(''),
+  field: z.string().optional().describe('The key or the ID of one field'),
+  notes: z.stringbool().default(false).describe('"true" for only the notes'),
+  after: z.string().max(200).default('').describe('The "next" of the page before'),
   limit,
 })
 const said = {
-  at: z.string().max(40).optional(),
-  value: z.unknown().optional(),
-  text: z.string().max(mostInLog.text, 'can have up to 10,000 characters').optional(),
-  links: z.array(z.string()).optional(),
+  at: z.string().max(40).optional().describe('When it was so: a moment, or a day such as 2026-12-15. Now if left out'),
+  value: z.unknown().optional().describe('For a running field'),
+  text: z
+    .string()
+    .max(mostInLog.text, 'can have up to 10,000 characters')
+    .optional()
+    .describe('A note as Markdown, or a remark beside a value'),
+  links: z.array(z.string()).optional().describe('The IDs of entries that a note links to'),
 }
-const addShape = z.strictObject({ field: z.string().optional(), ...said, once: z.uuid().optional() })
-const correctShape = z.strictObject({ marker: z.number().int(), ...said })
+const addShape = z.strictObject({
+  field: z.string().optional().describe('The key or the ID of a running field. Left out for a note'),
+  ...said,
+  once,
+})
+const correctShape = z.strictObject({ marker, ...said })
 
 export function logRoutes(tools: Tools) {
   return new Hono<SignedIn>()
-    .get('/entries/:id/log', async c =>
-      c.json(await logOf(tools, c.get('person'), c.req.param('id'), readQuery(c, logQuery))),
+    .get(
+      '/entries/:id/log',
+      about('own', 'Its notes and the values of its running fields, the newest first.', {
+        query: logQuery,
+        gives: log,
+      }),
+      async c => c.json(await logOf(tools, c.get('person'), c.req.param('id'), readQuery(c, logQuery))),
     )
-    .post('/entries/:id/log', async c =>
-      c.json(await addToLog(tools, c.get('person'), c.req.param('id'), await readBody(c, addShape)), 201),
+    .post(
+      '/entries/:id/log',
+      about('edit', `Adds a note, or a value to a running field. Sending the same "once" again doesn't add another.`, {
+        body: addShape,
+        gives: logItem,
+        isNew: true,
+      }),
+      async c => c.json(await addToLog(tools, c.get('person'), c.req.param('id'), await readBody(c, addShape)), 201),
     )
-    .patch('/entries/:id/log/:item', async c => {
-      const { id, item } = c.req.param()
-      return c.json(await correctItem(tools, c.get('person'), id, item, await readBody(c, correctShape)))
-    })
-    .delete('/entries/:id/log/:item', async c => {
-      const { id, item } = c.req.param()
-      return c.json(await removeItem(tools, c.get('person'), id, item, true))
-    })
-    .post('/entries/:id/log/:item/restore', async c => {
+    .patch(
+      '/entries/:id/log/:item',
+      about('edit', 'Corrects something in the log. What it said before is kept.', {
+        body: correctShape,
+        gives: logItem,
+      }),
+      async c => {
+        const { id, item } = c.req.param()
+        return c.json(await correctItem(tools, c.get('person'), id, item, await readBody(c, correctShape)))
+      },
+    )
+    .delete(
+      '/entries/:id/log/:item',
+      about('edit', 'Takes something out of the log. It can be put back.', { gives: logItem }),
+      async c => {
+        const { id, item } = c.req.param()
+        return c.json(await removeItem(tools, c.get('person'), id, item, true))
+      },
+    )
+    .post('/entries/:id/log/:item/restore', about('edit', 'Puts it back.', { gives: logItem }), async c => {
       const { id, item } = c.req.param()
       return c.json(await removeItem(tools, c.get('person'), id, item, false))
     })
-    .post('/entries/:id/log/:item/delete-for-good', async c => {
-      const { id, item } = c.req.param()
-      await deleteItemForGood(tools, c.get('person'), id, item)
-      return c.body(null, 204)
-    })
+    .post(
+      '/entries/:id/log/:item/delete-for-good',
+      about('purge', 'Deletes something from the log for good.'),
+      async c => {
+        const { id, item } = c.req.param()
+        await deleteItemForGood(tools, c.get('person'), id, item)
+        return c.body(null, 204)
+      },
+    )
 }

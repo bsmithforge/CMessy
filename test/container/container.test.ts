@@ -157,7 +157,7 @@ test('a backup brings everything back after the container and its volume are gon
   const before = await secret()
   const name = /backups\/(\S+)/.exec(await compose('exec', '-T', 'pocketorganizer', 'pocketorganizer', 'backup'))![1]!
   await compose('cp', `pocketorganizer:/data/backups/${name}`, copies)
-  expect(readdirSync(join(copies, name)).sort()).toEqual(['database.db', 'files', 'secret'])
+  expect(readdirSync(join(copies, name)).sort()).toEqual(['database.db', 'files', 'secret', 'themes'])
   await compose('down', '--volumes')
 
   // As on another computer, which may already have its own new install, or nothing at all.

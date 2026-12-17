@@ -34,9 +34,30 @@ const put = (db: Database, name: string, value: unknown = {}) =>
     .execute()
 /** Makes it an install from before these migrations, without their tables. */
 async function goBack(db: Database, tables: (keyof Tables)[], names: string[]) {
+  // The home screens and the settings of the place came after history, so they go first.
+  if (names.includes('0010-home')) await db.schema.dropTable('homes').execute()
+  if (names.includes('0011-settings'))
+    for (const column of ofSettings) await db.schema.alterTable('brands').dropColumn(column).execute()
   for (const table of tables) await db.schema.dropTable(table).execute()
   const done = db.withTables<{ kysely_migration: { name: string } }>().deleteFrom('kysely_migration')
   await done.where('name', 'in', names).execute()
+}
+const ofSettings = ['color', 'logo', 'versions', 'marker'] as const
+const ofHome = ['0010-home', '0011-settings']
+/** Sets up an install on a database from before the settings, which the code of today can't read without their columns. */
+async function setUpOld(db: Database) {
+  const brands = () => db.schema.alterTable('brands')
+  await brands().addColumn('color', 'text').execute()
+  await brands().addColumn('logo', 'text').execute()
+  await brands()
+    .addColumn('versions', 'integer', column => column.notNull().defaultTo(50))
+    .execute()
+  await brands()
+    .addColumn('marker', 'integer', column => column.notNull().defaultTo(1))
+    .execute()
+  const install = await setUpInstall(db)
+  for (const column of ofSettings) await brands().dropColumn(column).execute()
+  return install
 }
 const ofHistory = ['revision_files', 'revisions', 'conversions'] as const
 const ofFiles = ['log_files', 'file_uses', 'files'] as const
@@ -183,7 +204,7 @@ test.each([
 ])('types made before there were entries know which field is their title (%s)', async (_, dialect) => {
   const db = connect(dialect())
   await new Migrator({ db, provider: { getMigrations: async () => migrations } }).migrateTo('0003-types')
-  await setUpInstall(db)
+  await setUpOld(db)
   const { brand_id, user_id } = await db.selectFrom('members').select(['brand_id', 'user_id']).executeTakeFirstOrThrow()
   const fields = [
     { id: 'f1', title: false },
@@ -229,7 +250,7 @@ onBothEngines('notes written before they were formatted text', db => {
       .where('id', '=', ids[1]!)
       .execute()
     // Files and the history came after notes, so an install from before notes has none of what they added.
-    await goBack(db(), [...ofHistory, ...ofFiles], ['0007-notes', '0008-files', '0009-history'])
+    await goBack(db(), [...ofHistory, ...ofFiles], ['0007-notes', '0008-files', '0009-history', ...ofHome])
     const before = await rows()
     await update(db())
 
@@ -256,7 +277,7 @@ test.each([
 ])('an install that was made with the last version before files is updated by this one (%s)', async (_, dialect) => {
   const db = connect(dialect())
   await new Migrator({ db, provider: { getMigrations: async () => migrations } }).migrateTo('0007-notes')
-  const { owner, app } = await setUpInstall(db)
+  const { owner, app } = await setUpOld(db)
   expect(await checkVersion(db)).toBe('old')
   await update(db)
   expect(await checkVersion(db)).toBe('current')
@@ -286,7 +307,7 @@ onBothEngines('an install from before there were files', db => {
     await owner.ask('POST', log, { field: 'weight', value: 5 })
 
     // Back to how it was: no tables for files, and a correction that was kept before notes could have files.
-    await goBack(db(), [...ofHistory, ...ofFiles], ['0008-files', '0009-history'])
+    await goBack(db(), [...ofHistory, ...ofFiles], ['0008-files', '0009-history', ...ofHome])
     // Take the correction as it is kept (what the log shows has other names), without its files.
     const kept = await db().selectFrom('log').select('earlier').where('id', '=', note.id).executeTakeFirstOrThrow()
     const old = (typeof kept.earlier === 'string' ? JSON.parse(kept.earlier) : kept.earlier).map(
@@ -336,7 +357,7 @@ onBothEngines('an install from before there was a history', db => {
 
     const tables = (await db().introspection.getTables())
       .map(each => each.name)
-      .filter(each => !/^(kysely|sqlite)_/.test(each) && !(ofHistory as readonly string[]).includes(each))
+      .filter(each => !/^(kysely|sqlite)_/.test(each) && ![...ofHistory, 'homes'].includes(each))
     const everything = async () => {
       const all: Record<string, unknown[]> = {}
       for (const name of tables) {
@@ -344,11 +365,14 @@ onBothEngines('an install from before there was a history', db => {
           .selectFrom(name as 'entries')
           .selectAll()
           .execute()
-        all[name] = rows.map(each => JSON.stringify(each)).sort()
+        // The settings are only there after the update.
+        const kept = (row: object) =>
+          Object.entries(row).filter(([key]) => name !== 'brands' || !(ofSettings as readonly string[]).includes(key))
+        all[name] = rows.map(each => JSON.stringify(kept(each))).sort()
       }
       return all
     }
-    await goBack(db(), [...ofHistory], ['0009-history'])
+    await goBack(db(), [...ofHistory], ['0009-history', ...ofHome])
     const before = await everything()
     expect(before.entries).toHaveLength(4)
     expect(before.file_uses).not.toEqual([])
@@ -378,5 +402,40 @@ onBothEngines('an install from before there was a history', db => {
     expect((await restore(jo, entry, 1)).values).toEqual(now.values)
     await update(db())
     expect(await kindsOf(vi, entry)).toHaveLength(3)
+  })
+})
+
+onBothEngines('an install from before the home screens and settings', db => {
+  test('keeps its place, with the usual versions and a first marker, and can use both from then on', async () => {
+    const { owner } = await setUpInstall(db())
+    const brand = () => db().selectFrom('brands').select(['id', 'name', 'time_zone']).executeTakeFirstOrThrow()
+    const before = await brand()
+    await goBack(db(), [], ofHome)
+    expect(await checkVersion(db())).toBe('old')
+    await update(db())
+
+    expect(await checkVersion(db())).toBe('current')
+    expect(await brand()).toEqual(before)
+    const row = await db()
+      .selectFrom('brands')
+      .select(['color', 'logo', 'versions', 'marker'])
+      .executeTakeFirstOrThrow()
+    expect(row).toEqual({ color: null, logo: null, versions: 50, marker: 1 })
+    expect(await db().selectFrom('homes').selectAll().execute()).toEqual([])
+    const session = (await owner.ask('GET', '/session')).json
+    expect(session).toMatchObject({ place: 'Harbour', look: { color: null, logo: null } })
+    expect((await owner.ask('GET', '/brand')).json).toMatchObject({ versions: 50, marker: 1, timeZone: 'Europe/Paris' })
+    expect((await owner.ask('PUT', '/home', { widgets: [{ id: 'r', kind: 'recent' }] })).status).toBe(200)
+    await update(db())
+    expect((await owner.ask('GET', '/home')).json.widgets).toHaveLength(1)
+  })
+
+  test('has a table of homes that goes with the person, and nothing else', async () => {
+    const { owner, add } = await setUpInstall(db())
+    const jo = await add('Jo')
+    for (const who of [owner, jo]) await who.ask('PUT', '/home', { widgets: [{ id: 'r', kind: 'recent' }] })
+    expect(await db().selectFrom('homes').select('user_id').execute()).toHaveLength(2)
+    expect((await owner.ask('DELETE', `/members/${jo.id}`)).status).toBe(204)
+    expect(await db().selectFrom('homes').select('user_id').execute()).toHaveLength(1)
   })
 })

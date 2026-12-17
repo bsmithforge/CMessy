@@ -3,8 +3,19 @@
 import { Dialog as Drawer } from '@base-ui/react/dialog'
 import { createLink, Link, Outlet, useRouterState } from '@tanstack/react-router'
 import { cn } from 'cn'
-import { ArrowLeftIcon, HouseIcon, LogOutIcon, MenuIcon, PlusIcon, SearchIcon, UserIcon, UsersIcon } from 'lucide-react'
-import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react'
+import {
+  ArrowLeftIcon,
+  HistoryIcon,
+  HouseIcon,
+  LogOutIcon,
+  MenuIcon,
+  PlusIcon,
+  SearchIcon,
+  SettingsIcon,
+  UserIcon,
+  UsersIcon,
+} from 'lucide-react'
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { can } from '../../shared/access.ts'
 import type { Session } from '../../shared/people.ts'
@@ -22,6 +33,9 @@ type SignedIn = Extract<Session, { state: 'signed_in' }>
 const Me = createContext<SignedIn | undefined>(undefined)
 /** Who is signed in, for any screen inside the shell. */
 export const useMe = () => useContext(Me)!
+
+/** For a new screen to say that it is there, to those who can't see it change. */
+const Arrival = createContext<(title: string) => void>(() => {})
 
 /** Opens with whichever screen fits: setting up, signing in, or the one asked for. */
 export function Shell() {
@@ -60,34 +74,70 @@ function Inside() {
   const { t } = useTranslation()
   const { place } = useMe()
   const [open, setOpen] = useState(false)
+  const [title, setTitle] = useState('')
+  const main = useRef<HTMLElement>(null)
   const path = useRouterState({ select: state => state.location.pathname })
   // biome-ignore lint/correctness/useExhaustiveDependencies: going anywhere closes the menu
   useEffect(() => setOpen(false), [path])
 
+  // The browser itself says the first screen, and starts at the top, where the button to skip the menu is. A screen
+  // that is drawn again while it loads is still the first one.
+  const first = useRef(path)
+  const hasMoved = useRef(false)
+  hasMoved.current ||= path !== first.current
+  const arrive = useCallback((next: string) => {
+    if (!hasMoved.current) return
+    setTitle(next)
+    // What was clicked may be gone. Otherwise the keyboard would start again at the very top.
+    if (document.activeElement === document.body) main.current?.focus({ preventScroll: true })
+  }, [])
+
   return (
-    <div className="min-h-svh md:grid md:grid-cols-[15rem_1fr]">
-      <aside className="sticky top-0 hidden h-svh border-e bg-card md:block">
-        <Menu />
-      </aside>
-      <header className="sticky top-0 z-20 flex h-13 items-center gap-2 border-b bg-card px-3 md:hidden">
-        <Drawer.Root open={open} onOpenChange={setOpen}>
-          <Drawer.Trigger render={<Button variant="ghost" size="icon" aria-label={t('menu.open')} />}>
-            <MenuIcon />
-          </Drawer.Trigger>
-          <Drawer.Portal>
-            <Drawer.Backdrop className="fixed inset-0 z-50 bg-black/30 duration-150 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
-            <Drawer.Popup className="fixed inset-y-0 start-0 z-50 w-64 max-w-[85vw] bg-card shadow-lg outline-none duration-150 data-open:animate-in data-open:slide-in-from-start data-closed:animate-out data-closed:slide-out-to-start">
-              <Drawer.Title className="sr-only">{t('menu.label')}</Drawer.Title>
-              <Menu />
-            </Drawer.Popup>
-          </Drawer.Portal>
-        </Drawer.Root>
-        <span className="truncate font-heading font-medium">{place}</span>
-      </header>
-      <main className="min-w-0 px-4 py-6 sm:px-8 sm:py-10">
-        <Outlet />
-      </main>
-    </div>
+    <>
+      {/* In a box of its own, so that a theme that gives buttons a place or a size can't make it take up room. */}
+      <div className="fixed start-3 top-3 z-50">
+        <Button className="sr-only focus-visible:not-sr-only focus-visible:px-3" onClick={() => main.current?.focus()}>
+          {t('menu.skip')}
+        </Button>
+      </div>
+      <p role="status" className="sr-only">
+        {title}
+      </p>
+      <div className="min-h-svh md:grid md:grid-cols-[15rem_1fr]">
+        <aside data-slot="side-menu" className="sticky top-0 hidden h-svh border-e bg-card md:block">
+          <Menu />
+        </aside>
+        <header
+          data-slot="top-bar"
+          className="sticky top-0 z-20 flex h-13 items-center gap-2 border-b bg-card px-3 md:hidden"
+        >
+          <Drawer.Root open={open} onOpenChange={setOpen}>
+            <Drawer.Trigger render={<Button variant="ghost" size="icon" aria-label={t('menu.open')} />}>
+              <MenuIcon />
+            </Drawer.Trigger>
+            <Drawer.Portal>
+              <Drawer.Backdrop
+                data-slot="dialog-backdrop"
+                className="fixed inset-0 z-50 bg-black/30 duration-150 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0"
+              />
+              <Drawer.Popup
+                data-slot="side-menu"
+                className="fixed inset-y-0 start-0 z-50 w-64 max-w-[85vw] bg-card shadow-lg outline-none duration-150 data-open:animate-in data-open:slide-in-from-start data-closed:animate-out data-closed:slide-out-to-start"
+              >
+                <Drawer.Title className="sr-only">{t('menu.label')}</Drawer.Title>
+                <Menu />
+              </Drawer.Popup>
+            </Drawer.Portal>
+          </Drawer.Root>
+          <span className="truncate font-heading font-medium">{place}</span>
+        </header>
+        <main ref={main} tabIndex={-1} className="min-w-0 px-4 py-6 outline-none sm:px-8 sm:py-10">
+          <Arrival value={arrive}>
+            <Outlet />
+          </Arrival>
+        </main>
+      </div>
+    </>
   )
 }
 
@@ -101,8 +151,11 @@ function Menu() {
   const { t } = useTranslation()
   const { place, person, access } = useMe()
   const { data: types = [] } = useTypes()
-  const item =
-    'flex h-8 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-accent aria-[current=page]:font-medium [&_svg]:size-4 [&_svg]:text-muted-foreground'
+  const item = {
+    'data-slot': 'menu-item',
+    className:
+      'flex h-8 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-accent aria-[current=page]:font-medium [&_svg]:size-4 [&_svg]:text-muted-foreground',
+  }
   return (
     <nav aria-label={t('menu.label')} className="flex h-full flex-col gap-1 overflow-y-auto p-3">
       <div className="mb-3 flex items-center gap-2.5 px-2 py-1.5">
@@ -111,40 +164,52 @@ function Menu() {
           {place}
         </span>
       </div>
-      <Link to="/" className={item} activeOptions={{ exact: true }}>
+      <Link to="/" {...item} activeOptions={{ exact: true }}>
         <HouseIcon />
         {t('menu.home')}
       </Link>
-      <Link to="/search" className={item}>
+      <Link to="/search" {...item}>
         <SearchIcon />
         {t('menu.search')}
       </Link>
       {types.map(type => (
-        <Link key={type.id} to="/t/$key" params={{ key: type.key }} className={item}>
+        <Link key={type.id} to="/t/$key" params={{ key: type.key }} {...item}>
           <TypeIcon {...type} className="-mx-0.5 size-5 rounded" />
           <span className="truncate">{type.plural}</span>
         </Link>
       ))}
       {can(access, 'types') && (
-        <Link to="/types/new" className={`${item} text-muted-foreground`}>
+        <Link to="/types/new" {...item} className={`${item.className} text-muted-foreground`}>
           <PlusIcon />
           {t('menu.addType')}
         </Link>
       )}
       <hr className="my-2" />
       {can(access, 'people') && (
-        <Link to="/members" className={item}>
+        <Link to="/members" {...item}>
           <UsersIcon />
           {t('menu.members')}
         </Link>
       )}
+      {(can(access, 'people') || can(access, 'settings')) && (
+        <Link to="/activity" {...item}>
+          <HistoryIcon />
+          {t('menu.activity')}
+        </Link>
+      )}
+      {can(access, 'settings') && (
+        <Link to="/settings" {...item}>
+          <SettingsIcon />
+          {t('menu.settings')}
+        </Link>
+      )}
       <div className="mt-auto flex flex-col gap-1 border-t pt-3">
-        <Link to="/account" className={item} aria-label={`${t('menu.account')}: ${person.name}`}>
+        <Link to="/account" {...item} aria-label={`${t('menu.account')}: ${person.name}`}>
           <UserIcon />
           <span className="truncate">{person.name}</span>
         </Link>
         <div className="flex items-center justify-between">
-          <button type="button" className={item} onClick={signOut}>
+          <button type="button" {...item} onClick={signOut}>
             <LogOutIcon />
             {t('menu.signOut')}
           </button>
@@ -188,6 +253,10 @@ export function Page({
 }) {
   const { place } = useMe()
   useTitle(title, place)
+  const arrive = useContext(Arrival)
+  const path = useRouterState({ select: state => state.location.pathname })
+  // biome-ignore lint/correctness/useExhaustiveDependencies: not while someone is changing the title
+  useEffect(() => arrive(title), [path])
   return (
     <div className={`mx-auto flex w-full flex-col gap-8 ${wide ? 'max-w-7xl' : 'max-w-4xl'}`}>
       <div className="flex flex-col gap-3">
@@ -195,7 +264,9 @@ export function Page({
         <div className={quiet ? 'sr-only' : 'flex flex-wrap items-center justify-between gap-3'}>
           <div className="flex min-w-0 items-center gap-3">
             {icon}
-            <h1 className="min-w-0 text-2xl font-semibold tracking-tight break-words">{title}</h1>
+            <h1 data-slot="page-title" className="min-w-0 text-2xl font-semibold tracking-tight break-words">
+              {title}
+            </h1>
           </div>
           {actions}
         </div>

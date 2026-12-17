@@ -67,6 +67,7 @@ export function Form({
     >
       <FormProblems value={problemsIn(error)}>{children}</FormProblems>
       <div
+        {...(inDialog ? { 'data-slot': 'dialog-footer' } : {})}
         className={`flex flex-col items-start gap-3 ${inDialog ? 'sticky -bottom-4 -mx-4 -mb-4 border-t bg-popover p-4' : ''}`}
       >
         <ProblemText error={error} except={fields} />

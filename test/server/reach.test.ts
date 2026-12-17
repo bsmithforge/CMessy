@@ -2,6 +2,7 @@
 
 import { expect, test } from 'vitest'
 import { createApp } from '../../src/server/routes/app.ts'
+import { addressesOf, statusOf } from '../../src/server/routes/reference.ts'
 import { network } from '../../src/server/routes/visitor.ts'
 import { startingAccess } from '../../src/shared/access.ts'
 import { openBrowser, password, setUpInstall, toolsFor } from './browser.ts'
@@ -17,80 +18,98 @@ const fields = [
 ]
 
 /**
- * Every address, with a request that would otherwise work, and what someone with too little access
- * gets. "open" is for everyone, and "own" is for anyone who is signed in, about themselves. "edit" is
- * for those who may change entries of that type, and "purge" for those who may also delete them for good.
- * "mine" is something that only exists for whoever made it.
+ * A request that would otherwise work, for every address, with the query where one is needed. Who may
+ * use each address is read from where it is described, so a new address has to be described and listed here.
  */
-const addresses: Record<string, ['open' | 'own' | 'people' | 'types' | 'edit' | 'purge' | 'mine', body?: object]> = {
-  'GET /health': ['open'],
-  'GET /session': ['open'],
-  'POST /session': ['open', { email: 'sam@example.com', password }],
-  'DELETE /session': ['open'],
-  'POST /setup': ['open', { code: 'x', place: 'x', name: 'x', email: 'x@example.com', password, timeZone: 'UTC' }],
-  'POST /links/check': ['open', { token: 'x' }],
-  'POST /links/join': ['open', { token: 'x', password }],
-  'POST /links/new-password': ['open', { token: 'x', password }],
-  'PATCH /account': ['own', {}],
-  'GET /members': ['people'],
-  'GET /members/:id': ['people'],
-  'PATCH /members/:id': ['people', { access, marker: 1 }],
-  'DELETE /members/:id': ['people'],
-  'POST /members/:id/password-link': ['people'],
-  'DELETE /members/:id/password-link': ['people'],
-  'GET /invitations': ['people'],
-  'POST /invitations': ['people', { email: 'new@example.com', access }],
-  'DELETE /invitations/:id': ['people'],
-  'POST /invitations/:id/replace': ['people'],
+const addresses: Record<string, object | null> = {
+  'GET /health': null,
+  'GET /session': null,
+  'POST /session': { email: 'sam@example.com', password },
+  'DELETE /session': null,
+  'POST /setup': { code: 'x', place: 'x', name: 'x', email: 'x@example.com', password, timeZone: 'UTC' },
+  'POST /links/check': { token: 'x' },
+  'POST /links/join': { token: 'x', password },
+  'POST /links/new-password': { token: 'x', password },
+  'PATCH /account': {},
+  'GET /members': null,
+  'GET /members/:id': null,
+  'PATCH /members/:id': { access, marker: 1 },
+  'DELETE /members/:id': null,
+  'POST /members/:id/password-link': null,
+  'DELETE /members/:id/password-link': null,
+  'GET /invitations': null,
+  'POST /invitations': { email: 'new@example.com', access },
+  'DELETE /invitations/:id': null,
+  'POST /invitations/:id/replace': null,
   // Shows only the types that someone can see. The tests for types look at that closely.
-  'GET /types': ['own'],
-  'GET /types/:id': ['own'],
-  'POST /types': ['types', { ...type, plural: 'Others', fields }],
-  'PATCH /types/:id': ['types', { name: 'Other', marker: 1 }],
-  'DELETE /types/:id': ['types'],
-  'POST /types/:id/fields/:field/convert': ['types', { kind: 'number', marker: 1, apply: true }],
-  'DELETE /types/:id/fields/:field?marker=1': ['types'],
-  'POST /types/:id/extra-fields/adopt': ['types', { ref: 'extra:text:nickname', marker: 1 }],
+  'GET /types': null,
+  'GET /types/:id': null,
+  'POST /types': { ...type, plural: 'Others', fields },
+  'PATCH /types/:id': { name: 'Other', marker: 1 },
+  'DELETE /types/:id': null,
+  'POST /types/:id/fields/:field/convert': { kind: 'number', marker: 1, apply: true },
+  'DELETE /types/:id/fields/:field?marker=1': null,
+  'POST /types/:id/extra-fields/adopt': { ref: 'extra:text:nickname', marker: 1 },
   // These show only what someone can see too. The tests for entries look at that closely.
-  'GET /entries?type=:type': ['own'],
-  'GET /entries/:id': ['own'],
-  'GET /entries/:id/linked-from': ['own'],
-  'GET /search': ['own'],
-  'GET /types/:id/extra-fields': ['own'],
-  'GET /types/:id/values?field=entry:added_by': ['own'],
-  'GET /views': ['own'],
-  'POST /views': ['edit', { type: ':type', name: 'Ours', shared: true }],
-  'PATCH /views/:id': ['mine', { marker: 1, name: 'Other' }],
-  'DELETE /views/:id': ['mine'],
-  'POST /entries': ['edit', { type: ':type', values: { name: 'Other' } }],
-  'PATCH /entries/:id': ['edit', { marker: '1-1', values: { name: 'Other' } }],
-  'DELETE /entries/:id': ['edit'],
-  'POST /entries/:id/restore': ['edit'],
-  'POST /entries/:id/delete-for-good': ['purge'],
-  'GET /entries/:id/history': ['own'],
-  'GET /entries/:id/history/:version': ['own'],
-  'POST /entries/:id/history/:version/restore': ['edit', { marker: '1-1' }],
-  'GET /entries/:id/log': ['own'],
-  'POST /entries/:id/log': ['edit', { text: 'Other' }],
-  'PATCH /entries/:id/log/:item': ['edit', { marker: 1, text: 'Other' }],
-  'DELETE /entries/:id/log/:item': ['edit'],
-  'POST /entries/:id/log/:item/restore': ['edit'],
-  'POST /entries/:id/log/:item/delete-for-good': ['purge'],
+  'GET /entries?type=:type': null,
+  'GET /entries/:id': null,
+  'GET /entries/:id/linked-from': null,
+  'GET /search': null,
+  'GET /types/:id/extra-fields': null,
+  'GET /types/:id/values?field=entry:added_by': null,
+  'GET /views': null,
+  'GET /home': null,
+  'PUT /home': { widgets: [{ id: 'recent', kind: 'recent' }] },
+  'DELETE /home': null,
+  'GET /recent': null,
+  'GET /brand': null,
+  'PATCH /brand': { marker: 1, name: 'Other' },
+  'PUT /brand/logo': null,
+  'DELETE /brand/logo': null,
+  'GET /logo/:id': null,
+  'POST /views': { type: ':type', name: 'Theirs' },
+  'PATCH /views/:id': { marker: 1, name: 'Other' },
+  'DELETE /views/:id': null,
+  'POST /entries': { type: ':type', values: { name: 'Other' } },
+  'PATCH /entries/:id': { marker: '1-1', values: { name: 'Other' } },
+  'DELETE /entries/:id': null,
+  'POST /entries/:id/restore': null,
+  'POST /entries/:id/delete-for-good': null,
+  'GET /entries/:id/history': null,
+  'GET /entries/:id/history/:version': null,
+  'POST /entries/:id/history/:version/restore': { marker: '1-1' },
+  'GET /entries/:id/log': null,
+  'POST /entries/:id/log': { text: 'Other' },
+  'PATCH /entries/:id/log/:item': { marker: 1, text: 'Other' },
+  'DELETE /entries/:id/log/:item': null,
+  'POST /entries/:id/log/:item/restore': null,
+  'POST /entries/:id/log/:item/delete-for-good': null,
   // Anyone who can change at least one type may add one. What each can open is for the tests of files.
-  'POST /files?name=a.txt': ['edit'],
-  'GET /files/:id': ['own'],
-  'GET /files/:id/content': ['own'],
-  'PATCH /files/:id': ['edit', { name: 'Other' }],
-  'POST /files/:id/delete-for-good': ['purge'],
+  'POST /files?name=a.txt': null,
+  'GET /files/:id': null,
+  'GET /files/:id/content': null,
+  'PATCH /files/:id': { name: 'Other' },
+  'POST /files/:id/delete-for-good': null,
+  'GET /openapi.json': null,
+  'GET /activity': null,
+  'POST /entries/:id/open': null,
+  'DELETE /entries/:id/open': null,
 }
 
 onBothEngines('every address', db => {
   test('refuses anyone who may not use it, and does nothing for them', async () => {
     const { app, owner, add } = await setUpInstall(db())
+    const described = addressesOf(app)
     const found = app.routes
       .filter(({ method, path }) => method !== 'ALL' && path.startsWith('/api/v1/'))
       .map(({ method, path }) => `${method} ${path.replace('/api/v1', '')}`)
-    expect([...new Set(found)].sort(), 'add new addresses to the list in this test').toEqual(
+    expect(described.map(each => `${each.method} ${each.path}`).sort(), 'describe every address with about()').toEqual(
+      [...new Set(found)].sort(),
+    )
+    expect(
+      described.map(each => `${each.method} ${each.path}`).sort(),
+      'add new addresses to the list in this test',
+    ).toEqual(
       Object.keys(addresses)
         .map(each => each.split('?')[0])
         .sort(),
@@ -99,6 +118,7 @@ onBothEngines('every address', db => {
     // Each has every permission except the one that some of these need.
     const all = { role: 'admin', usual: 'edit', types: {} }
     const without = {
+      settings: await add('Lou', { ...all, permissions: ['types', 'purge', 'people'] }),
       people: await add('Jo', { ...all, permissions: ['types', 'purge', 'settings'] }),
       types: await add('Kim', { ...all, permissions: ['purge', 'people', 'settings'] }),
       purge: await add('Max', { ...all, permissions: ['types', 'people', 'settings'] }),
@@ -123,13 +143,17 @@ onBothEngines('every address', db => {
       (await owner.ask('GET', `/entries/${entry.id}/log`)).json,
       (await owner.ask('GET', `/entries/${entry.id}/history`)).json,
       (await owner.ask('GET', '/views')).json,
+      (await owner.ask('GET', '/brand')).json,
+      (await owner.ask('GET', '/home')).json,
       (await owner.ask('GET', `/files/${file.id}`)).json,
     ]
     const before = await everything()
 
-    for (const [address, [needs, body]] of Object.entries(addresses)) {
-      if (needs === 'open') continue
+    for (const [address, body] of Object.entries(addresses)) {
       const [method, pattern] = address.split(' ') as [string, string]
+      const said = described.find(each => `${each.method} ${each.path}` === address.split('?')[0])!
+      const needs = said.who
+      if (needs === 'open') continue
       const ids = {
         members: al.id,
         invitations: invitation.id,
@@ -144,7 +168,7 @@ onBothEngines('every address', db => {
         .replace(':item', item.id)
         .replace(':version', versions[0].id)
         .replace(':type', thing.id)
-      const sent = body && JSON.parse(JSON.stringify(body).replace(':type', thing.id))
+      const sent = body ? JSON.parse(JSON.stringify(body).replace(':type', thing.id)) : undefined
       const stranger = await openBrowser(app).ask(method, path, sent)
       expect([address, stranger.status, stranger.codes]).toEqual([address, 401, ['not_signed_in']])
       const { status, codes } = await without[needs === 'own' || needs === 'mine' ? 'people' : needs].ask(
@@ -153,10 +177,7 @@ onBothEngines('every address', db => {
         sent,
       )
       const refused = needs === 'mine' ? [404, ['not_found']] : [403, ['not_allowed']]
-      expect([address, status, codes]).toEqual([
-        address,
-        ...(needs === 'own' ? [method === 'GET' ? 200 : 204, []] : refused),
-      ])
+      expect([address, status, codes]).toEqual([address, ...(needs === 'own' ? [statusOf(said), []] : refused)])
     }
     expect(await everything()).toEqual(before)
     expect((await openBrowser(app).ask('GET', '/nothing')).status).toBe(401)

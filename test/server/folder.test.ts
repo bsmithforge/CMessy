@@ -1,4 +1,15 @@
-import { existsSync, readdirSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  truncateSync,
+  writeFileSync,
+} from 'node:fs'
 import { setImmediate as pause } from 'node:timers/promises'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { makeBackup, restoreBackup } from '../../src/server/backup.ts'
@@ -160,6 +171,7 @@ describe('backups', () => {
       'files',
       'running.lock',
       'secret',
+      'themes',
       'uploads',
     ])
   })
@@ -167,20 +179,58 @@ describe('backups', () => {
   test('one of a database from before there were files works, and leaves nothing beside it', async () => {
     const { folder } = await install()
     const opened = await openFolder(folder)
+    await opened.db.schema.dropTable('homes').execute()
+    for (const column of ['color', 'logo', 'versions', 'marker'])
+      await opened.db.schema.alterTable('brands').dropColumn(column).execute()
     const later = ['revision_files', 'revisions', 'conversions', 'log_files', 'file_uses', 'files'] as const
     for (const table of later) await opened.db.schema.dropTable(table).execute()
     const migration = opened.db.withTables<{ kysely_migration: { name: string } }>().deleteFrom('kysely_migration')
-    await migration.where('name', 'in', ['0008-files', '0009-history']).execute()
+    const ended = ['0008-files', '0009-history', '0010-home', '0011-settings']
+    await migration.where('name', 'in', ended).execute()
     const backup = await makeBackup(folder)
     await opened.close()
 
-    expect(readdirSync(backup).sort()).toEqual(['database.db', 'files', 'secret'])
+    expect(readdirSync(backup).sort()).toEqual(['database.db', 'files', 'secret', 'themes'])
     const elsewhere = temporaryFolder()
     await restoreBackup(elsewhere, backup)
     const restored = await openFolder(elsewhere)
     expect(await names(restored.db)).toEqual(['kept'])
     expect((await restored.db.introspection.getTables()).map(table => table.name)).toContain('files')
     await restored.close()
+  })
+
+  test('hold the themes, as they are and without their history, and bring them back', async () => {
+    const { folder, place } = await install()
+    const linked = temporaryFolder()
+    writeFileSync(`${linked}/theme.css`, 'linked')
+    mkdirSync(`${place.themes}/mine/.git`, { recursive: true })
+    writeFileSync(`${place.themes}/mine/.git/HEAD`, 'history')
+    writeFileSync(`${place.themes}/mine/theme.css`, 'mine')
+    symlinkSync(linked, `${place.themes}/away`)
+    const backup = await makeBackup(folder)
+
+    expect(readdirSync(`${backup}/themes`).sort()).toEqual(['away', 'mine'])
+    expect(readdirSync(`${backup}/themes/mine`)).toEqual(['theme.css'])
+    // Not a link any more, so that it stays whatever happens to the folder it came from.
+    expect(lstatSync(`${backup}/themes/away`).isSymbolicLink()).toBe(false)
+    expect(readFileSync(`${backup}/themes/away/theme.css`, 'utf8')).toBe('linked')
+
+    const elsewhere = temporaryFolder()
+    await restoreBackup(elsewhere, backup)
+    expect(readFileSync(`${places(elsewhere).themes}/mine/theme.css`, 'utf8')).toBe('mine')
+    expect(readFileSync(`${places(elsewhere).themes}/away/theme.css`, 'utf8')).toBe('linked')
+  })
+
+  test('from before there were themes leave the present ones alone when restored', async () => {
+    const { folder, place } = await install()
+    const backup = await makeBackup(folder)
+    rmSync(`${backup}/themes`, { recursive: true })
+    mkdirSync(`${place.themes}/mine`)
+    writeFileSync(`${place.themes}/mine/theme.css`, 'mine')
+
+    await restoreBackup(folder, backup)
+    expect(readFileSync(`${place.themes}/mine/theme.css`, 'utf8')).toBe('mine')
+    expect(await contents(folder)).toMatchObject({ names: ['kept'] })
   })
 
   test('restoring keeps what was there before', async () => {

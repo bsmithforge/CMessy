@@ -176,8 +176,8 @@ const change = (
     return (await showItems(db, person, opened.type, opened.entry, [item])).items[0]!
   })
 
-const note = (db: Db, person: Person, action: Action, { id, type }: StoredEntry) =>
-  record(db, { action, brand: person.brand.id, user: person.id, subject: id, details: { type } })
+const note = (db: Db, person: Person, action: Action, { id, type }: StoredEntry, item?: string) =>
+  record(db, { action, brand: person.brand.id, user: person.id, subject: id, details: { type, item } })
 
 const changed = () => new Refused({ code: 'changed', message: 'This has changed since you opened it.' })
 
@@ -205,7 +205,7 @@ export const addToLog = (
     const item = { ...said, entry: id, field, by: person.id, on: now, once }
     const [made] = await addItems(db, person.brand.id, [item])
     if (field) await showNewest(db, person, type, entry, field)
-    await note(db, person, 'log_added', entry)
+    await note(db, person, 'log_added', entry, made!)
     return made!
   })
 
@@ -227,7 +227,7 @@ export const correctItem = (
     const all: StoredEarlier[] = [{ ...before, by: person.id, on: now }, ...item.earlier]
     if (!(await changeItem(db, person.brand.id, item, field?.kind, after, all))) throw changed()
     if (field) await showNewest(db, person, type, entry, field)
-    await note(db, person, 'log_corrected', entry)
+    await note(db, person, 'log_corrected', entry, itemId)
     return itemId
   })
 
@@ -238,7 +238,7 @@ export const removeItem = (tools: Tools, person: Person, id: string, itemId: str
     if (Boolean(item.removed) === isRemoved) return itemId
     await setRemoved(db, person.brand.id, itemId, isRemoved ? person.id : undefined, now)
     if (field) await showNewest(db, person, type, entry, field)
-    await note(db, person, isRemoved ? 'log_removed' : 'log_restored', entry)
+    await note(db, person, isRemoved ? 'log_removed' : 'log_restored', entry, itemId)
     return itemId
   })
 
@@ -249,7 +249,7 @@ export async function deleteItemForGood(tools: Tools, person: Person, id: string
     const { item } = await find(db, person, type, entry, itemId)
     if (!item.removed) throw new Refused({ code: 'not_in_trash', message: 'Remove this from the log first.' })
     await deleteItem(db, person.brand.id, itemId)
-    await note(db, person, 'log_deleted', entry)
+    await note(db, person, 'log_deleted', entry, itemId)
   })
   await removeUnused(tools.db, tools.files)
   await forget(tools.db)

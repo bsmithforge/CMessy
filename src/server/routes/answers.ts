@@ -1,0 +1,425 @@
+// The shape of every answer, for the reference. The compiler checks them against the types that the
+// code uses, and the tests compare them with real answers.
+
+import { z } from 'zod'
+import { levels } from '../../shared/access.ts'
+import type { ActivityItem } from '../../shared/activity.ts'
+import { subjects, told } from '../../shared/activity.ts'
+import type { Look, Settings } from '../../shared/brand.ts'
+import type { Entry, Last, LinkBack, Linked, ListedEntry, Opening, SearchResult, Trace } from '../../shared/entries.ts'
+import { errorCodes } from '../../shared/errors.ts'
+import type { FileDetails, FileInfo } from '../../shared/files.ts'
+import type { History, Version, VersionItem } from '../../shared/history.ts'
+import { changes, type Home, type RecentChange, type Widget } from '../../shared/home.ts'
+import type { Log, LogItem } from '../../shared/log.ts'
+import type { Invitation, LinkPurpose, Member, NewLink, Session } from '../../shared/people.ts'
+import type { Theme } from '../../shared/themes.ts'
+import type { Conversion, EntryType, Field } from '../../shared/types.ts'
+import type { EntryList, ExtraPart, Shape, View } from '../../shared/views.ts'
+import { access, kind, test } from './shapes.ts'
+
+/** Gives a shape a name in the reference, and has the compiler compare it with the type of that name. */
+const named =
+  <T>() =>
+  <S extends z.ZodType<T>>(id: string, shape: T extends z.output<S> ? S : never) =>
+    shape.meta({ id }) as S
+
+const id = z.string()
+const text = z.string()
+const count = z.number().int()
+const time = z.string().describe('A moment, such as 2026-12-15T19:30:12.000Z')
+const when = z.string().describe('A moment, or only a day such as 2026-12-15')
+const marker = z.number().int().describe('Goes up with each change. Send it back when changing this')
+const by = z.strictObject({ id, name: text }).meta({ id: 'Person' })
+const trace = named<Trace>()('Trace', z.strictObject({ at: time, by }))
+const value = z.unknown().describe('Depends on the kind of field')
+const values = z.record(z.string(), z.unknown()).describe('Values by the key of their field. Empty ones are left out')
+
+/** A list, of which "next" says where it goes on. */
+export const listOf = <S extends z.ZodType>(item: S) =>
+  z.strictObject({
+    items: z.array(item),
+    next: text.nullable().describe('Ask again with this as "after" for the rest. Null at the end'),
+  })
+
+export const problems = z
+  .strictObject({
+    errors: z.array(
+      z.strictObject({
+        code: z.enum(Object.keys(errorCodes) as [keyof typeof errorCodes]).meta({ id: 'ErrorCode' }),
+        message: text.describe('A plain sentence for people'),
+        field: text.optional().describe('Where the problem is, such as "fields.2.name"'),
+        least: z.number().optional(),
+        most: z.number().optional(),
+        minutes: z.number().optional().describe('How long to wait'),
+      }),
+    ),
+  })
+  .meta({ id: 'Problems' })
+
+export const linked = named<Linked>()(
+  'Linked',
+  z.strictObject({ id, type: id.describe('The ID of its type'), title: text, trashed: z.boolean() }),
+)
+const last = named<Last>()(
+  'Last',
+  z.strictObject({ at: when, by, count: count.describe('How many there are altogether') }),
+)
+
+const file = {
+  id,
+  name: text,
+  type: text.describe('What its content is, such as "image/jpeg"'),
+  size: count.describe('In bytes'),
+  width: count.optional(),
+  height: count.optional(),
+  description: text,
+  added: trace,
+}
+export const fileInfo = named<FileInfo>()('File', z.strictObject(file))
+export const fileDetails = named<FileDetails>()(
+  'FileDetails',
+  z.strictObject({
+    ...file,
+    uses: z
+      .array(
+        z.strictObject({
+          ...linked.shape,
+          fields: z.array(text),
+          inNotes: z.boolean(),
+          isPast: z.boolean().describe('Only an earlier version still has the file'),
+        }),
+      )
+      .describe('Up to 50 of the entries that use it'),
+    entries: count,
+    elsewhere: z.boolean().describe("Whether it is also used somewhere you can't see"),
+    canChange: z.boolean(),
+    canDelete: z.boolean(),
+  }),
+)
+
+const field = named<Field>()(
+  'Field',
+  z.strictObject({
+    id,
+    key: text.describe('Its name in files and here'),
+    name: text,
+    kind,
+    title: z.boolean().describe('The one field that names an entry'),
+    help: text,
+    required: z.boolean(),
+    inList: z.boolean().describe('A starting column in lists'),
+    hidden: z.boolean().describe('Removed from entries, with its values kept'),
+    running: z.boolean().optional().describe('Each new value is added with its date'),
+    default: z.unknown().optional().describe('What a new entry starts with'),
+    options: z.array(z.strictObject({ id, name: text, hidden: z.boolean() })).optional(),
+    unit: text.optional(),
+    to: z.array(id).optional().describe('The types a link can point to. Empty means any'),
+    many: z.boolean().optional(),
+  }),
+)
+export const entryType = named<EntryType>()(
+  'Type',
+  z.strictObject({
+    id,
+    key: text,
+    name: text,
+    plural: text,
+    icon: text,
+    color: text,
+    private: z.boolean(),
+    fields: z.array(field),
+    guidance: text,
+    marker,
+    level: z.enum(levels).describe('What you may do with its entries'),
+    entries: count.describe('Apart from those in the trash'),
+  }),
+)
+export const conversion = z.strictObject({
+  conversion: named<Conversion>()(
+    'Conversion',
+    z.strictObject({
+      fits: count,
+      loses: count,
+      fails: count,
+      examples: z.array(z.strictObject({ entry: text, value: text, loses: z.boolean() })),
+    }),
+  ),
+  type: entryType,
+})
+export const adopted = z.strictObject({ type: entryType, moved: count, kept: count })
+
+const extraField = z
+  .strictObject({
+    id,
+    name: text,
+    kind,
+    unit: text.optional(),
+    running: z.boolean().optional(),
+    value: value.optional(),
+    last: last.optional(),
+  })
+  .meta({ id: 'ExtraField' })
+const entryParts = {
+  id,
+  type: id.describe('The ID of its type'),
+  key: text.describe('Its short name'),
+  title: text,
+  values,
+  linked: z.array(linked).describe('Everything its links point at'),
+  files: z.array(fileInfo).describe('Every file in it'),
+  marker: text.describe('Send it back when changing this entry'),
+  added: trace,
+  changed: trace,
+  trashed: time.optional().describe('When it was put in the trash'),
+  extra: z.array(extraField).describe('Fields that only this one has'),
+  last: z.record(z.string(), last).describe('When each running field last got a value'),
+  lastNote: last.optional(),
+}
+export const entry = named<Entry>()('Entry', z.strictObject(entryParts))
+const groupValue = z.union([z.string(), z.number(), z.boolean(), z.null()])
+const listedEntry = named<ListedEntry>()('ListedEntry', z.strictObject({ ...entryParts, group: groupValue.optional() }))
+export const entryList = named<EntryList>()(
+  'EntryList',
+  z.strictObject({
+    items: z.array(listedEntry),
+    next: text.nullable(),
+    groups: z.array(z.strictObject({ value: groupValue, entries: count })),
+    total: count.optional().describe('Only with the first page'),
+    linked: z.array(linked).describe('What the conditions link to'),
+  }),
+)
+export const searchResult = named<SearchResult>()(
+  'Found',
+  z.strictObject({
+    ...linked.shape,
+    found: z
+      .strictObject({ field: text.optional(), text })
+      .optional()
+      .describe('Where the words are, unless its title has them all'),
+  }),
+)
+export const linkBack = named<LinkBack>()(
+  'LinkBack',
+  z.strictObject({ ...linked.shape, fields: z.array(text).describe('The names of the fields that link') }),
+)
+export const opening = named<Opening>()(
+  'Opening',
+  z.strictObject({ others: z.array(by), marker: text.describe('Of the entry now') }),
+)
+export const extraPart = named<ExtraPart>()(
+  'ExtraPart',
+  z.strictObject({
+    ref: text.describe('What to call it in a shape'),
+    name: text,
+    kind,
+    unit: text.optional(),
+    running: z.boolean().optional(),
+    entries: count,
+  }),
+)
+export const usedValue = z.strictObject({ value: text, name: text, entries: count })
+
+const said = {
+  at: when,
+  value: value.optional(),
+  text: text.describe('A note as Markdown, or a remark beside a value'),
+  links: z.array(id),
+}
+export const logItem = named<LogItem>()(
+  'LogItem',
+  z.strictObject({
+    id,
+    field: text.optional().describe('Missing for a note'),
+    ...said,
+    added: trace,
+    earlier: z.array(z.strictObject({ ...said, corrected: trace })),
+    marker,
+    removed: trace.optional(),
+    from: linked.optional().describe('The entry it was written in, for a note that links here'),
+  }),
+)
+export const log = named<Log>()(
+  'Log',
+  z.strictObject({
+    items: z.array(logItem),
+    next: text.nullable(),
+    linked: z.array(linked),
+    files: z.array(fileInfo),
+  }),
+)
+
+const change = z
+  .strictObject({
+    id,
+    name: text,
+    kind,
+    unit: text.optional(),
+    extra: z.literal(true).optional(),
+    how: z.enum(['added', 'removed', 'changed', 'renamed']),
+    was: value.optional(),
+    now: value.optional(),
+  })
+  .meta({ id: 'Change' })
+const versionParts = {
+  id,
+  ...trace.shape,
+  kind: z.enum(['added', 'changed', 'restored', 'aside', 'earliest']),
+  since: time.describe('When this person started, and "at" is when they stopped'),
+  from: time.optional().describe('When the version ended that this one brought back'),
+  changes: z.array(change),
+}
+export const history = named<History>()(
+  'History',
+  z.strictObject({
+    title: text,
+    type: id,
+    items: z.array(named<VersionItem>()('VersionItem', z.strictObject(versionParts))),
+    next: z.null(),
+    most: count.describe('How many are kept'),
+    isCut: z.boolean().describe('Whether there were more once'),
+    linked: z.array(linked),
+  }),
+)
+const written = { values, extra: z.array(extraField) }
+export const version = named<Version>()(
+  'Version',
+  z.strictObject({
+    ...versionParts,
+    ...written,
+    title: text,
+    linked: z.array(linked),
+    files: z.array(fileInfo),
+    was: z.strictObject(written).optional().describe('What it said before'),
+    type: id,
+    isNow: z.boolean(),
+    mayRestore: z.boolean(),
+    marker: text,
+  }),
+)
+
+const order = z.strictObject({ field: text, down: z.boolean().optional() })
+const viewShape = named<Shape>()(
+  'Shape',
+  z.strictObject({
+    match: z.enum(['all', 'any']),
+    conditions: z.array(z.strictObject({ field: text, is: test, value: z.unknown().optional() })),
+    sort: z.array(order),
+    group: order.nullable(),
+    columns: z.array(text).nullable(),
+  }),
+)
+export const view = named<View>()(
+  'View',
+  z.strictObject({
+    id,
+    type: id,
+    name: text,
+    shared: z.boolean(),
+    shape: viewShape,
+    marker,
+    by,
+    canChange: z.boolean(),
+  }),
+)
+
+const user = { id, name: text, email: text }
+export const member = named<Member>()(
+  'Member',
+  z.strictObject({
+    ...user,
+    access,
+    marker,
+    passwordLink: time.optional().describe('When their link for a new password runs out'),
+    canChange: z.boolean(),
+  }),
+)
+export const invitation = named<Invitation>()(
+  'Invitation',
+  z.strictObject({ id, email: text, access, expires: time, madeBy: by, canChange: z.boolean() }),
+)
+export const newLink = named<NewLink>()(
+  'NewLink',
+  z.strictObject({
+    id: id.optional().describe('Of the invitation, when it is for one'),
+    link: text.describe("It can't be shown again"),
+    expires: time,
+  }),
+)
+const purposes = [
+  z.strictObject({
+    kind: z.literal('invitation'),
+    place: text,
+    email: text,
+    madeBy: text,
+    hasAccount: z.boolean(),
+  }),
+  z.strictObject({ kind: z.literal('password'), place: text, name: text, email: text }),
+] as const
+export const linkPurpose = named<LinkPurpose>()('LinkPurpose', z.discriminatedUnion('kind', purposes))
+
+const looks = {
+  color: text.nullable().describe('Such as #1f7c95'),
+  logo: text.nullable().describe('Its address'),
+}
+export const look = named<Look>()('Look', z.strictObject(looks))
+export const settings = named<Settings>()(
+  'Settings',
+  z.strictObject({ ...looks, name: text, timeZone: text, versions: count, marker }),
+)
+const theme = named<Theme>()(
+  'Theme',
+  z.strictObject({
+    key: text,
+    name: text,
+    look: z.enum(['light', 'dark', 'both']),
+    stylesheet: text,
+    sounds: z.record(z.string(), text),
+  }),
+)
+const states = [
+  z.strictObject({ state: z.literal('setup') }),
+  z.strictObject({ state: z.literal('signed_out'), place: text, look, themes: z.array(theme) }),
+  z.strictObject({
+    state: z.literal('signed_in'),
+    place: text,
+    look,
+    themes: z.array(theme),
+    timeZone: text,
+    person: z.strictObject(user),
+    access,
+    mostUpload: count.describe('The most that one file can have, in bytes'),
+  }),
+] as const
+export const session = named<Session>()('Session', z.discriminatedUnion('state', states))
+
+const widgetParts = { id, wide: z.boolean().optional() }
+const widget = named<Widget>()(
+  'Widget',
+  z.discriminatedUnion('kind', [
+    z.strictObject({ ...widgetParts, kind: z.literal('list'), type: id, view: id.optional() }),
+    z.strictObject({ ...widgetParts, kind: z.literal('recent') }),
+  ]),
+)
+export const home = named<Home>()(
+  'Home',
+  z.strictObject({ widgets: z.array(widget).nullable().describe('Null until you arrange your own') }),
+)
+export const recentChange = named<RecentChange>()(
+  'RecentChange',
+  z.strictObject({ id, title: text, type: id, action: z.enum(changes), ...trace.shape }),
+)
+export const activityItem = named<ActivityItem>()(
+  'ActivityItem',
+  z.strictObject({
+    id,
+    at: time,
+    action: z.enum(subjects.flatMap((each): ActivityItem['action'][] => [...told[each]])),
+    by: by.nullable(),
+    entry: linked.optional(),
+    type: id.optional(),
+    person: by.optional(),
+    email: text.optional(),
+    changed: z.array(text).optional(),
+  }),
+)
