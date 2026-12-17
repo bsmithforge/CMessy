@@ -84,6 +84,63 @@ onBothEngines('saving', db => {
     expect(await names(db())).toEqual(['b'])
   })
 
+  // What PostgreSQL says when another save got in the way. Nothing in SQLite does, but the rule is the same.
+  const inTheWay = (code: string) => Object.assign(new Error(`in the way ${code}`), { code })
+
+  test.each(['23503', '23505', '40P01'])('a save that another got in the way of (%s) runs again, whole', async code => {
+    let tries = 0
+    const done = await save(db(), async db => {
+      await put(db, `try${++tries}`)
+      if (tries < 3) throw inTheWay(code)
+      return 'done'
+    })
+    expect([done, tries]).toEqual(['done', 3])
+    // Nothing from the two that failed is left.
+    expect(await names(db())).toEqual(['try3'])
+  })
+
+  test('a save gives up after three tries and passes on the error', async () => {
+    let tries = 0
+    await expect(
+      save(db(), async db => {
+        await put(db, 'a')
+        tries++
+        throw inTheWay('23503')
+      }),
+    ).rejects.toThrow('in the way 23503')
+    expect(tries).toBe(3)
+    expect(await names(db())).toEqual([])
+  })
+
+  test('a save that fails for any other reason is not tried again', async () => {
+    for (const error of [new Error('plain'), inTheWay('23502'), inTheWay('40001'), 'text', null]) {
+      let tries = 0
+      await expect(
+        save(db(), async () => {
+          tries++
+          throw error
+        }),
+      ).rejects.toBe(error)
+      expect(tries).toBe(1)
+    }
+  })
+
+  test('a save inside another does not repeat by itself, only the outer one does', async () => {
+    let [outer, inner] = [0, 0]
+    await expect(
+      save(db(), async db => {
+        outer++
+        await put(db, 'a')
+        await save(db, async () => {
+          inner++
+          throw inTheWay('23505')
+        })
+      }),
+    ).rejects.toThrow('in the way')
+    expect([outer, inner]).toEqual([3, 3])
+    expect(await names(db())).toEqual([])
+  })
+
   test('a query that goes around an open save fails at once, instead of waiting for ever', async () => {
     await expect(
       save(db(), async () => {

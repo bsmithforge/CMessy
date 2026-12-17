@@ -12,16 +12,30 @@ export type Database = Kysely<Tables>
 const openSave = new AsyncLocalStorage<Transaction<Tables>>()
 
 /**
- * Runs some work as one save. If any part fails, none of it happened.
- * A save inside another joins it, so actions can be combined freely.
+ * PostgreSQL does several saves at once, and stops one that another got in the way of: something it
+ * points at is gone, something like it was just added, or both waited for each other.
  */
-export function save<T>(db: Database, work: (db: Database) => Promise<T>): Promise<T> {
+const inTheWay = ['23503', '23505', '40P01']
+const mostTries = 3
+
+/**
+ * Runs some work as one save. If any part fails, none of it happened.
+ * A save inside another joins it, so actions can be combined freely. The work can run again if another
+ * save got in its way, and then sees what that one did. So it may only change the database.
+ */
+export async function save<T>(db: Database, work: (db: Database) => Promise<T>): Promise<T> {
   const open = openSave.getStore()
   if (open) return work(open)
-  return db.transaction().execute(opened => {
-    const inside = opened.withoutPlugins()
-    return openSave.run(inside, () => work(inside))
-  })
+  for (let tries = 1; ; tries++)
+    try {
+      return await db.transaction().execute(opened => {
+        const inside = opened.withoutPlugins()
+        return openSave.run(inside, () => work(inside))
+      })
+    } catch (error) {
+      const { code } = Object(error) as { code?: string }
+      if (tries === mostTries || !code || !inTheWay.includes(code)) throw error
+    }
 }
 
 /**

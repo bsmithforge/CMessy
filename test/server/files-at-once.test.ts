@@ -2,10 +2,12 @@
 // used with the other one's change in view. This needs two connections, so only a real
 // PostgreSQL server (TEST_DATABASE_URL) can show it. The built-in database does one save at a time.
 
+import { sql } from 'kysely'
 import { expect, test } from 'vitest'
 import { isPostgres } from '../../src/server/data/column-types.ts'
 import type { Database } from '../../src/server/data/database.ts'
 import { settle } from '../../src/server/data/files.ts'
+import { newId } from '../../src/server/data/ids.ts'
 import { setUpInstall } from './browser.ts'
 import { onBothEngines } from './engines.ts'
 import { upload } from './file-tools.ts'
@@ -41,7 +43,7 @@ async function setUp(db: Database) {
       (await db.selectFrom('files').select('remove_at').where('id', '=', file).executeTakeFirstOrThrow()).remove_at ===
       null,
   })
-  return { add, file, row, state }
+  return { add, file, row, state, owner, type: made.json.id as string }
 }
 
 /**
@@ -110,5 +112,41 @@ onBothEngines('files used at once', db => {
       async save => void (await save.deleteFrom('file_uses').where('entry_id', '=', b).execute()),
     )
     expect(await state()).toEqual({ uses: 0, kept: false })
+  })
+
+  test('that someone else deletes for good after they are checked are refused like any file that is not there', async ctx => {
+    if (!server()) return ctx.skip()
+    const { file, owner, type } = await setUp(db())
+    const refusedFor = async (id: string) => {
+      const { status, json } = await owner.ask('POST', '/entries', { type, values: { name: 'A', photos: [id] } })
+      return { status, json }
+    }
+    const never = await refusedFor(newId())
+    expect(never.status).toBeLessThan(500)
+    expect(never.status).toBeGreaterThanOrEqual(400)
+
+    // Another save holds the file. Attaching it has to wait for that, after it has checked the file.
+    const { promise: held, resolve: hold } = Promise.withResolvers<void>()
+    const { promise: ended, resolve: end } = Promise.withResolvers<void>()
+    const other = db()
+      .transaction()
+      .execute(async save => {
+        await sql`select id from files where id = ${file} for update`.execute(save)
+        hold()
+        await ended
+        await save.deleteFrom('files').where('id', '=', file).execute()
+      })
+    await held
+    const attaching = refusedFor(file)
+    // Waiting on the file, so it was found there.
+    for (let i = 0; i < 200; i++) {
+      const { rows } = await sql`select 1 from pg_stat_activity where wait_event_type = 'Lock'`.execute(db())
+      if (rows.length) break
+      await pause(10)
+    }
+    end()
+    await other
+    expect(await attaching).toEqual(never)
+    expect(await db().selectFrom('file_uses').select('file_id').execute()).toEqual([])
   })
 })
