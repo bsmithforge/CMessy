@@ -3,6 +3,7 @@
 import { type Access, atLeast, can, type Level, levelOn } from '../../shared/access.ts'
 import { type Problem, Refused } from '../../shared/errors.ts'
 import { freeKey, isKey, makeKey, plain } from '../../shared/keys.ts'
+import { checkTranslations, mergeTranslations, type Translations } from '../../shared/translations.ts'
 import type { EntryType } from '../../shared/types.ts'
 import { levelFor, needs, notFound, type Person } from '../access.ts'
 import { record } from '../data/activity.ts'
@@ -36,6 +37,7 @@ export interface TypeInput {
   guidance: string
   languages?: boolean | undefined
   language?: string | undefined
+  translations?: Translations | undefined
   fields: FieldInput[]
 }
 
@@ -84,6 +86,7 @@ export const circumstances = (db: Db, person: Person, type?: StoredType) => ({
   types: person.types.map(each => each.id).filter(each => levelFor(person, each) !== 'none'),
   usedOptions: (field: StoredField) => usedOptions(db, type!.id, field),
   zone: person.brand.timeZone,
+  languages: person.brand.languages,
 })
 
 /** Checks what isn't about fields. The key is made from the name unless it was chosen. */
@@ -142,13 +145,15 @@ export async function makeType({ db }: Tools, person: Person, input: TypeInput):
     const others = await listTypes(db, person.brand.id)
     const { fields, problems } = await checkFields(input.fields, circumstances(db, person))
     const language = await checkLanguage(db, person, input.language)
-    refuse([...checkNames(person, input, others), ...language, ...problems])
+    const translations = checkTranslations(input.translations, person.brand.languages, 'translations')
+    refuse([...checkNames(person, input, others), ...language, ...translations, ...problems])
     const taken = others.map(each => each.key)
     const key = input.key ?? freeKey(makeKey(input.name, '-').replace(/^[\d-]+/, '') || 'type', taken, '-')
     const type = {
       ...input,
       languages: input.languages ?? false,
       language: input.language ?? person.brand.language,
+      translations: mergeTranslations({}, input.translations),
       key,
       fields,
     }
@@ -177,9 +182,11 @@ export async function editType(
       each.to ? { ...each, to: each.to.map(to => (to === 'self' ? id : to)) } : each,
     )
     const language = await checkLanguage(db, person, change.language, before)
-    refuse([...checkNames(person, change, others), ...language, ...checked.problems])
+    const translated = checkTranslations(change.translations, person.brand.languages, 'translations')
+    refuse([...checkNames(person, change, others), ...language, ...translated, ...checked.problems])
     const given = Object.fromEntries(Object.entries(change).filter(([, value]) => value !== undefined))
-    const after: StoredType = { ...before, ...given, fields, marker }
+    const translations = mergeTranslations(before.translations, change.translations)
+    const after: StoredType = { ...before, ...given, fields, translations, marker }
     await saveType(db, person, after)
     for (const field of fields) {
       const old = before.fields.find(each => each.id === field.id)

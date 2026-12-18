@@ -3,6 +3,7 @@
 import { sql } from 'kysely'
 import type { Last, Trace } from '../../shared/entries.ts'
 import { same } from '../../shared/same.ts'
+import { isTranslated, type Translations } from '../../shared/translations.ts'
 import type { Field, Kind } from '../../shared/types.ts'
 import { logWords } from './copies.ts'
 import type { Database } from './database.ts'
@@ -24,6 +25,8 @@ export interface Saying {
   links: string[]
   /** The value of a field that holds files, or those in the text of a note. */
   files: string[]
+  /** The text in other languages. Missing while there is none. */
+  translations?: Translations
 }
 
 /** What an item said before it was corrected, who corrected it, and when. */
@@ -56,6 +59,8 @@ export interface NewItem extends Saying {
   removed?: Trace | undefined
 }
 
+const translationsOf = (translations: Translations) => (isTranslated(translations) ? { translations } : {})
+
 // As text, because one of the databases would otherwise give back text without its quotes.
 const valueText = sql<string | null>`cast(${sql.ref('log.value')} as text)`
 const readValue = (value: string | null) => (value === null ? {} : { value: JSON.parse(value) })
@@ -67,6 +72,7 @@ const select = (db: Database, brand: string) =>
     .innerJoin('users as adder', 'adder.id', 'log.added_by')
     .leftJoin('users as remover', 'remover.id', 'log.removed_by')
     .select(['log.id', 'log.entry_id', 'log.field_id', 'log.at', 'log.day', 'log.text', 'log.earlier', 'log.marker'])
+    .select('log.translations')
     .select(['log.added_at', 'log.added_by', 'adder.name as adder_name'])
     .select(['log.removed_at', 'log.removed_by', 'remover.name as remover_name'])
     .select(valueText.as('value'))
@@ -94,6 +100,7 @@ async function readItems(
     day: row.day,
     ...readValue(row.value),
     text: row.text,
+    ...translationsOf(readJson(row.translations)),
     links: links.filter(each => each.log_id === row.id).map(each => each.to_id),
     files: files.filter(each => each.log_id === row.id).map(each => each.file_id),
     marker: row.marker,
@@ -202,7 +209,7 @@ export async function addItems(db: Database, brand: string, items: NewItem[]): P
     await db
       .insertInto('log')
       .values(
-        some.map(({ id, entry, field, at, day, value, text, by, on, once, earlier = [], removed }) => ({
+        some.map(({ id, entry, field, at, day, value, text, translations, by, on, once, earlier = [], removed }) => ({
           id,
           brand_id: brand,
           entry_id: entry,
@@ -212,6 +219,7 @@ export async function addItems(db: Database, brand: string, items: NewItem[]): P
           value: writeValue(value),
           text,
           words: logWords(field?.kind, value, text),
+          translations: JSON.stringify(translations ?? {}),
           earlier: JSON.stringify(earlier),
           once: once ?? null,
           marker: 1,
@@ -252,7 +260,7 @@ export async function changeItem(
   brand: string,
   { id, marker }: Pick<StoredItem, 'id' | 'marker'>,
   kind: Kind | undefined,
-  { at, day, value, text, links, files }: Saying,
+  { at, day, value, text, links, files, translations }: Saying,
   earlier: StoredEarlier[],
 ): Promise<boolean> {
   const { numUpdatedRows } = await db
@@ -263,6 +271,7 @@ export async function changeItem(
       value: writeValue(value),
       text,
       words: logWords(kind, value, text),
+      translations: JSON.stringify(translations ?? {}),
       earlier: JSON.stringify(earlier),
       marker: marker + 1,
     })

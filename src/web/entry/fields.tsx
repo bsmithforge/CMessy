@@ -6,7 +6,7 @@ import { PlusIcon, XIcon } from 'lucide-react'
 import { type ReactNode, useId, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { can } from '../../shared/access.ts'
-import { type ExtraField, extraKinds, type Linked, mostExtra } from '../../shared/entries.ts'
+import { type ExtraField, extraKinds, isTranslatable, type Linked, mostExtra } from '../../shared/entries.ts'
 import type { Problem } from '../../shared/errors.ts'
 import { isEmpty } from '../../shared/fields/index.ts'
 import type { List } from '../../shared/people.ts'
@@ -26,6 +26,7 @@ import { Input } from '../parts/input.tsx'
 import { panel } from '../parts/panel.tsx'
 import { Switch } from '../parts/switch.tsx'
 import { useMe } from '../screens/shell.tsx'
+import { languageName } from '../text/format.ts'
 import { current, type Draft, type ExtraPart, extrasOf, newId } from './draft.ts'
 import { ValueInput } from './input.tsx'
 import { Sure } from './trash.tsx'
@@ -178,7 +179,18 @@ function Clash({ part, form, children }: { part: string; form: FormState; childr
 }
 
 /** Fields that only this entry has, for what doesn't come up often enough to belong to the type. */
-export function Extras({ form, type, saved }: { form: FormState; type: EntryType; saved: ExtraField[] }) {
+export function Extras({
+  form,
+  type,
+  saved,
+  first,
+}: {
+  form: FormState
+  type: EntryType
+  saved: ExtraField[]
+  /** Written in another language than the first: that one's code, and the text there. */
+  first?: { language: string; extra: ExtraField[] | undefined } | undefined
+}) {
   const { t } = useTranslation()
   const list = useRef<HTMLDivElement>(null)
   const extras = extrasOf(form.draft)
@@ -195,7 +207,13 @@ export function Extras({ form, type, saved }: { form: FormState; type: EntryType
       {extras.length > 0 && (
         <ul className="flex w-full flex-col gap-3">
           {extras.map(([part, value]) => (
-            <ExtraRow key={part} part={part} value={value} form={form}>
+            <ExtraRow
+              key={part}
+              part={part}
+              value={value}
+              form={form}
+              first={first && { ...first, value: first.extra?.find(each => `extra.${each.id}` === part)?.value }}
+            >
               {value && others(value) > 0 && (
                 <p className="px-2.5 text-sm text-muted-foreground">
                   {t('entry.othersHaveIt', { count: others(value) })}{' '}
@@ -252,11 +270,13 @@ function ExtraRow({
   part,
   value,
   form,
+  first,
   children,
 }: {
   part: string
   value: ExtraPart | undefined
   form: FormState
+  first: { language: string; value: unknown } | undefined
   children: ReactNode
 }) {
   const { t } = useTranslation()
@@ -326,6 +346,14 @@ function ExtraRow({
               self={form.self}
               attributes={{ ...describe(id, aboutName ? undefined : refused), 'aria-label': value.name }}
             />
+          )}
+          {first && !isTranslatable(value) && (
+            <p className="px-2.5 text-sm text-muted-foreground">{t('entry.everywhere')}</p>
+          )}
+          {first && isTranslatable(value) && !isEmpty(first.value) && (
+            <p className="px-2.5 text-sm break-words whitespace-pre-wrap text-muted-foreground" lang={first.language}>
+              {t('entry.inFirst', { name: languageName(first.language), text: String(first.value) })}
+            </p>
           )}
           {canRun(value.kind) && (
             // biome-ignore lint/a11y/noLabelWithoutControl: the switch inside is one

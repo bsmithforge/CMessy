@@ -1,6 +1,7 @@
 // What the API says about files, for the server and the interface alike.
 
 import type { Linked, Trace } from './entries.ts'
+import type { Translations } from './translations.ts'
 
 export interface FileInfo {
   id: string
@@ -14,6 +15,8 @@ export interface FileInfo {
   height?: number
   /** What a picture shows, or what is said in a recording, for people who can't see or hear it. */
   description: string
+  /** Its name and description in other languages. */
+  translations: Translations
   added: Trace
 }
 

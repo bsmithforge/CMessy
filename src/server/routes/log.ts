@@ -9,7 +9,7 @@ import { about } from './about.ts'
 import { log, logItem } from './answers.ts'
 import { readBody, readQuery } from './input.ts'
 import type { SignedIn } from './people.ts'
-import { limit, marker, once } from './shapes.ts'
+import { limit, marker, once, translationsOf } from './shapes.ts'
 
 const logQuery = z.strictObject({
   field: z.string().optional().describe('The key or the ID of one field'),
@@ -25,6 +25,7 @@ const said = {
     .max(mostInLog.text, 'can have up to 10,000 characters')
     .optional()
     .describe('A note as Markdown, or a remark beside a value'),
+  translations: translationsOf({ text: mostInLog.text }),
   links: z.array(z.string()).optional().describe('The IDs of entries that a note links to'),
 }
 const addShape = z.strictObject({

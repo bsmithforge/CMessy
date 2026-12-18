@@ -445,6 +445,12 @@
     "noneHintOthers": "Someone who can add entries has to start.",
     "needed": "Still empty",
     "everywhere": "The same in every language",
+    "notWritten": "Not written yet",
+    "inFirst": "In {{name}}: {{text}}",
+    "startFrom": "Start from {{name}}",
+    "startHint": "Copies the text of every field that differs by language, to write over it.",
+    "beside": "Beside it",
+    "empty": "Empty",
     "languages": "Languages",
     "noChoice": "Nothing chosen",
     "yes": "Yes",
@@ -876,6 +882,15 @@
     "versionsOf": "Keep {{count}} of each entry",
     "versionsHint": "More of them take more space.",
     "fewerVersions": "Where an entry has more than {{count}}, the oldest are deleted for good within an hour of saving."
+  },
+  "names": {
+    "title": "In other languages",
+    "hint": "What this type, its fields and their options are called in each language. Where one is left empty, the {{name}} name is shown.",
+    "one": "One of them",
+    "several": "Several",
+    "help": "Help for {{name}}",
+    "option": "{{option}}, an option of {{name}}",
+    "in": "{{name}} in {{language}}"
   },
   "languages": {
     "title": "Languages",

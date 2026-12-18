@@ -34,7 +34,7 @@ export async function putAside(
       ? language.key === mainLanguage || language.varies.includes(field)
       : !language.varies.includes(field)
   for (const { id, ...input } of asides) {
-    const { change, problems } = await checkValues(db, person, type, input, entry)
+    const { change, problems } = await checkValues(db, person, type, input, entry, language)
     const isFine = (at: string) => !problems.some(({ field = '' }) => field === at || field.startsWith(`${at}.`))
     const sent = [
       ...Object.keys(input.values)

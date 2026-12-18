@@ -3,6 +3,7 @@
 import type { ColumnType, Generated } from 'kysely'
 import type { Access, Role } from '../../shared/access.ts'
 import type { Widget } from '../../shared/home.ts'
+import type { Translations } from '../../shared/translations.ts'
 import type { Shape } from '../../shared/views.ts'
 import type { StoredExtra } from './entries.ts'
 import type { Content, RevisionKind } from './history.ts'
@@ -11,6 +12,8 @@ import type { StoredField } from './types.ts'
 
 /** Stored as text in SQLite and jsonb in PostgreSQL. Read it with readJson. */
 export type Json<T> = ColumnType<string | T, string, string>
+/** What its names and text say in other languages. Empty until something is translated. */
+type Translated = ColumnType<string | Translations, string | undefined, string>
 
 /** The sign-in library's own columns. PostgreSQL has real types for these, and SQLite doesn't. */
 type LibraryTime = ColumnType<string | Date, string, string>
@@ -112,6 +115,7 @@ export interface Tables {
     languages: Generated<number>
     /** The language it was first written in. Its text is kept as "main", with what every language shares. */
     language: string
+    translations: Translated
     marker: number
     created_by: string
     created_at: string
@@ -162,6 +166,7 @@ export interface Tables {
     text: string
     words: string
     earlier: ColumnType<string | StoredEarlier[], string | undefined, string>
+    translations: Translated
     once: string | null
     marker: number
     added_by: string
@@ -180,6 +185,7 @@ export interface Tables {
     width: number | null
     height: number | null
     description: string
+    translations: Translated
     added_by: string
     added_at: string
     /** When it will be deleted, because nothing uses it. Empty while something does. */
@@ -222,6 +228,7 @@ export interface Tables {
     name: string
     shared: number
     shape: Json<Shape>
+    translations: Translated
     marker: number
     created_at: string
   }

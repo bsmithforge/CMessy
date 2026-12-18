@@ -2,18 +2,19 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate, useNavigate, useParams, useSearch } from '@tanstack/react-router'
-import { type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { can } from '../../shared/access.ts'
 import type { Entry, LinkBack, Linked } from '../../shared/entries.ts'
 import { Refused } from '../../shared/errors.ts'
 import { isEmpty } from '../../shared/fields/index.ts'
 import { startValue } from '../../shared/fields/start.ts'
+import { translated } from '../../shared/translations.ts'
 import type { EntryType } from '../../shared/types.ts'
 import { ask, findType, isAbout, onFileDeleted, onRefused, queries, send, useTypes } from '../api.ts'
 import { current, type ExtraPart, type Parts, partsOf, unsaved } from '../entry/draft.ts'
 import { EntryField, Extras, type FormState } from '../entry/fields.tsx'
-import { LanguageTabs } from '../entry/languages.tsx'
+import { fieldIn, LanguageTabs, useEntryIn } from '../entry/languages.tsx'
 import { Others } from '../entry/others.tsx'
 import { createSaver, isSaved, type Server, type State } from '../entry/saver.ts'
 import { Delete, DeleteForGood, daysLeft, Restore, refreshLists } from '../entry/trash.tsx'
@@ -89,6 +90,9 @@ export function EntryScreen() {
 }
 
 const longestWait = 30_000
+// Only for those who write in more than one language.
+const SourceBar = lazy(() => import('../entry/beside.tsx'))
+const Beside = lazy(() => import('../entry/beside.tsx').then(module => ({ default: module.Beside })))
 
 /** After a change to the fields of a type, the entry comes with names that aren't known here yet. */
 async function withFields(entry: Entry) {
@@ -237,9 +241,31 @@ function Writing({
   // Another language has the first one's title until it gets its own.
   const name = String(current(draft, title.id) ?? '') || (state.entry?.title ?? '')
   const isFirst = !language || language === type.language
+  const [from, setFrom] = useState(type.language)
+  const inFirst = useEntryIn(state.entry?.id, type, type.language, !isFirst)
+  const fieldOf = (field: (typeof fields)[number]) => {
+    const one = (
+      <EntryField
+        key={field.id}
+        field={isFirst ? field : fieldIn(field, language)}
+        form={form}
+        autoFocus={field.title && !entry}
+        isShared={!isFirst && !field.perLanguage}
+      />
+    )
+    if (isFirst || !field.perLanguage || field.running || !state.entry) return one
+    return (
+      <Suspense key={field.id} fallback={one}>
+        <Beside entry={state.entry.id} type={type} field={field} from={from}>
+          {one}
+        </Beside>
+      </Suspense>
+    )
+  }
   return (
     <Page
       quiet
+      wide={!isFirst}
       title={name || (state.entry ? t('entry.untitled') : t('entry.new', { name: type.name }))}
       before={
         <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -274,23 +300,34 @@ function Writing({
         {type.guidance && (
           <details {...panel('box', 'py-3 text-sm')}>
             <summary className="cursor-pointer font-medium">{t('entry.guidance')}</summary>
-            <p className="mt-2 max-w-prose whitespace-pre-wrap text-muted-foreground">{type.guidance}</p>
+            <p className="mt-2 max-w-prose whitespace-pre-wrap text-muted-foreground">
+              {translated(type, 'guidance', language)}
+            </p>
           </details>
         )}
-        {state.entry && <LanguageTabs id={state.entry.id} type={type} to="/entries/$id" />}
-        <div className="flex flex-col gap-6">
-          {fields.map(field => (
-            <EntryField
-              key={field.id}
-              field={field}
-              form={form}
-              autoFocus={field.title && !entry}
-              isShared={!isFirst && !field.perLanguage}
+        {state.entry && (
+          <LanguageTabs id={state.entry.id} type={type} to="/entries/$id" translated={state.entry.translated} />
+        )}
+        {state.entry && !isFirst && (
+          <Suspense>
+            <SourceBar
+              entry={state.entry}
+              type={type}
+              language={language!}
+              from={from}
+              onFrom={setFrom}
+              saver={saver}
             />
-          ))}
-        </div>
+          </Suspense>
+        )}
+        <div className="flex flex-col gap-6">{fields.map(fieldOf)}</div>
         <Leftovers state={state} type={type} />
-        <Extras form={form} type={type} saved={state.entry?.extra ?? []} />
+        <Extras
+          form={form}
+          type={type}
+          saved={state.entry?.extra ?? []}
+          first={isFirst ? undefined : { language: type.language, extra: inFirst?.extra }}
+        />
         {state.entry && (
           <>
             <Log type={type} entry={state.entry} form={form} onChanged={saver.refresh} {...log} />
@@ -464,7 +501,7 @@ function Reading({ type, entry }: { type: EntryType; entry: Entry }) {
   const filled = [
     ...type.fields
       .filter(each => !each.hidden && !each.title)
-      .map(each => ({ ...each, value: values[each.key], last: last[each.key] })),
+      .map(each => ({ ...fieldIn(each, language), value: values[each.key], last: last[each.key] })),
     ...extra,
   ].filter(each => !isEmpty(each.value))
   return (
@@ -509,7 +546,7 @@ function Reading({ type, entry }: { type: EntryType; entry: Entry }) {
           onChanged={() => queries.invalidateQueries({ queryKey: ['entry', entry.id] })}
         />
       )}
-      {!trashed && <LanguageTabs id={entry.id} type={type} to="/entries/$id" />}
+      {!trashed && <LanguageTabs id={entry.id} type={type} to="/entries/$id" translated={entry.translated} />}
       {filled.length > 0 && (
         <dl className="flex flex-col gap-5">
           {filled.map(field => (

@@ -95,7 +95,8 @@ function bodyOf(parts: Parts): Body {
       const id = part.slice('extra.'.length)
       const extra = parts[part] as ExtraPart | undefined
       if (!extra) return { id, remove: true }
-      const { value, running = false, ...rest } = extra
+      // Its translations are saved by writing in their language.
+      const { value, running = false, translations: _, ...rest } = extra
       // One that was just turned into a running field can still have a value, which starts its log.
       return { id, ...rest, running, ...(running && isEmpty(value) ? {} : { value: value ?? null }) }
     })

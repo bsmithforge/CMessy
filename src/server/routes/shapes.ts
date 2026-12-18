@@ -27,6 +27,26 @@ const isTimeZone = (value: string) => {
 }
 export const timeZone = z.string().refine(isTimeZone, 'must be a time zone, such as Europe/Paris')
 
+/** What some parts of a thing say in other languages, by the code of each. An empty part takes its translation away. */
+export const translationsOf = <Part extends string>(parts: Record<Part, number>) =>
+  z
+    .record(
+      z.string().max(40),
+      z.strictObject(
+        Object.fromEntries(
+          Object.entries<number>(parts).map(([part, most]) => [
+            part,
+            z
+              .string()
+              .max(most, `can have up to ${most.toLocaleString('en')} characters`)
+              .optional(),
+          ]),
+        ) as Record<Part, z.ZodOptional<z.ZodString>>,
+      ),
+    )
+    .optional()
+    .describe('By the code of a language, such as fr. Languages that are left out stay as they were')
+
 // Names in the reference. See answers.ts.
 export const kind = z.enum(kinds).meta({ id: 'Kind' })
 export const test = z.enum(tests).meta({ id: 'Test' })

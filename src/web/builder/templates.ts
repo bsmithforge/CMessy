@@ -75,6 +75,7 @@ export function startFrom(template: Template, t: TFunction, types: EntryType[]):
     guidance: '',
     languages: false,
     language: '',
+    translations: {},
     fields: [
       newField('text', {
         name: t(template === 'post' ? 'templates.fields.title' : 'templates.fields.name'),

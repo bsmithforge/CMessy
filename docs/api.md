@@ -254,6 +254,7 @@ Adds a type.
   - `guidance`: text of up to 10,000 characters, optional. Advice for whoever writes the entries.
   - `languages`: true or false, optional. Whether its entries are written in several languages.
   - `language`: text, optional. The code of the language it is written in first. The default language if left out.
+  - `translations`: an object with an object under each name, optional. By the code of a language, such as fr. Languages that are left out stay as they were.
   - `fields`: a list of [FieldInput](#fieldinput).
 - **Gives:** [Type](#type) (201)
 
@@ -279,6 +280,7 @@ Changes a type. Send every field it should have, because one that is left out is
   - `guidance`: text of up to 10,000 characters, optional.
   - `languages`: true or false, optional. Whether its entries are written in several languages.
   - `language`: text, optional. The code of the language it is written in first. The default language if left out.
+  - `translations`: an object with an object under each name, optional. By the code of a language, such as fr. Languages that are left out stay as they were.
   - `fields`: a list of [FieldInput](#fieldinput), optional.
   - `marker`: a whole number. From your copy of it. Refused if someone changed it since.
 - **Gives:** [Type](#type) (200)
@@ -523,6 +525,7 @@ Adds a note, or a value to a running field. Sending the same "once" again doesn'
   - `at`: text of up to 40 characters, optional. When it was so: a moment, or a day such as 2026-12-15. Now if left out.
   - `value`: anything, optional. For a running field.
   - `text`: text of up to 10,000 characters, optional. A note as Markdown, or a remark beside a value.
+  - `translations`: an object with an object under each name, optional. By the code of a language, such as fr. Languages that are left out stay as they were.
   - `links`: a list of text, optional. The IDs of entries that a note links to.
   - `once`: a UUID, optional. Made up by you. Sending the same one again adds nothing.
 - **Gives:** [LogItem](#logitem) (201)
@@ -537,6 +540,7 @@ Corrects something in the log. What it said before is kept.
   - `at`: text of up to 40 characters, optional. When it was so: a moment, or a day such as 2026-12-15. Now if left out.
   - `value`: anything, optional. For a running field.
   - `text`: text of up to 10,000 characters, optional. A note as Markdown, or a remark beside a value.
+  - `translations`: an object with an object under each name, optional. By the code of a language, such as fr. Languages that are left out stay as they were.
   - `links`: a list of text, optional. The IDs of entries that a note links to.
 - **Gives:** [LogItem](#logitem) (200)
 
@@ -584,6 +588,7 @@ Saves a view. Sharing it is for those who may change entries of that type.
   - `name`: text of up to 100 characters.
   - `shared`: true or false, optional, usually `false`. With everyone who can see the type.
   - `shape`: [ShapeInput](#shapeinput), optional.
+  - `translations`: an object with an object under each name, optional. By the code of a language, such as fr. Languages that are left out stay as they were.
 - **Gives:** [View](#view) (201)
 
 #### `PATCH /views/{id}`
@@ -596,6 +601,7 @@ Changes a view.
   - `name`: text of up to 100 characters, optional.
   - `shared`: true or false, optional.
   - `shape`: [ShapeInput](#shapeinput), optional.
+  - `translations`: an object with an object under each name, optional. By the code of a language, such as fr. Languages that are left out stay as they were.
 - **Gives:** [View](#view) (200)
 
 #### `DELETE /views/{id}`
@@ -632,6 +638,7 @@ Changes what a file is called, or the words that describe it.
 - **Takes:** an object
   - `name`: text of up to 200 characters, optional.
   - `description`: text of up to 2,000 characters, optional.
+  - `translations`: an object with an object under each name, optional. By the code of a language, such as fr. Languages that are left out stay as they were.
 - **Gives:** [FileDetails](#filedetails) (200)
 
 #### `POST /files/{id}/delete-for-good`
@@ -829,6 +836,7 @@ Who did what, the newest first. Only about what you can see.
 - `last`: an object with [Last](#last) under each name. When each running field last got a value.
 - `lastNote`: [Last](#last), optional.
 - `language`: text, optional. The code of the language it is shown in. Only for types with languages.
+- `translated`: a list of text, optional. The other languages it has text of its own in, by code. Only for types with languages.
 
 ### EntryList
 
@@ -853,6 +861,7 @@ It is one of `"invalid_json"`, `"invalid_value"`, `"required"`, `"too_short"`, `
 - `running`: true or false, optional.
 - `value`: anything, optional. Depends on the kind of field.
 - `last`: [Last](#last), optional.
+- `translations`: [Translations](#translations), optional.
 
 ### ExtraFieldInput
 
@@ -886,11 +895,13 @@ It is one of `"invalid_json"`, `"invalid_value"`, `"required"`, `"too_short"`, `
 - `hidden`: true or false. Removed from entries, with its values kept.
 - `running`: true or false, optional. Each new value is added with its date.
 - `perLanguage`: true or false. Whether each language has its own value.
+- `translations`: [Translations](#translations), optional.
 - `default`: anything, optional. What a new entry starts with.
 - `options`: a list of objects, optional.
   - `id`: text.
   - `name`: text.
   - `hidden`: true or false.
+  - `translations`: [Translations](#translations), optional.
 - `unit`: text, optional.
 - `to`: a list of text, optional. The types a link can point to. Empty means any.
 - `many`: true or false, optional.
@@ -907,12 +918,14 @@ It is one of `"invalid_json"`, `"invalid_value"`, `"required"`, `"too_short"`, `
 - `inList`: true or false, optional, usually `false`. A starting column in lists.
 - `hidden`: true or false, optional, usually `false`. Takes it off entries, with its values kept.
 - `running`: true or false, optional, usually `false`. Each new value is added with its date.
+- `translations`: an object with an object under each name, optional. By the code of a language, such as fr. Languages that are left out stay as they were.
 - `perLanguage`: true or false, optional. Whether each language has its own value. Long text does unless you say otherwise. Always for the title, and never for a field that keeps every value.
 - `default`: anything, optional. What a new entry starts with. "now" for the day or moment it is added.
 - `options`: a list of objects, optional.
   - `id`: text, optional.
   - `name`: text of up to 100 characters.
   - `hidden`: true or false, optional, usually `false`.
+  - `translations`: an object with an object under each name, optional. By the code of a language, such as fr. Languages that are left out stay as they were.
 - `unit`: text of up to 20 characters, optional.
 - `to`: a list of text, optional. The types a link can point to, by ID. Empty for any.
 - `many`: true or false, optional. Whether a link or a file field can hold several.
@@ -926,6 +939,7 @@ It is one of `"invalid_json"`, `"invalid_value"`, `"required"`, `"too_short"`, `
 - `width`: a whole number, optional.
 - `height`: a whole number, optional.
 - `description`: text.
+- `translations`: [Translations](#translations).
 - `added`: [Trace](#trace).
 
 ### FileDetails
@@ -937,6 +951,7 @@ It is one of `"invalid_json"`, `"invalid_value"`, `"required"`, `"too_short"`, `
 - `width`: a whole number, optional.
 - `height`: a whole number, optional.
 - `description`: text.
+- `translations`: [Translations](#translations).
 - `added`: [Trace](#trace).
 - `uses`: a list of objects. Up to 50 of the entries that use it.
   - `id`: text.
@@ -1045,6 +1060,7 @@ It is one of `"text"`, `"long_text"`, `"rich_text"`, `"number"`, `"toggle"`, `"d
 - `last`: an object with [Last](#last) under each name. When each running field last got a value.
 - `lastNote`: [Last](#last), optional.
 - `language`: text, optional. The code of the language it is shown in. Only for types with languages.
+- `translated`: a list of text, optional. The other languages it has text of its own in, by code. Only for types with languages.
 - `group`: text or a number or true or false or null, optional.
 
 ### Log
@@ -1061,12 +1077,14 @@ It is one of `"text"`, `"long_text"`, `"rich_text"`, `"number"`, `"toggle"`, `"d
 - `at`: text. A moment, or only a day such as 2026-12-15.
 - `value`: anything, optional. Depends on the kind of field.
 - `text`: text. A note as Markdown, or a remark beside a value.
+- `translations`: [Translations](#translations), optional.
 - `links`: a list of text.
 - `added`: [Trace](#trace).
 - `earlier`: a list of objects.
   - `at`: text. A moment, or only a day such as 2026-12-15.
   - `value`: anything, optional. Depends on the kind of field.
   - `text`: text. A note as Markdown, or a remark beside a value.
+  - `translations`: [Translations](#translations), optional.
   - `links`: a list of text.
   - `corrected`: [Trace](#trace).
 - `marker`: a whole number. Goes up with each change. Send it back when changing this.
@@ -1203,6 +1221,10 @@ It is one of `"contains"`, `"is"`, `"starts_with"`, `"equals"`, `"above"`, `"bel
 - `at`: text. A moment, such as 2026-12-15T19:30:12.000Z.
 - `by`: [Person](#person).
 
+### Translations
+
+It is an object with an object with text under each name under each name.
+
 ### Type
 
 - `id`: text.
@@ -1216,6 +1238,7 @@ It is one of `"contains"`, `"is"`, `"starts_with"`, `"equals"`, `"above"`, `"bel
 - `guidance`: text.
 - `languages`: true or false. Whether its entries are written in several languages.
 - `language`: text. The code of the language it is written in first.
+- `translations`: [Translations](#translations).
 - `marker`: a whole number. Goes up with each change. Send it back when changing this.
 - `level`: one of `"none"`, `"view"`, `"edit"`. What you may do with its entries.
 - `entries`: a whole number. Apart from those in the trash.
@@ -1259,6 +1282,7 @@ It is one of `"contains"`, `"is"`, `"starts_with"`, `"equals"`, `"above"`, `"bel
 - `name`: text.
 - `shared`: true or false.
 - `shape`: [Shape](#shape).
+- `translations`: [Translations](#translations).
 - `marker`: a whole number. Goes up with each change. Send it back when changing this.
 - `by`: [Person](#person).
 - `canChange`: true or false.

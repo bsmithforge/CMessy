@@ -8,6 +8,7 @@ import { can } from '../../shared/access.ts'
 import type { Entry, Linked } from '../../shared/entries.ts'
 import { isEmpty } from '../../shared/fields/index.ts'
 import type { LogItem, Log as Page, Said } from '../../shared/log.ts'
+import { translated } from '../../shared/translations.ts'
 import type { EntryType } from '../../shared/types.ts'
 import { queries, send } from '../api.ts'
 import type { FormState } from '../entry/fields.tsx'
@@ -59,6 +60,8 @@ export function Log({
   const { t } = useTranslation()
   const id = useId()
   const fields = fieldsOf(type, entry)
+  // Read or written in another language, a note shows its translation there, if someone made one.
+  const language = entry.language === type.language ? undefined : entry.language
   // One of its own that stopped running still has the values it got until then.
   const running = fields.filter(
     each => entry.last[each.called] || entry.extra.some(one => one.id === each.id && one.last),
@@ -112,6 +115,7 @@ export function Log({
               linked={linked}
               form={item.from ? undefined : form}
               onChanged={onChanged}
+              language={language}
             />
           ))}
         </ol>
@@ -128,9 +132,10 @@ interface ItemProps {
   linked: Linked[]
   form: FormState | undefined
   onChanged: () => Promise<unknown>
+  language: string | undefined
 }
 
-function Item({ entry, item, field, linked, form, onChanged }: ItemProps) {
+function Item({ entry, item, field, linked, form, onChanged, language }: ItemProps) {
   const { t } = useTranslation()
   const { access } = useMe()
   const row = useRef<HTMLLIElement>(null)
@@ -150,7 +155,7 @@ function Item({ entry, item, field, linked, form, onChanged }: ItemProps) {
   const when = t(at === added.at ? 'log.said' : 'log.saidLater', { ...names, later: formatTime(added.at) })
   // What was written elsewhere is here because it links to this one.
   const links = item.links.filter(id => id !== entry)
-  const shown = <Content said={{ ...item, links }} field={field} linked={linked} />
+  const shown = <Content said={{ ...item, links }} field={field} linked={linked} language={language} />
   return (
     <li
       ref={row}
@@ -251,9 +256,20 @@ function Item({ entry, item, field, linked, form, onChanged }: ItemProps) {
 }
 
 /** What it says: a value and perhaps a remark, or a note and what it links to. */
-function Content({ said, field, linked }: { said: Said; field: LoggedField | undefined; linked: Linked[] }): ReactNode {
+function Content({
+  said,
+  field,
+  linked,
+  language,
+}: {
+  said: Said
+  field: LoggedField | undefined
+  linked: Linked[]
+  language?: string | undefined
+}): ReactNode {
   const { t } = useTranslation()
-  const { value, text } = said
+  const { value } = said
+  const text = translated(said, 'text', language)
   const links = linksApart(said)
   return (
     <>

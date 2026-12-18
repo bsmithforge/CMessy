@@ -4,6 +4,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { PGliteDialect } from 'kysely'
 import { Migrator } from 'kysely/migration'
 import { expect, test } from 'vitest'
+import { json } from '../../src/server/data/column-types.ts'
 import { checkVersion, connect, type Database, save, update } from '../../src/server/data/database.ts'
 import { migrations } from '../../src/server/data/migrations/index.ts'
 import { NodeSqliteDialect } from '../../src/server/data/sqlite.ts'
@@ -34,7 +35,8 @@ const put = (db: Database, name: string, value: unknown = {}) =>
     .execute()
 /** Makes it an install from before these migrations, without their tables. */
 async function goBack(db: Database, tables: (keyof Tables)[], names: string[]) {
-  // The home screens, the settings and the languages came after history, so they go first.
+  // The home screens, the settings, the languages and the translations came after history, so they go first.
+  if (names.includes('0013-translations')) await dropTranslations(db)
   if (names.includes('0012-languages')) await dropLanguages(db)
   if (names.includes('0010-home')) await db.schema.dropTable('homes').execute()
   if (names.includes('0011-settings'))
@@ -44,12 +46,18 @@ async function goBack(db: Database, tables: (keyof Tables)[], names: string[]) {
   await done.where('name', 'in', names).execute()
 }
 const ofLanguages = ['languages', 'language'] as const
+const withTranslations = ['types', 'views', 'files', 'log'] as const
+async function dropTranslations(db: Database) {
+  const there = (await db.introspection.getTables()).map(table => table.name)
+  for (const table of withTranslations)
+    if (there.includes(table)) await db.schema.alterTable(table).dropColumn('translations').execute()
+}
 async function dropLanguages(db: Database) {
   await db.schema.dropTable('languages').execute()
   for (const column of ofLanguages) await db.schema.alterTable('types').dropColumn(column).execute()
 }
 const ofSettings = ['color', 'logo', 'versions', 'marker'] as const
-const ofHome = ['0010-home', '0011-settings', '0012-languages']
+const ofHome = ['0010-home', '0011-settings', '0012-languages', '0013-translations']
 /** Sets up an install on a database from before the settings, which the code of today can't read without their columns. */
 async function setUpOld(db: Database) {
   const brands = () => db.schema.alterTable('brands')
@@ -76,9 +84,18 @@ async function setUpOld(db: Database) {
   await types()
     .addColumn('language', 'text', column => column.notNull().defaultTo('en'))
     .execute()
+  // And what each of them says in other languages.
+  const there = (await db.introspection.getTables()).map(table => table.name)
+  for (const table of withTranslations)
+    if (there.includes(table))
+      await db.schema
+        .alterTable(table)
+        .addColumn('translations', json(db as never), column => column.notNull().defaultTo('{}'))
+        .execute()
   const install = await setUpInstall(db)
   for (const column of ofSettings) await brands().dropColumn(column).execute()
   await dropLanguages(db)
+  await dropTranslations(db)
   return install
 }
 const ofHistory = ['revision_files', 'revisions', 'conversions'] as const
@@ -387,8 +404,14 @@ onBothEngines('an install from before there was a history', db => {
           .selectFrom(name as 'entries')
           .selectAll()
           .execute()
-        // The settings and the languages are only there after the update.
-        const later: Record<string, readonly string[]> = { brands: ofSettings, types: ofLanguages }
+        // The settings, the languages and the translations are only there after the update.
+        const later: Record<string, readonly string[]> = {
+          brands: ofSettings,
+          types: [...ofLanguages, 'translations'],
+          views: ['translations'],
+          files: ['translations'],
+          log: ['translations'],
+        }
         const kept = (row: object) => Object.entries(row).filter(([key]) => !later[name]?.includes(key))
         all[name] = rows.map(each => JSON.stringify(kept(each))).sort()
       }

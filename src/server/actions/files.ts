@@ -4,6 +4,7 @@ import { can } from '../../shared/access.ts'
 import { Refused } from '../../shared/errors.ts'
 import { type FileDetails, type FileInfo, type FileUse, shownAs } from '../../shared/files.ts'
 import { filesIn } from '../../shared/text/links.ts'
+import { checkTranslations, mergeTranslations, type Translations } from '../../shared/translations.ts'
 import { type Field, most } from '../../shared/types.ts'
 import { levelFor, needs, notFound, type Person } from '../access.ts'
 import { record } from '../data/activity.ts'
@@ -28,6 +29,7 @@ import type { JobKind } from '../jobs.ts'
 import { say } from '../problem.ts'
 import type { Tools } from '../tools.ts'
 import { checkFile, refuseUnsafe, splitName, tidyName } from './file-check.ts'
+import { refuse } from './types.ts'
 
 const tooLarge = (bytes: number) => {
   const mb = Math.floor(bytes / 1024 / 1024)
@@ -170,16 +172,29 @@ export async function editFile(
   { db }: Tools,
   person: Person,
   id: string,
-  { name, description }: { name?: string | undefined; description?: string | undefined },
+  {
+    name,
+    description,
+    translations,
+  }: { name?: string | undefined; description?: string | undefined; translations?: Translations | undefined },
 ): Promise<FileDetails> {
   return save(db, async db => {
     const file = await oneFile({ db }, person, id)
     if (!file.canChange) throw new Refused({ code: 'not_allowed', message: 'You can look at this, but not change it.' })
+    refuse(checkTranslations(translations, person.brand.languages, 'translations'))
+    // A name in another language keeps the ending too.
+    const names = Object.fromEntries(
+      Object.entries(translations ?? {}).map(([code, parts]) => [
+        code,
+        parts.name ? { ...parts, name: sameEnding(tidyName(parts.name), file.name) } : parts,
+      ]),
+    )
     const change = {
       ...(name === undefined ? {} : { name: sameEnding(tidyName(name), file.name) }),
       ...(description === undefined ? {} : { description }),
+      ...(translations === undefined ? {} : { translations: mergeTranslations(file.translations, names) }),
     }
-    if (change.name) refuseUnsafe(change.name)
+    for (const each of [change.name, ...Object.values(names).map(parts => parts.name)]) if (each) refuseUnsafe(each)
     if (Object.keys(change).length) {
       await changeFile(db, id, change)
       await record(db, { action: 'file_changed', brand: person.brand.id, user: person.id, subject: id })

@@ -205,11 +205,46 @@ Left for later steps:
 - **Step 3:** lists, titles in lists and the names of links stay in the first language.
 - **Themes:** a theme can't yet tell fields that look like plain text apart from ordinary ones.
 
-### 2. Writing in two languages
+### 2. Writing in two languages (done)
 
 Side by side on a wide screen, one at a time on a phone. Starting a translation, and seeing which languages are missing. Translating everything else in the table above.
 
-**Done when** someone can translate a post without leaving the page, every field shows whether all languages share it, and a list reads well in both languages, down to its options.
+**Done when** someone can translate a post without leaving the page, every field shows whether all languages share it, and an entry reads well in both languages, down to its options. Lists follow in step 3, where a list gets its language.
+
+How it works:
+
+- **Every other text is translated in one way,** as rule 1 asks. Whatever has a name or a text keeps `translations` beside it, by language and then by part, such as `{ "fr": { "name": "Chanson" } }`. Types, views, files and notes have a column for it, and fields and options keep theirs with the type's fields. The same code merges, checks and shows them.
+- **Sending translations adds to those that are there.** A language that isn't sent stays as it was, also one that was removed from the list, and an empty part takes its translation away. A translation is only refused for a language the place doesn't have.
+- **Names are written in the default language,** and translated into the others. Where one is missing, the original is shown.
+- **Writing another language shows the first one beside it** on a wide screen, for each field that varies. Fields that all languages share stay as they are, across the page. With three languages or more, any of the others can be the one beside it. A phone shows one at a time, as before.
+- **A language that has nothing yet is marked** above the entry, and offers one button that copies the other language's text into every field that is still empty, so that someone writes over it. It saves at once, like any change.
+- **An entry says which languages it has text in,** as `translated`. Only text of its own counts: a value that a language kept for a field that no longer varies doesn't.
+- **A text field of an entry's own is translated like a name,** beside its value, because it belongs to that one entry. Writing it in another language writes the translation, and the original stays. Other fields of its own are the same in every language. Letting them vary like the type's fields would have touched saving, search, history and adding a field to the whole type, for fields that are never published.
+- **A note's translation can only link to what the note does.** Earlier versions of a note keep their translations, like their text.
+
+**Result:** it holds. In a real browser, someone opened an entry in French, saw the English beside each field, started from it and wrote over it, on a wide screen and on a phone. The type, its fields and their options read in French on the entry, and so do a view, a file and a note in their own places. Four new tests in the browser do the same. On both engines, 1,329 tests of the rules pass, on Node 26 and on Node 24, and 1,332 on a real PostgreSQL 18. 138 tests pass in a real browser, and 9 of the container. Each new rule was broken on purpose, 18 of them, and a test noticed every time. The tests found three faults, all fixed: the answer for an entry's own fields left out their translations, a language and its "Not written yet" mark were read out as one word, and an entry could open on an old copy after it was deleted or a version was brought back. What the first visit downloads grew from 220.3 KB to 220.4 KB, because writing beside another language loads only for those who do it.
+
+Measured on 18 December 2026, on the same laptop, with a French version beside every one of the 10,000 entries. PostgreSQL here is the one built into the tests:
+
+| | SQLite | PostgreSQL | Limit |
+|---|---|---|---|
+| Slowest list | 94 ms | 97 ms | 150 ms |
+| Opening an entry in French | 1 ms | 4 ms | 150 ms |
+| Slowest search | 172 ms | 213 ms | 600 ms |
+| Searching a French word | 161 ms | 157 ms | 600 ms |
+
+Decisions made along the way:
+
+- **The button to start from the other language only shows while a language has nothing yet.** Once something is written, copying the rest over it would mix two starts, so each field is copied by hand from beside it.
+- **A file's translated name keeps the file's ending,** as its own name does, so `Plage` on `beach.jpg` becomes `Plage.jpg`.
+- **A text field of an entry's own shows nothing in a language it wasn't translated into,** like a field that varies. The original is shown under it while writing, as "In English: …".
+- **What a translation of a name is checked against is the install's list of languages,** not the type's, because views, files and notes don't belong to one type.
+
+Left for later steps:
+
+- **Step 3:** lists, views and links show names in the default language. A view's translated name is kept, but not yet shown.
+- **Step 3:** search doesn't look in translations of names and notes, and still doesn't say which language matched.
+- **Step 3:** the history of a translated text field of an entry's own is kept with the first language, with the rest of its own fields.
 
 ### 3. Lists and search in several languages
 

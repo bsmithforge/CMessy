@@ -28,6 +28,9 @@ A type can have its entries written in more than one language. Turn on **Written
 - **What varies by language** is set for each field: **Varies by language**. Long texts and the name do. A date or a number is usually the same in all of them, and is marked so while you write another language.
 - **Each language keeps its own earlier versions.** What all languages share is kept with the language the type is written in first.
 - **Settings** lists the languages once there is more than one. The default comes first, and new types start in it. Removing a language hides what was written in it, and adding it again brings that back.
+- **On a wide screen,** writing another language shows the first one beside each field. A language that is **Not written yet** has a button to start from the other text, so you write over it.
+- **Names can be translated too,** once there is a second language: under **In other languages** where you change a type, for the type, its fields and their options. A view, a file and a note each have a place for theirs as well. A note's is there when you correct it. Where nothing is translated, the original is shown.
+- **A text field of an entry's own** is translated by writing in the other language. Other fields of its own are the same in every language.
 
 ## Notes, and values that change
 

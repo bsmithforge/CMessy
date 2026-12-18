@@ -1,7 +1,16 @@
 // Reading and writing entries.
 
 import { atLeast, type Level } from '../../shared/access.ts'
-import { type Entry, type Last, type LinkBack, type Linked, sessionMinutes, type Values } from '../../shared/entries.ts'
+import {
+  type Entry,
+  type ExtraField,
+  isTranslatable,
+  type Last,
+  type LinkBack,
+  type Linked,
+  sessionMinutes,
+  type Values,
+} from '../../shared/entries.ts'
 import { type Problem, Refused } from '../../shared/errors.ts'
 import { startValue } from '../../shared/fields/start.ts'
 import type { FileInfo } from '../../shared/files.ts'
@@ -23,7 +32,7 @@ import {
 } from '../data/entries.ts'
 import { describeFiles } from '../data/files.ts'
 import { addRevision, contentOf, filesWritten, goOnWith, lastRevision } from '../data/history.ts'
-import { type InLanguage, inMain, mainLanguage } from '../data/languages.ts'
+import { type InLanguage, inMain, mainLanguage, writtenIn } from '../data/languages.ts'
 import { addItems, clearRecords, lastOf, newestOf, nothing } from '../data/log.ts'
 import { listTypes, type StoredType } from '../data/types.ts'
 import { placeOf } from '../data/values.ts'
@@ -46,8 +55,25 @@ export async function oneEntry({ db }: Pick<Tools, 'db'>, person: Person, id: st
   const lasts = await lastOf(db, person.brand.id, [id], seenTypes(person))
   const targets = await nameEntries(db, person.brand.id, linksOf(type, entry))
   const files = await describeFiles(db, filesOf(type, entry))
-  const entryShown = show(person, type, entry, { targets, files }, lasts.get(id))
-  return type.languages ? { ...entryShown, language: codeOf(type, at) } : entryShown
+  const shown = show(person, type, entry, { targets, files }, lasts.get(id))
+  if (!type.languages) return shown
+  const varies = type.fields.filter(each => each.perLanguage).map(each => each.id)
+  const written = await writtenIn(db, id, varies)
+  // Text that this entry has for itself counts too.
+  for (const each of entry.extra) for (const code of Object.keys(each.translations ?? {})) written.add(code)
+  return {
+    ...(at.key === mainLanguage ? shown : { ...shown, extra: shown.extra.map(each => translationOf(each, at.key)) }),
+    language: codeOf(type, at),
+    translated: person.brand.languages.filter(each => written.has(each)),
+  }
+}
+
+/** In another language, text that an entry has for itself shows its translation there. */
+function translationOf(field: ExtraField, code: string): ExtraField {
+  if (!isTranslatable(field)) return field
+  const { value: _, ...rest } = field
+  const value = field.translations?.[code]?.value
+  return value === undefined ? rest : { ...rest, value }
 }
 
 /**
@@ -228,7 +254,7 @@ export async function editEntry(
   return save(db, async db => {
     const { entry, type, at } = await openToChange(db, person, id, marker, language)
     const isFirst = at.key === mainLanguage
-    const { change, problems } = await checkValues(db, person, type, input, entry, isFirst)
+    const { change, problems } = await checkValues(db, person, type, input, entry, at)
     const newSession = startsSession(entry, person)
     const follows = entry.keyFollows && !newSession && input.key === undefined
     const title = titleOf(type, change)

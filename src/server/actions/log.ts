@@ -6,7 +6,8 @@ import { isEmpty, rules } from '../../shared/fields/index.ts'
 import { startValue } from '../../shared/fields/start.ts'
 import { type Log, type LogItem, mostInLog, type Said } from '../../shared/log.ts'
 import { same } from '../../shared/same.ts'
-import { entriesIn } from '../../shared/text/links.ts'
+import { entriesIn, filesIn } from '../../shared/text/links.ts'
+import { checkTranslations, isTranslated, mergeTranslations, type Translations } from '../../shared/translations.ts'
 import type { Field } from '../../shared/types.ts'
 import { levelFor, needs, notFound, type Person } from '../access.ts'
 import { type Action, record } from '../data/activity.ts'
@@ -108,6 +109,7 @@ async function showItems(db: Db, person: Person, type: StoredType, entry: Stored
       day,
       value,
       text,
+      translations,
       links,
       files: has = [],
     }: Omit<Saying, 'files'> & { files?: string[] }): Said => {
@@ -118,7 +120,13 @@ async function showItems(db: Db, person: Person, type: StoredType, entry: Stored
       )
       const there = has.filter(id => files.some(each => each.id === id))
       const said = field?.kind === 'link' ? to : field?.kind === 'file' ? (there.length ? there : undefined) : value
-      return { at: day ?? at, ...(said === undefined ? {} : { value: said }), text, links: field ? [] : (to ?? []) }
+      return {
+        at: day ?? at,
+        ...(said === undefined ? {} : { value: said }),
+        text,
+        ...(translations ? { translations } : {}),
+        links: field ? [] : (to ?? []),
+      }
     }
     const { id, marker, added, removed, earlier } = item
     return {
@@ -143,6 +151,7 @@ export interface SayingInput {
   at?: string | undefined
   value?: unknown
   text?: string | undefined
+  translations?: Translations | undefined
   links?: string[] | undefined
 }
 
@@ -221,8 +230,12 @@ export const correctItem = (
     const { item, field } = await find(db, person, type, entry, itemId)
     if (item.removed) throw notFound()
     if (item.marker !== marker) throw changed()
-    const { at, day, value, text, links, files } = item
-    const before: Saying = { at, day, ...(value === undefined ? {} : { value }), text, links, files }
+    const { at, day, value, text, translations, links, files } = item
+    const before: Saying = {
+      ...{ at, day, text, links, files },
+      ...(value === undefined ? {} : { value }),
+      ...(translations ? { translations } : {}),
+    }
     const after = await check(db, person, { entry, field, now }, input, before)
     if (same(after, before)) return itemId
     const all: StoredEarlier[] = [{ ...before, by: person.id, on: now }, ...item.earlier]
@@ -322,7 +335,33 @@ async function check(
     next.links = isSame ? before.links : links
   }
   if (!field && text !== before.text) next.files = await filesInText(db, person, text)
+  if (input.translations) next.translations = translate(input.translations, next, kind, person)
   return next
+}
+
+/** A translation says the same as the note, so it can link only to what the note does. */
+function translate(sent: Translations, next: Saying, kind: 'long_text' | 'rich_text', person: Person) {
+  const problems = checkTranslations(sent, person.brand.languages, 'translations')
+  const tidy = Object.fromEntries(
+    Object.entries(sent).map(([code, { text = '' }]) => {
+      const said = (rules[kind].check(text, {} as Field, person.brand.timeZone) as string | undefined) ?? ''
+      const strange = [
+        ...entriesIn(said).filter(each => !next.links.includes(each)),
+        ...filesIn(said).filter(each => !next.files.includes(each)),
+      ]
+      if (strange.length)
+        problems.push({
+          code: 'invalid_value',
+          field: `translations.${code}.text`,
+          message: 'A translation can only link to the entries and files that the note itself has.',
+        })
+      return [code, { text: said }]
+    }),
+  )
+  if (problems.length) throw new Refused(...(problems as [Problem]))
+  const translations = mergeTranslations(next.translations, tidy)
+  if (isTranslated(translations)) return translations
+  return undefined
 }
 
 /** The log says what has been, so nothing in it can be later than now. Today means now as well. */

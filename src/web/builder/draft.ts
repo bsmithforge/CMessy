@@ -1,6 +1,7 @@
 // A type while someone is working on it, before anything is saved.
 
 import { number } from '../../shared/fields/number.ts'
+import type { Translations } from '../../shared/translations.ts'
 import {
   canRun,
   type EntryType,
@@ -23,6 +24,7 @@ export interface Draft {
   languages: boolean
   /** Empty for a new type, which starts in the default language. */
   language: string
+  translations: Translations
   fields: Field[]
 }
 
@@ -81,8 +83,12 @@ export const draftOf = ({
   guidance,
   languages,
   language,
+  translations,
   fields,
-}: EntryType): Draft => ({ key, name, plural, icon, color, private: closed, guidance, languages, language, fields })
+}: EntryType): Draft => ({
+  ...{ key, name, plural, icon, color, private: closed, guidance },
+  ...{ languages, language, translations, fields },
+})
 
 /** The form the API expects. Temporary IDs stay here, and options without a name were never meant. */
 export function toSend({ key, language, fields, ...draft }: Draft) {

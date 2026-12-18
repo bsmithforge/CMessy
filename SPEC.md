@@ -210,7 +210,7 @@ A single choice can have an order, so it works as a stage: idea, started, finish
 Each field has a label, a key used in files and the API, optional help text, and these settings:
 
 - **Required.** An entry can always be saved unfinished. Missing fields are pointed out, again before anything is marked sent, but never stop it
-- **Varies by language.** Only for types with Languages. Extra fields have it too. Title and body do. Date and category usually don't, so they are entered once
+- **Varies by language.** Only for types with Languages. Title and body do. An extra field that holds text is translated beside its value instead, like a name, and other extra fields are the same in every language. Date and category usually don't, so they are entered once
 - **Shared with websites.** Whether a website may receive it. On at first for types with Sending, except email and phone. Off for all others. When something you send links to a type with nothing shared, such as a post's author, PocketOrganizer asks which fields to share
 - **Running.** New values are added with a date, and the old ones stay (section 6)
 - **Default value**
@@ -788,6 +788,18 @@ On AWS, the managed setup adds a load balancer and a separate database, which co
 
 Database changes run automatically when a new version starts, after a copy of the database is saved.
 
+### Demo
+
+A demo lets people try PocketOrganizer without installing it, with sample data already in it. It comes in phase 3, after import.
+
+- **It is its own image.** The demo is a start file in a folder of its own, built into a separate image. The normal image doesn't hold it, so no real install can be turned into a demo by mistake, and a test checks that this stays so. The demo uses the app, and nothing in the app knows the demo exists. The check of the code's layers keeps it that way.
+- **Signing in stays as it is.** The sign-in page offers to look around as one of a few made-up people with different roles, so permissions show too. The demo signs the visitor in to their own copy. The app's own sign-in doesn't change.
+- **Each visitor gets their own copy** of the sample database, made when they arrive and deleted after an hour without use. What one visitor writes or uploads, nobody else sees. The demo makes one small app for each copy and hands each request to the right one, so the app itself still holds a single database.
+- **The sample data is a folder of Markdown files,** imported into each copy. It has several unrelated types, some with languages and sending and some without. It is ordinary data that no code knows about, so every demo that starts also tests import. The same data fills the screenshots, the guide and the tests in a browser.
+- **Some parts are off:** invitations and email, webhooks, calendar links, API tokens, and uploads beyond a small size. A banner says that changes are wiped.
+- **It has limits** on copies at once, on requests from one visitor and on sizes. At worst, the demo is busy for a while.
+- **A public demo runs on its own server and address,** with no keys or passwords and no connection to anything real. The same image also runs on your own computer, to try it there.
+
 ## 15. Sign-in and security
 
 **Version 1**
@@ -803,7 +815,17 @@ Database changes run automatically when a new version starts, after a copy of th
 
 **Password resets.** Anyone who manages people can create a reset link, but not for someone with a permission they lack or someone who also belongs to another brand. Those go to the install administrator, so running one brand never gives a way into another. A command in the container helps an Owner who is locked out.
 
-**Later:** two-factor codes, passkeys, Google sign-in, single sign-on.
+**Phase 4: more ways to sign in.** Passkeys and outside providers come together, next to the HTTPS setup they need. Two-factor codes follow as a step of their own. The sign-in library already does most of it: Google, GitHub, Microsoft and Apple, any OpenID Connect provider such as Authentik, Keycloak or Authelia, and two-factor codes. Passkeys add one small package, loaded only where people sign in or change their own sign-in.
+
+- **Still no public sign-up.** An outside provider never makes an account. Someone connects one when they accept an invitation, in place of a password, or later from their own profile while signed in. Accounts are never matched by email on their own, because that is a common way to take one over.
+- **Out of sight until set up.** A provider's button only shows once it has an ID and a secret. A passkey is only offered when the app is opened over HTTPS at its own address, or on your own computer.
+- **Set up in either of two places.** The install administrator adds providers in Settings, where the secret is kept encrypted in the database, which a hosted version needs. Or whoever runs the server sets them as server settings, which keeps secrets out of the database. A provider set by the server shows in Settings as set there, and can't be changed in Settings.
+- **A password is optional, unless the install requires one.** By default, someone can sign in with only a passkey or a provider, and accept an invitation without choosing a password. The install administrator can require a password for everyone instead. Either way, nobody can remove their last way to sign in.
+- **Two-factor codes can be off, optional, required for those who manage people, or required for everyone.** They are set in the same two places as providers. A passkey already counts as two factors, and a sign-in through a provider relies on the provider's own checks, so neither asks for a code.
+- **A passkey belongs to one address.** Before the address changes, the app warns that passkeys will stop working there. Everyone then signs in another way, or with a reset link, and adds a new one.
+- **Recorded.** Connecting or removing a passkey or a provider goes into the activity log, and so does the way each sign-in happened.
+
+**Later:** single sign-on with SAML, which larger companies use.
 
 **Personal details**
 
@@ -934,13 +956,13 @@ Field values are stored as JSON keyed by the field's permanent ID. That lets use
 
 **Phase 2: dates and sending.** A first draft of the plan is in [docs/phase-2.md](docs/phase-2.md). Languages, translations for any text, channels, the grid, sends and holds, and a light calendar.
 
-**Phase 3: in and out.** Calendar links, API tokens and reference, webhooks, channels read by a website, Markdown export, import with preview, suggested types, guide for AI agents.
+**Phase 3: in and out.** Calendar links, API tokens and reference, webhooks, channels read by a website, Markdown export, import with preview, suggested types, guide for AI agents, and a demo with sample data (section 14).
 
-**Phase 4: public release.** Adding more brands, full white labelling, the portable backup archive and restore, HTTPS setup, published Docker image, deploy button, documentation.
+**Phase 4: public release.** Adding more brands, full white labelling, the portable backup archive and restore, HTTPS setup, passkeys and sign-in through other providers, two-factor codes, published Docker image, deploy button, documentation.
 
 **Next.** PostgreSQL with swapping in both directions, S3 and Vercel Blob storage, Vercel, then managed AWS.
 
-**Later.** Custom domain per brand, an MCP server for AI agents, reminders and follow-up dates on notes, French interface, more sign-in options, saved roles of your own, access limited by language or channel.
+**Later.** Custom domain per brand, an MCP server for AI agents, reminders and follow-up dates on notes, French interface, single sign-on with SAML, saved roles of your own, access limited by language or channel.
 
 **Hosted version.** Each customer gets their own install with its own database. Hosting then adds sign-up, billing and limits around the same app everyone can self-host, and the backup archive lets customers leave with everything.
 
@@ -976,6 +998,8 @@ Field values are stored as JSON keyed by the field's permanent ID. That lets use
 | History | Newest 50 versions per entry and language. Notes, running fields and sends are never trimmed |
 | Private types | Seen only by Owners and the people you pick. People start private |
 | Markdown | Import and export only, with no folder sync |
+| Sign-in | Passwords first. Passkeys and outside providers in phase 4, then two-factor codes. Whether passwords and codes are required is a setting |
+| Demo | Its own image, in phase 3. Each visitor gets a copy of the sample data, and real installs hold no demo code |
 | Editor | Visual only. Markdown is never shown |
 | Formatting | Only what Markdown can hold, so no colours, font sizes or columns |
 | Licence | MIT |

@@ -5,13 +5,14 @@ import { DownloadIcon, ExternalLinkIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { contentOf, type FileDetails as Known, shownAs } from '../../shared/files.ts'
 import { ask, queries, sayFileDeleted, send } from '../api.ts'
+import { useOtherLanguages } from '../entry/languages.tsx'
 import { refreshLists, Sure } from '../entry/trash.tsx'
 import { LinkedName } from '../entry/value.tsx'
 import { Button } from '../parts/button.tsx'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../parts/dialog.tsx'
 import { ProblemText } from '../parts/form.tsx'
 import { panel } from '../parts/panel.tsx'
-import { formatSize, formatTime } from '../text/format.ts'
+import { formatSize, formatTime, languageName } from '../text/format.ts'
 import { FileText } from './describe.tsx'
 import { roomFor } from './room.ts'
 
@@ -54,6 +55,7 @@ function About({ file, onGone }: { file: Known; onGone: () => void }) {
   const { id, name, type, description, uses, entries, elsewhere, canChange, canDelete } = file
   const content = contentOf(id)
   const shown = shownAs(type)
+  const others = useOtherLanguages()
   return (
     <>
       {shown === 'picture' && (
@@ -89,6 +91,20 @@ function About({ file, onGone }: { file: Known; onGone: () => void }) {
             hint={t('files.describeHint')}
           />
           <FileText file={file} part="name" label={t('files.name')} />
+          {others.map(code =>
+            (['description', 'name'] as const).map(part => (
+              <FileText
+                key={`${code}.${part}`}
+                file={file}
+                part={part}
+                language={code}
+                label={t('names.in', {
+                  name: part === 'name' ? t('files.name') : t(`files.describe.${shown}`),
+                  language: languageName(code),
+                })}
+              />
+            )),
+          )}
         </>
       ) : (
         description && <p className="break-words whitespace-pre-wrap">{description}</p>

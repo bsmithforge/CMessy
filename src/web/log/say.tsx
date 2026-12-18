@@ -9,13 +9,16 @@ import type { Linked } from '../../shared/entries.ts'
 import { isEmpty } from '../../shared/fields/index.ts'
 import { mostInLog, type Said } from '../../shared/log.ts'
 import { entriesIn } from '../../shared/text/links.ts'
+import type { Translations } from '../../shared/translations.ts'
 import { newId, same } from '../entry/draft.ts'
 import { Editor, type InputField, ValueInput } from '../entry/input.tsx'
+import { useOtherLanguages } from '../entry/languages.tsx'
 import { Links } from '../entry/links.tsx'
 import { Button } from '../parts/button.tsx'
 import { FieldError } from '../parts/field.tsx'
 import { problemsIn, problemText } from '../parts/form.tsx'
 import { Input } from '../parts/input.tsx'
+import { languageName } from '../text/format.ts'
 import { useUnsaved } from '../unsaved.ts'
 import { linksApart } from './links.ts'
 import { When } from './when.tsx'
@@ -25,6 +28,7 @@ export interface Saying {
   at?: string
   value?: unknown
   text: string
+  translations?: Translations
   links?: string[]
 }
 
@@ -70,9 +74,13 @@ export function Say({
   const { t } = useTranslation()
   const made = useId()
   const id = given ?? made
+  // Translations are added to what is there, so they are only offered when correcting it.
+  const languages = useOtherLanguages()
+  const others = before ? languages : []
   const blank = {
     value: before ? before.value : start,
     text: before?.text ?? '',
+    translations: Object.fromEntries(others.map(code => [code, before?.translations?.[code]?.text ?? ''])),
     // Those in the text are chosen there.
     links: before ? linksApart(before) : [],
     at: before?.at,
@@ -94,11 +102,15 @@ export function Say({
   const isMissing = field ? isEmpty(now.value) && !isToggle : !now.text.trim()
   const once = useRef({ of: '', id: '' })
   const { mutate, isPending, error, reset } = useMutation({
-    mutationFn: ({ value, text, links, at }: typeof now) => {
+    mutationFn: ({ value, text, links, at, translations }: typeof now) => {
       const said: Saying = {
         ...(at === undefined ? {} : { at }),
         ...(field ? { value: isToggle ? value === true : (value ?? null) } : { links }),
         text,
+        // An empty one is sent too, because that is how a translation is taken away.
+        ...(others.length
+          ? { translations: Object.fromEntries(others.map(code => [code, { text: translations[code] ?? '' }])) }
+          : {}),
       }
       const of = JSON.stringify(said)
       if (once.current.of !== of) once.current = { of, id: newId() }
@@ -172,6 +184,45 @@ export function Say({
             {t('log.links')}
           </span>
         </>
+      )}
+      {others.length > 0 && (
+        <details className="text-sm" open={others.some(code => blank.translations[code])}>
+          <summary className="cursor-pointer text-muted-foreground">{t('names.title')}</summary>
+          <div className="mt-2 flex flex-col gap-2">
+            {others.map(code => {
+              const label = t('names.in', { name: t(field ? 'log.remark' : 'log.note'), language: languageName(code) })
+              const onText = (text: string) => set({ translations: { ...now.translations, [code]: text } })
+              return field ? (
+                <Input
+                  key={code}
+                  lang={code}
+                  aria-label={label}
+                  placeholder={label}
+                  autoComplete="off"
+                  maxLength={mostInLog.text}
+                  value={now.translations[code] ?? ''}
+                  onChange={({ target }) => onText(target.value)}
+                />
+              ) : (
+                <div key={code} lang={code}>
+                  <Suspense fallback={<div className="h-28 rounded-lg border border-input bg-card" />}>
+                    <Editor
+                      simple
+                      value={now.translations[code] ?? ''}
+                      onChange={read => onText(read())}
+                      attributes={{ id: `${id}-${code}`, 'aria-label': label }}
+                      placeholder={label}
+                      linked={linked}
+                      onPicked={onPicked}
+                      self={self}
+                      onBusy={setBusy}
+                    />
+                  </Suspense>
+                </div>
+              )
+            })}
+          </div>
+        </details>
       )}
       <div className="flex flex-wrap items-end gap-2">
         {!field && (

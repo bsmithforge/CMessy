@@ -3,13 +3,17 @@
 import { useMutation } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { type FileInfo, mostOfFile } from '../../shared/files.ts'
+import type { Translations } from '../../shared/translations.ts'
 import { queries, rememberFiles, send } from '../api.ts'
 import { FieldDescription, FieldLabel } from '../parts/field.tsx'
 import { ProblemText } from '../parts/form.tsx'
 import { Input } from '../parts/input.tsx'
 
 /** Says more about a file, also for everyone else who uses it. */
-export async function changeFile(id: string, change: { name?: string; description?: string }) {
+export async function changeFile(
+  id: string,
+  change: { name?: string; description?: string; translations?: Translations },
+) {
   const file = await send<FileInfo>('PATCH', `/files/${id}`, change)
   rememberFiles([file])
   await queries.invalidateQueries({ queryKey: ['file-details', id] })
@@ -20,26 +24,31 @@ export function FileText({
   part,
   label,
   hint,
+  language,
   className = '',
 }: {
   file: FileInfo
   part: 'name' | 'description'
   label: string
   hint?: ReactNode
+  /** Another language, for its translation. */
+  language?: string
   className?: string
 }) {
   const id = useId()
   const [typed, setTyped] = useState<string>()
+  const saved = language ? (file.translations[language]?.[part] ?? '') : file[part]
   const { mutate, error, isPending, variables } = useMutation({
-    mutationFn: (text: string) => changeFile(file.id, { [part]: text }),
+    mutationFn: (text: string) =>
+      changeFile(file.id, language ? { translations: { [language]: { [part]: text } } } : { [part]: text }),
     // Unless someone went on typing meanwhile.
     onSuccess: (_, text) => setTyped(now => (now?.trim() === text ? undefined : now)),
   })
   const save = () => {
     const text = typed?.trim()
     if (text === undefined || (isPending && text === variables)) return
-    // A file always needs a name.
-    if (text === file[part] || (part === 'name' && !text)) setTyped(undefined)
+    // A file always needs a name. A translation can be left empty.
+    if (text === saved || (part === 'name' && !text && !language)) setTyped(undefined)
     else mutate(text)
   }
   // Closing the window with the keyboard doesn't leave the field first.
@@ -57,7 +66,8 @@ export function FileText({
         id={id}
         autoComplete="off"
         maxLength={mostOfFile[part]}
-        value={typed ?? file[part]}
+        value={typed ?? saved}
+        {...(language ? { lang: language } : {})}
         onChange={({ target }) => setTyped(target.value)}
         onBlur={save}
         onKeyDown={event => {

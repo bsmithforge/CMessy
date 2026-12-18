@@ -6,14 +6,17 @@ import { UsersIcon } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { List } from '../../shared/people.ts'
+import type { Translations } from '../../shared/translations.ts'
 import type { EntryType } from '../../shared/types.ts'
 import type { Shape, View } from '../../shared/views.ts'
 import { ask, queries, send } from '../api.ts'
+import { useOtherLanguages } from '../entry/languages.tsx'
 import { Sure } from '../entry/trash.tsx'
 import { Button } from '../parts/button.tsx'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../parts/dialog.tsx'
 import { Form, ProblemText, TextField } from '../parts/form.tsx'
 import { SwitchRow } from '../parts/switch-row.tsx'
+import { languageName } from '../text/format.ts'
 
 export function useViews(type: string) {
   const { data, error } = useQuery({
@@ -165,9 +168,10 @@ function ViewDialog({
   trigger: string
   title: string
   submit: string
-  onSend: (input: { name: string; shared: boolean }) => Promise<unknown>
+  onSend: (input: { name: string; shared: boolean; translations: Translations }) => Promise<unknown>
 }) {
   const { t } = useTranslation()
+  const others = useOtherLanguages()
   const [open, setOpen] = useState(false)
   const [shared, setShared] = useState(view?.shared ?? false)
   // Everyone gets it, so it takes more than being able to look.
@@ -188,12 +192,25 @@ function ViewDialog({
         <Form
           fields={['name']}
           submit={submit}
-          onSend={async ({ name = '' }) => {
-            await onSend({ name, shared })
+          onSend={async ({ name = '', ...rest }) => {
+            // An empty one is sent too, because that is how a translation is taken away.
+            const translations = Object.fromEntries(others.map(code => [code, { name: rest[`name.${code}`] ?? '' }]))
+            await onSend({ name, shared, translations })
             setOpen(false)
           }}
         >
           <TextField name="name" label={t('views.name')} defaultValue={view?.name} maxLength={100} autoComplete="off" />
+          {others.map(code => (
+            <TextField
+              key={code}
+              name={`name.${code}`}
+              label={t('names.in', { name: t('views.name'), language: languageName(code) })}
+              defaultValue={view?.translations[code]?.name}
+              lang={code}
+              maxLength={100}
+              autoComplete="off"
+            />
+          ))}
           {canShare && (
             <SwitchRow
               label={t('views.share')}

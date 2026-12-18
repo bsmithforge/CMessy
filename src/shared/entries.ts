@@ -1,6 +1,7 @@
 // What the API says about entries, for the server and the interface alike.
 
 import type { FileInfo } from './files.ts'
+import type { Translations } from './translations.ts'
 import type { Kind } from './types.ts'
 import type { GroupValue } from './views.ts'
 
@@ -16,6 +17,8 @@ export interface ExtraField {
   running?: boolean
   /** Missing while it is empty. */
   value?: unknown
+  /** Its value in other languages. Only text that doesn't keep every value has them. */
+  translations?: Translations
   /** When it last got a value, if it runs or used to. */
   last?: Last
 }
@@ -44,6 +47,13 @@ export const extraKinds = [
   'email',
   'phone',
 ] as const satisfies Kind[]
+
+/**
+ * Whether a field of an entry's own has its value in each language. It belongs to that one entry, so it
+ * is translated like a name, beside the original. Other kinds are the same in every language.
+ */
+export const isTranslatable = ({ kind, running }: Pick<ExtraField, 'kind' | 'running'>) =>
+  !running && (kind === 'text' || kind === 'long_text')
 
 /** Who else has an entry open, for whoever has it open too. */
 export interface Opening {
@@ -93,6 +103,8 @@ export interface Entry {
   lastNote?: Last
   /** The code of the language it is shown in. Only for types with languages. */
   language?: string
+  /** The other languages it has text of its own in. Only for types with languages. */
+  translated?: string[]
 }
 
 /** An entry in a list. Formatted text is left out. In groups by tag, it is there once for each of its tags. */

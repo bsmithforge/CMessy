@@ -1,17 +1,19 @@
 // Turns the values someone sends into what is stored, or says everything that is wrong.
 
-import { type ExtraField, extraKinds, mostExtra } from '../../shared/entries.ts'
+import { type ExtraField, extraKinds, isTranslatable, mostExtra } from '../../shared/entries.ts'
 import type { Problem } from '../../shared/errors.ts'
 import { findOption } from '../../shared/fields/choice.ts'
 import { isEmpty, rules } from '../../shared/fields/index.ts'
 import { plain } from '../../shared/keys.ts'
 import { same } from '../../shared/same.ts'
 import { entriesIn } from '../../shared/text/links.ts'
+import { isTranslated, mergeTranslations } from '../../shared/translations.ts'
 import { canRun, type Field } from '../../shared/types.ts'
 import { levelFor, type Person } from '../access.ts'
 import type { Database } from '../data/database.ts'
 import { nameEntries, type StoredEntry, type StoredExtra, type StoredValues, type Writing } from '../data/entries.ts'
 import { newId } from '../data/ids.ts'
+import { type InLanguage, inMain, mainLanguage } from '../data/languages.ts'
 import type { StoredType } from '../data/types.ts'
 import { placeOf } from '../data/values.ts'
 import { checkFiles, filesInText } from './files.ts'
@@ -43,9 +45,11 @@ export async function checkValues(
   type: StoredType,
   { values, extra }: ValuesInput,
   before: StoredEntry | undefined,
-  /** Another language can do without its own name for now, and goes on using that of the first. */
-  needsTitle = true,
+  /** The language it is written in. */
+  at: InLanguage = inMain,
 ): Promise<{ change: Change; problems: Problem[] }> {
+  // Another language can do without its own name for now, and goes on using that of the first.
+  const needsTitle = at.key === mainLanguage
   const problems: Problem[] = []
   const wrong: Wrong = (code, field, message) => problems.push({ code, field, message })
   const zone = person.brand.timeZone
@@ -107,7 +111,7 @@ export async function checkValues(
 
   if (!before && !seen.has(title.id)) wrong('required', `values.${title.key}`, `"${title.name}" can't be empty.`)
 
-  const extras = await checkExtra(db, person, type, extra, before, { links, files }, wrong)
+  const extras = await checkExtra(db, person, type, extra, { before, at }, { links, files }, wrong)
   return { change: { shared, own, extra: extras, texts, links, files }, problems }
 }
 
@@ -172,7 +176,7 @@ async function checkExtra(
   person: Person,
   type: StoredType,
   inputs: ExtraInput[],
-  before: StoredEntry | undefined,
+  { before, at: language }: { before: StoredEntry | undefined; at: InLanguage },
   { links, files }: Pick<Change, 'links' | 'files'>,
   wrong: Wrong,
 ): Promise<StoredExtra[]> {
@@ -204,13 +208,16 @@ async function checkExtra(
     const running = input.running ?? old?.running ?? false
     if (running && !canRun(kind)) wrong('invalid_value', `${at}.running`, "Long text can't keep every value.")
 
-    const field = {
+    const field: StoredExtra = {
       id: old?.id ?? input.id ?? newId(),
       name,
       kind,
       ...(unit ? { unit } : {}),
       ...(running ? { running } : {}),
+      ...(old?.translations ? { translations: old.translations } : {}),
     }
+    // Written in another language, its text is a translation, and the original stays as it was.
+    const isTranslation = language.key !== mainLanguage && isTranslatable(field)
     if (type.fields.some(each => each.id === field.id)) {
       wrong('invalid_value', `${at}.id`, 'A field of the type has this ID. Send its value with the others.')
       continue
@@ -239,11 +246,19 @@ async function checkExtra(
       }
       value = undefined
     } else if ('value' in input) {
-      value = isEmpty(input.value) ? undefined : rules[kind].check(input.value, field as Field, person.brand.timeZone)
-      if (isEmpty(value)) value = undefined
-      if (!isEmpty(input.value) && value === undefined)
+      const given = isEmpty(input.value)
+        ? undefined
+        : rules[kind].check(input.value, field as Field, person.brand.timeZone)
+      if (!isEmpty(input.value) && isEmpty(given))
         wrong('invalid_value', `${at}.value`, `"${name}" must be ${rules[kind].expected}.`)
-      else if (isKept && !same(value, old.value)) wrong('is_running', `${at}.value`, isRunning(name))
+      else if (isKept && !same(isEmpty(given) ? undefined : given, old.value))
+        wrong('is_running', `${at}.value`, isRunning(name))
+      if (!isTranslation) value = isEmpty(given) ? undefined : given
+      else {
+        const translations = mergeTranslations(field.translations, { [language.key]: { value: String(given ?? '') } })
+        if (isTranslated(translations)) field.translations = translations
+        else delete field.translations
+      }
     }
     const next = { ...field, ...(isEmpty(value) ? {} : { value }) }
     if (old) extras[index] = next

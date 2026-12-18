@@ -1,5 +1,6 @@
 // The languages a place writes in, and where the text of each is kept.
 
+import { sql } from 'kysely'
 import type { Database } from './database.ts'
 
 /**
@@ -58,4 +59,28 @@ export async function isWrittenIn(db: Database, type: string, code: string) {
     .limit(1)
     .executeTakeFirst()
   return found !== undefined
+}
+
+/** The languages other than the first that an entry has something of its own in, in the fields that vary. */
+export async function writtenIn(db: Database, entry: string, varies: string[]): Promise<Set<string>> {
+  if (!varies.length) return new Set()
+  const rows = await db
+    .selectFrom('versions')
+    .select(['language', sql<string>`cast(${sql.ref('values')} as text)`.as('values')])
+    .select(sql<string | null>`null`.as('field'))
+    .where('entry_id', '=', entry)
+    .where('language', '<>', mainLanguage)
+    .unionAll(
+      db
+        .selectFrom('texts')
+        .select(['language', sql<string>`''`.as('values'), 'field_id as field'])
+        .where('entry_id', '=', entry)
+        .where('language', '<>', mainLanguage)
+        .where('text', '<>', ''),
+    )
+    .execute()
+  // What a language kept for a field that no longer varies doesn't count.
+  const has = ({ values, field }: (typeof rows)[number]) =>
+    field ? varies.includes(field) : Object.keys(JSON.parse(values)).some(each => varies.includes(each))
+  return new Set(rows.filter(has).map(each => each.language))
 }

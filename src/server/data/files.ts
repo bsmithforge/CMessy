@@ -3,11 +3,12 @@
 import { type ExpressionBuilder, sql } from 'kysely'
 import { daysInTrash } from '../../shared/entries.ts'
 import type { FileInfo } from '../../shared/files.ts'
+import type { Translations } from '../../shared/translations.ts'
 import { isPostgres } from './column-types.ts'
 import type { Database } from './database.ts'
-import type { Tables } from './tables.ts'
+import { readJson, type Tables } from './tables.ts'
 
-export interface NewFile extends Omit<FileInfo, 'added' | 'description'> {
+export interface NewFile extends Omit<FileInfo, 'added' | 'description' | 'translations'> {
   hash: string
   by: string
 }
@@ -115,12 +116,17 @@ export async function describeFiles(db: Database, ids: Iterable<string>): Promis
       .selectFrom('files')
       .innerJoin('users', 'users.id', 'files.added_by')
       .select(['files.id', 'files.name', 'files.type', 'files.size', 'files.width', 'files.height'])
-      .select(['files.description', 'files.added_at', 'files.added_by', 'users.name as adder'])
+      .select(['files.description', 'files.translations', 'files.added_at', 'files.added_by', 'users.name as adder'])
       .where('files.id', 'in', all.slice(i, i + 500))
       .where(isThere)
       .execute()
-    for (const { width, height, added_at: at, added_by: id, adder: name, ...row } of rows)
-      found.set(row.id, { ...row, ...(width && height ? { width, height } : {}), added: { at, by: { id, name } } })
+    for (const { width, height, added_at: at, added_by: id, adder: name, translations, ...row } of rows)
+      found.set(row.id, {
+        ...row,
+        ...(width && height ? { width, height } : {}),
+        translations: readJson(translations),
+        added: { at, by: { id, name } },
+      })
   }
   return all.flatMap(each => found.get(each) ?? [])
 }
@@ -128,8 +134,16 @@ export async function describeFiles(db: Database, ids: Iterable<string>): Promis
 export const contentOf = (db: Database, id: string) =>
   db.selectFrom('files').select(['name', 'type', 'size', 'hash']).where('id', '=', id).executeTakeFirstOrThrow()
 
-export const changeFile = (db: Database, id: string, change: { name?: string; description?: string }) =>
-  db.updateTable('files').set(change).where('id', '=', id).execute()
+export const changeFile = (
+  db: Database,
+  id: string,
+  { translations, ...change }: { name?: string; description?: string; translations?: Translations },
+) =>
+  db
+    .updateTable('files')
+    .set({ ...change, ...(translations ? { translations: JSON.stringify(translations) } : {}) })
+    .where('id', '=', id)
+    .execute()
 
 /** One place that uses a file. A note has no field. */
 export interface Use {

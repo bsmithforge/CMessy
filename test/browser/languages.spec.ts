@@ -26,10 +26,10 @@ const title = (page: Page) => page.getByRole('textbox', { name: /^Name/ })
 // Its label also says when it is the same in every language.
 const born = (page: Page) => page.getByLabel(/^Born/)
 
-/** Exactly one is current, whatever it is. */
+/** Exactly one is current, whatever it is. A tab's name may go on to say it is not written yet. */
 async function expectCurrent(page: Page, name: string) {
   await expect(tabs(page).locator('[aria-current="page"]')).toHaveCount(1)
-  await expect(tabs(page).getByRole('link', { name, exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(tabs(page).getByRole('link', { name: new RegExp(`^${name}`) })).toHaveAttribute('aria-current', 'page')
 }
 
 test('writes an entry in a second language, and each language keeps its own', async ({ page }) => {
@@ -66,7 +66,8 @@ test('writes an entry in a second language, and each language keeps its own', as
 
   // Only one tab is current, though English has no language in its address.
   await page.goto(`/entries/${id}`)
-  await expect(tabs(page).getByRole('link')).toHaveText(['English', 'French'])
+  // Nothing is written in French yet, and its tab says so.
+  await expect(tabs(page).getByRole('link')).toHaveText(['English', 'French Not written yet'])
   await expectCurrent(page, 'English')
   await expect(title(page)).toHaveValue('Juniper')
   await expect(born(page)).toBeVisible()

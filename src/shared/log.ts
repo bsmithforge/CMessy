@@ -2,6 +2,7 @@
 
 import type { Linked, Trace } from './entries.ts'
 import type { FileInfo } from './files.ts'
+import type { Translations } from './translations.ts'
 
 export interface Said {
   /** When it was so: a moment, or only a day such as 2026-12-15. */
@@ -12,6 +13,8 @@ export interface Said {
   text: string
   /** What a note links to. Entries you can't see are only counted, under "other". */
   links: string[]
+  /** The text in other languages, when someone translated it. */
+  translations?: Translations
 }
 
 export interface LogItem extends Said {

@@ -10,6 +10,7 @@ import { about } from './about.ts'
 import { fileDetails, fileInfo } from './answers.ts'
 import { readBody, readQuery } from './input.ts'
 import type { SignedIn } from './people.ts'
+import { translationsOf } from './shapes.ts'
 
 const uploadQuery = z.strictObject({
   name: z.string().min(1).max(1000).describe('What to call it, such as "photo.jpg"'),
@@ -20,6 +21,7 @@ const contentQuery = z.strictObject({
 const changeShape = z.strictObject({
   name: z.string().trim().min(1).max(mostOfFile.name, 'can have up to 200 characters').optional(),
   description: z.string().trim().max(mostOfFile.description, 'can have up to 2,000 characters').optional(),
+  translations: translationsOf({ name: mostOfFile.name, description: mostOfFile.description }),
 })
 
 /** Nothing inside a file can run or load anything, even when someone opens it by itself. */

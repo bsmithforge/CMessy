@@ -31,6 +31,10 @@ const count = z.number().int()
 const time = z.string().describe('A moment, such as 2026-12-15T19:30:12.000Z')
 const when = z.string().describe('A moment, or only a day such as 2026-12-15')
 const marker = z.number().int().describe('Goes up with each change. Send it back when changing this')
+const translations = z
+  .record(text, z.record(text, text))
+  .describe('What it says in other languages, by the code of each, then by part')
+  .meta({ id: 'Translations' })
 const by = z.strictObject({ id, name: text }).meta({ id: 'Person' })
 const trace = named<Trace>()('Trace', z.strictObject({ at: time, by }))
 const value = z.unknown().describe('Depends on the kind of field')
@@ -75,6 +79,7 @@ const file = {
   width: count.optional(),
   height: count.optional(),
   description: text,
+  translations,
   added: trace,
 }
 export const fileInfo = named<FileInfo>()('File', z.strictObject(file))
@@ -113,8 +118,11 @@ const field = named<Field>()(
     hidden: z.boolean().describe('Removed from entries, with its values kept'),
     running: z.boolean().optional().describe('Each new value is added with its date'),
     perLanguage: z.boolean().describe('Whether each language has its own value'),
+    translations: translations.optional(),
     default: z.unknown().optional().describe('What a new entry starts with'),
-    options: z.array(z.strictObject({ id, name: text, hidden: z.boolean() })).optional(),
+    options: z
+      .array(z.strictObject({ id, name: text, hidden: z.boolean(), translations: translations.optional() }))
+      .optional(),
     unit: text.optional(),
     to: z.array(id).optional().describe('The types a link can point to. Empty means any'),
     many: z.boolean().optional(),
@@ -134,6 +142,7 @@ export const entryType = named<EntryType>()(
     guidance: text,
     languages: z.boolean().describe('Whether its entries are written in several languages'),
     language: text.describe('The code of the language it is written in first'),
+    translations,
     marker,
     level: z.enum(levels).describe('What you may do with its entries'),
     entries: count.describe('Apart from those in the trash'),
@@ -162,6 +171,7 @@ const extraField = z
     running: z.boolean().optional(),
     value: value.optional(),
     last: last.optional(),
+    translations: translations.optional(),
   })
   .meta({ id: 'ExtraField' })
 const entryParts = {
@@ -180,6 +190,10 @@ const entryParts = {
   last: z.record(z.string(), last).describe('When each running field last got a value'),
   lastNote: last.optional(),
   language: text.optional().describe('The code of the language it is shown in. Only for types with languages'),
+  translated: z
+    .array(text)
+    .optional()
+    .describe('The other languages it has text of its own in, by code. Only for types with languages'),
 }
 export const entry = named<Entry>()('Entry', z.strictObject(entryParts))
 const groupValue = z.union([z.string(), z.number(), z.boolean(), z.null()])
@@ -229,6 +243,7 @@ const said = {
   at: when,
   value: value.optional(),
   text: text.describe('A note as Markdown, or a remark beside a value'),
+  translations: translations.optional(),
   links: z.array(id),
 }
 export const logItem = named<LogItem>()(
@@ -322,6 +337,7 @@ export const view = named<View>()(
     name: text,
     shared: z.boolean(),
     shape: viewShape,
+    translations,
     marker,
     by,
     canChange: z.boolean(),

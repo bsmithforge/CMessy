@@ -173,6 +173,7 @@ onBothEngines('files', db => {
       width: 40,
       height: 30,
       description: '',
+      translations: {},
       added: { at: expect.any(String), by: expect.objectContaining({ name: 'Sam' }) },
     })
     expect(await opens(world, sam, found.id)).toBe(true)
@@ -1278,6 +1279,7 @@ onBothEngines('files in answers', db => {
         width: 3,
         height: 2,
         description: '',
+        translations: {},
       },
       added: { at: expect.any(String), by: expect.objectContaining({ name: 'Ed' }) },
     })
