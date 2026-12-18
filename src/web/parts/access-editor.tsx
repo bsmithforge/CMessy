@@ -214,36 +214,39 @@ export function AccessEditor({
             <h3 id={`${id}-also`} className="text-sm font-medium">
               {t('access.also')}
             </h3>
-            {permissions.map(each => {
-              const on = value.permissions.includes(each)
-              const off = !can(mine, each)
-              return (
-                <Field key={each} orientation="horizontal" data-disabled={disabled || off}>
-                  <FieldContent>
-                    <FieldLabel htmlFor={`${id}-may-${each}`} className="items-baseline">
-                      {t(`permissions.${each}`)}
-                      {different.permissions.includes(each) && changedMark}
-                    </FieldLabel>
-                    <FieldDescription id={`${id}-may-${each}-hint`}>{t(`permissions.${each}Hint`)}</FieldDescription>
-                  </FieldContent>
-                  <Switch
-                    // Not only the name of the permission: one of them is also the name of a heading above.
-                    id={`${id}-may-${each}`}
-                    aria-describedby={`${id}-may-${each}-hint`}
-                    checked={on}
-                    disabled={disabled || off}
-                    onCheckedChange={checked =>
-                      onChange({
-                        ...value,
-                        permissions: permissions.filter(one =>
-                          one === each ? checked : value.permissions.includes(one),
-                        ),
-                      })
-                    }
-                  />
-                </Field>
-              )
-            })}
+            {/* Sending is only there once a type uses it. */}
+            {permissions
+              .filter(each => each !== 'send' || types.some(type => type.sending))
+              .map(each => {
+                const on = value.permissions.includes(each)
+                const off = !can(mine, each)
+                return (
+                  <Field key={each} orientation="horizontal" data-disabled={disabled || off}>
+                    <FieldContent>
+                      <FieldLabel htmlFor={`${id}-may-${each}`} className="items-baseline">
+                        {t(`permissions.${each}`)}
+                        {different.permissions.includes(each) && changedMark}
+                      </FieldLabel>
+                      <FieldDescription id={`${id}-may-${each}-hint`}>{t(`permissions.${each}Hint`)}</FieldDescription>
+                    </FieldContent>
+                    <Switch
+                      // Not only the name of the permission: one of them is also the name of a heading above.
+                      id={`${id}-may-${each}`}
+                      aria-describedby={`${id}-may-${each}-hint`}
+                      checked={on}
+                      disabled={disabled || off}
+                      onCheckedChange={checked =>
+                        onChange({
+                          ...value,
+                          permissions: permissions.filter(one =>
+                            one === each ? checked : value.permissions.includes(one),
+                          ),
+                        })
+                      }
+                    />
+                  </Field>
+                )
+              })}
           </section>
         </>
       )}

@@ -6,6 +6,7 @@ import { needs, type Person } from '../access.ts'
 import { type Action, record } from '../data/activity.ts'
 import { type Database, save } from '../data/database.ts'
 import { deleteEntry, forget, setTrashed, trashedBefore } from '../data/entries.ts'
+import { clearPlans } from '../data/sending.ts'
 import type { Storage } from '../data/storage.ts'
 import type { JobKind } from '../jobs.ts'
 import type { Tools } from '../tools.ts'
@@ -38,8 +39,12 @@ export const trash = ({ db }: Tools, person: Person, id: string) =>
     setTrashed(db, person.brand.id, id, new Date().toISOString()),
   )
 
+/** What was planned is cleared, so that nothing goes out by surprise. */
 export const restore = ({ db }: Tools, person: Person, id: string) =>
-  change(db, person, id, { action: 'entry_restored', trashed: true }, db => setTrashed(db, person.brand.id, id, null))
+  change(db, person, id, { action: 'entry_restored', trashed: true }, async db => {
+    await setTrashed(db, person.brand.id, id, null)
+    await clearPlans(db, id)
+  })
 
 export async function deleteForGood({ db, files }: Tools, person: Person, id: string) {
   needs(person, 'purge')

@@ -3,6 +3,7 @@
 import { type Access, atLeast, can, type Level, levelOn } from '../../shared/access.ts'
 import { type Problem, Refused } from '../../shared/errors.ts'
 import { freeKey, isKey, makeKey, plain } from '../../shared/keys.ts'
+import type { TypeChannel } from '../../shared/sending.ts'
 import { checkTranslations, mergeTranslations, type Translations } from '../../shared/translations.ts'
 import type { EntryType } from '../../shared/types.ts'
 import { levelFor, needs, notFound, type Person } from '../access.ts'
@@ -11,6 +12,7 @@ import { save } from '../data/database.ts'
 import { isWrittenIn } from '../data/languages.ts'
 import { startRunning } from '../data/log.ts'
 import { changeMember, findMember } from '../data/people.ts'
+import { listChannels } from '../data/sending.ts'
 import {
   addType,
   changeType,
@@ -38,6 +40,9 @@ export interface TypeInput {
   languages?: boolean | undefined
   language?: string | undefined
   translations?: Translations | undefined
+  sending?: boolean | undefined
+  /** "since: null" also gives a channel to the entries that are there already. */
+  channels?: { id: string; since?: null | undefined }[] | undefined
   fields: FieldInput[]
 }
 
@@ -135,6 +140,36 @@ async function checkLanguage(
   return []
 }
 
+/**
+ * The usual channels of a type, each counting from when it was added, unless it was given to every entry.
+ * One that was removed from the place can stay, but not be added.
+ */
+async function checkChannels(
+  db: Db,
+  person: Person,
+  given: TypeInput['channels'],
+  before?: StoredType,
+): Promise<{ channels: TypeChannel[]; problems: Problem[] }> {
+  const had = before?.channels ?? []
+  if (given === undefined) return { channels: had, problems: [] }
+  const all = await listChannels(db, person.brand.id)
+  const now = new Date().toISOString()
+  const problems: Problem[] = []
+  given.forEach(({ id }, i) => {
+    const kept = had.some(each => each.id === id)
+    if (!all.some(each => each.id === id && (kept || !each.removed)))
+      problems.push({ code: 'invalid_value', field: `channels.${i}`, message: 'There is no such channel.' })
+    else if (given.findIndex(each => each.id === id) < i)
+      problems.push({ code: 'already_exists', field: `channels.${i}`, message: 'This channel is there twice.' })
+  })
+  const channels = given.map(({ id, since }) => {
+    const old = had.find(each => each.id === id)
+    // A new type has no entries yet, so its channels count for all of them.
+    return { id, since: since === null || !before ? null : old ? old.since : now }
+  })
+  return { channels, problems }
+}
+
 export const refuse = (problems: Problem[]) => {
   if (problems.length) throw new Refused(...(problems as [Problem]))
 }
@@ -146,7 +181,8 @@ export async function makeType({ db }: Tools, person: Person, input: TypeInput):
     const { fields, problems } = await checkFields(input.fields, circumstances(db, person))
     const language = await checkLanguage(db, person, input.language)
     const translations = checkTranslations(input.translations, person.brand.languages, 'translations')
-    refuse([...checkNames(person, input, others), ...language, ...translations, ...problems])
+    const channels = await checkChannels(db, person, input.channels)
+    refuse([...checkNames(person, input, others), ...language, ...translations, ...channels.problems, ...problems])
     const taken = others.map(each => each.key)
     const key = input.key ?? freeKey(makeKey(input.name, '-').replace(/^[\d-]+/, '') || 'type', taken, '-')
     const type = {
@@ -154,6 +190,8 @@ export async function makeType({ db }: Tools, person: Person, input: TypeInput):
       languages: input.languages ?? false,
       language: input.language ?? person.brand.language,
       translations: mergeTranslations({}, input.translations),
+      sending: input.sending ?? false,
+      channels: channels.channels,
       key,
       fields,
     }
@@ -183,10 +221,17 @@ export async function editType(
     )
     const language = await checkLanguage(db, person, change.language, before)
     const translated = checkTranslations(change.translations, person.brand.languages, 'translations')
-    refuse([...checkNames(person, change, others), ...language, ...translated, ...checked.problems])
+    const channels = await checkChannels(db, person, change.channels, before)
+    refuse([
+      ...checkNames(person, change, others),
+      ...language,
+      ...translated,
+      ...channels.problems,
+      ...checked.problems,
+    ])
     const given = Object.fromEntries(Object.entries(change).filter(([, value]) => value !== undefined))
     const translations = mergeTranslations(before.translations, change.translations)
-    const after: StoredType = { ...before, ...given, fields, translations, marker }
+    const after: StoredType = { ...before, ...given, fields, translations, channels: channels.channels, marker }
     await saveType(db, person, after)
     for (const field of fields) {
       const old = before.fields.find(each => each.id === field.id)

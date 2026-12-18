@@ -30,6 +30,7 @@ import { TypeNames } from './names.tsx'
 import { Preview } from './preview.tsx'
 import { Removed } from './removed.tsx'
 import { Repeated } from './repeated.tsx'
+import { TypeSending } from './sending.tsx'
 import { Settings } from './settings.tsx'
 import { Who } from './who.tsx'
 
@@ -137,7 +138,7 @@ export function Builder({
   const general = problems.filter(
     each =>
       !['name', 'plural', 'key', 'guidance', 'language'].includes(each.field ?? '') &&
-      !/^fields\.\d+\./.test(each.field ?? ''),
+      !/^(fields\.\d+\.|channels)/.test(each.field ?? ''),
   )
 
   return (
@@ -266,6 +267,13 @@ export function Builder({
       <Who type={saved} closed={draft.private} onChange={closed => change({ private: closed })} />
 
       <TypeLanguages draft={draft} problems={about('language')} onChange={change} />
+
+      <TypeSending
+        draft={draft}
+        saved={saved}
+        problems={problems.filter(each => each.field?.startsWith('channels'))}
+        onChange={change}
+      />
 
       <section className="grid gap-6 sm:grid-cols-[2fr_1fr]">
         <Row>

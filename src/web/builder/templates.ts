@@ -76,6 +76,8 @@ export function startFrom(template: Template, t: TFunction, types: EntryType[]):
     languages: false,
     language: '',
     translations: {},
+    sending: false,
+    channels: [],
     fields: [
       newField('text', {
         name: t(template === 'post' ? 'templates.fields.title' : 'templates.fields.name'),

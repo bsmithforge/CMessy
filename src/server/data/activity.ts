@@ -38,6 +38,7 @@ export type Action =
   | 'file_added'
   | 'file_changed'
   | 'file_deleted'
+  | 'release_changed'
   | 'view_added'
   | 'view_changed'
   | 'view_deleted'

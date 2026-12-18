@@ -25,7 +25,16 @@ export interface Draft {
   /** Empty for a new type, which starts in the default language. */
   language: string
   translations: Translations
+  sending: boolean
+  channels: DraftChannel[]
   fields: Field[]
+}
+
+/** One of the usual channels. One that is added here counts from when it is saved, unless it is given to every entry. */
+export interface DraftChannel {
+  id: string
+  since: string | null
+  added?: true
 }
 
 let count = 0
@@ -84,16 +93,19 @@ export const draftOf = ({
   languages,
   language,
   translations,
+  sending,
+  channels,
   fields,
 }: EntryType): Draft => ({
   ...{ key, name, plural, icon, color, private: closed, guidance },
-  ...{ languages, language, translations, fields },
+  ...{ languages, language, translations, sending, channels, fields },
 })
 
 /** The form the API expects. Temporary IDs stay here, and options without a name were never meant. */
-export function toSend({ key, language, fields, ...draft }: Draft) {
+export function toSend({ key, language, fields, channels, ...draft }: Draft) {
   return {
     ...draft,
+    channels: channels.map(({ id, since }) => (since === null ? { id, since } : { id })),
     ...(key.trim() ? { key: key.trim() } : {}),
     ...(language ? { language } : {}),
     fields: fields.map(field => {

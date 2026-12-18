@@ -1,6 +1,7 @@
 // What a type is: a kind of thing that people define and keep track of.
 
 import type { Level } from './access.ts'
+import type { TypeChannel } from './sending.ts'
 import type { Translations } from './translations.ts'
 
 /** Every kind of field. The order is the one people choose from. */
@@ -118,6 +119,10 @@ export interface EntryType {
   language: string
   /** Its names and guidance in other languages. These can be there also while it has no languages. */
   translations: Translations
+  /** Whether its entries are sent somewhere, with a grid of where each one goes. */
+  sending: boolean
+  /** Where its entries usually go, in order. */
+  channels: TypeChannel[]
   marker: number
   /** What you may do with its entries. */
   level: Level

@@ -255,6 +255,10 @@ Adds a type.
   - `languages`: true or false, optional. Whether its entries are written in several languages.
   - `language`: text, optional. The code of the language it is written in first. The default language if left out.
   - `translations`: an object with an object under each name, optional. By the code of a language, such as fr. Languages that are left out stay as they were.
+  - `sending`: true or false, optional. Whether its entries are sent somewhere, with a grid of where each one goes.
+  - `channels`: a list of objects, optional. Where its entries usually go, in order.
+    - `id`: text. The ID of a channel.
+    - `since`: null, optional. Null gives a new channel to the entries that are there already too. Left out, it is for entries added from now on.
   - `fields`: a list of [FieldInput](#fieldinput).
 - **Gives:** [Type](#type) (201)
 
@@ -281,6 +285,10 @@ Changes a type. Send every field it should have, because one that is left out is
   - `languages`: true or false, optional. Whether its entries are written in several languages.
   - `language`: text, optional. The code of the language it is written in first. The default language if left out.
   - `translations`: an object with an object under each name, optional. By the code of a language, such as fr. Languages that are left out stay as they were.
+  - `sending`: true or false, optional. Whether its entries are sent somewhere, with a grid of where each one goes.
+  - `channels`: a list of objects, optional. Where its entries usually go, in order.
+    - `id`: text. The ID of a channel.
+    - `since`: null, optional. Null gives a new channel to the entries that are there already too. Left out, it is for entries added from now on.
   - `fields`: a list of [FieldInput](#fieldinput), optional.
   - `marker`: a whole number. From your copy of it. Refused if someone changed it since.
 - **Gives:** [Type](#type) (200)
@@ -567,6 +575,26 @@ Deletes something from the log for good.
 - **For:** Those who may change entries of that type, with the permission "purge".
 - **Gives:** nothing (204)
 
+#### `GET /entries/{id}/releases`
+
+Where an entry goes, in each language: the cells of its grid. Only for types with Sending.
+
+- **For:** Anyone who is signed in, about what they can see.
+- **Gives:** [Grid](#grid) (200)
+
+#### `PATCH /entries/{id}/releases/{language}/{channel}`
+
+Plans one cell of the grid, holds it, or says it isn't going. Anything left out stays as it is.
+
+- **For:** Those who may see entries of that type, with the permission "send".
+- **Takes:** an object
+  - `marker`: a whole number. From your copy of it, or 0 for a cell that nobody has changed yet.
+  - `going`: true or false, optional. False says it isn't going there, and clears its plan.
+  - `planned`: text of up to 40 characters or null, optional. A day, such as 2026-12-16, or a moment with its offset, such as 2026-12-16T09:00:00+01:00. Null for none.
+  - `hold`: true or false, optional. Stops it from our side, whatever its plan says.
+  - `text`: text or null, optional. Text of its own for this channel, which takes Edit. Null to take the entry's again.
+- **Gives:** [Release](#release) (200)
+
 ### At /views
 
 #### `GET /views`
@@ -612,6 +640,43 @@ Deletes a view.
 
 - **For:** Only whoever made it.
 - **Gives:** nothing (204)
+
+### At /channels
+
+#### `GET /channels`
+
+The places things are sent, also those that were removed.
+
+- **For:** Anyone who is signed in, about what they can see.
+- **Gives:** an object (200)
+  - `items`: a list of [Channel](#channel).
+  - `next`: text or null. Ask again with this as "after" for the rest. Null at the end.
+
+#### `POST /channels`
+
+Adds a channel.
+
+- **For:** Those with the permission "types".
+- **Takes:** an object
+  - `name`: text of up to 100 characters.
+  - `translations`: an object with an object under each name, optional. By the code of a language, such as fr. Languages that are left out stay as they were.
+  - `languages`: a list of text of up to 40 characters, optional. The codes of the languages it takes. Empty for all of them.
+  - `formatted`: true or false, optional, usually `true`. Whether it takes formatted text, or only plain text.
+- **Gives:** [Channel](#channel) (201)
+
+#### `PATCH /channels/{id}`
+
+Changes a channel, removes it or brings it back. Anything left out stays as it is.
+
+- **For:** Those with the permission "types".
+- **Takes:** an object
+  - `marker`: a whole number. From your copy of it. Refused if someone changed it since.
+  - `name`: text of up to 100 characters, optional.
+  - `translations`: an object with an object under each name, optional. By the code of a language, such as fr. Languages that are left out stay as they were.
+  - `languages`: a list of text of up to 40 characters, optional. The codes of the languages it takes. Empty for all of them.
+  - `formatted`: true or false, optional. Whether it takes formatted text, or only plain text.
+  - `removed`: true or false, optional. Hides it, with everything kept. False brings it back.
+- **Gives:** [Channel](#channel) (200)
 
 ### At /files
 
@@ -785,14 +850,14 @@ Who did what, the newest first. Only about what you can see.
 
 - `role`: one of `"owner"`, `"admin"`, `"editor"`, `"viewer"`.
 - `usual`: one of `"none"`, `"view"`, `"edit"`. For every type that isn't private.
-- `permissions`: a list of one of `"types"`, `"purge"`, `"people"`, `"settings"`.
+- `permissions`: a list of one of `"types"`, `"purge"`, `"people"`, `"settings"`, `"send"`.
 - `types`: an object with one of `"none"`, `"view"`, `"edit"` under each name. Types where it isn't the usual one, by ID.
 
 ### ActivityItem
 
 - `id`: text.
 - `at`: text. A moment, such as 2026-12-15T19:30:12.000Z.
-- `action`: one of `"entry_added"`, `"entry_changed"`, `"entry_restored"`, `"version_restored"`, `"log_added"`, `"log_corrected"`, `"entry_trashed"`, `"log_removed"`, `"log_restored"`, `"log_deleted"`, `"entry_deleted"`, `"type_added"`, `"type_changed"`, `"field_converted"`, `"field_deleted"`, `"type_removed"`, `"setup"`, `"signed_in"`, `"invited"`, `"invitation_cancelled"`, `"joined"`, `"access_changed"`, `"person_removed"`, `"password_link_made"`, `"password_link_cancelled"`, `"password_changed"`, `"account_changed"`, `"settings_changed"`.
+- `action`: one of `"entry_added"`, `"entry_changed"`, `"entry_restored"`, `"version_restored"`, `"log_added"`, `"log_corrected"`, `"entry_trashed"`, `"log_removed"`, `"log_restored"`, `"log_deleted"`, `"entry_deleted"`, `"release_changed"`, `"type_added"`, `"type_changed"`, `"field_converted"`, `"field_deleted"`, `"type_removed"`, `"setup"`, `"signed_in"`, `"invited"`, `"invitation_cancelled"`, `"joined"`, `"access_changed"`, `"person_removed"`, `"password_link_made"`, `"password_link_cancelled"`, `"password_changed"`, `"account_changed"`, `"settings_changed"`.
 - `by`: [Person](#person) or null.
 - `entry`: [Linked](#linked), optional.
 - `type`: text, optional.
@@ -810,6 +875,16 @@ Who did what, the newest first. Only about what you can see.
 - `how`: one of `"added"`, `"removed"`, `"changed"`, `"renamed"`.
 - `was`: anything, optional. Depends on the kind of field.
 - `now`: anything, optional. Depends on the kind of field.
+
+### Channel
+
+- `id`: text.
+- `name`: text.
+- `translations`: [Translations](#translations).
+- `languages`: a list of text. The codes of the languages it takes. Empty for all of them.
+- `formatted`: true or false. Whether it takes formatted text, or only plain text.
+- `removed`: true or false. Hidden, with everything kept.
+- `marker`: a whole number. Goes up with each change. Send it back when changing this.
 
 ### Conversion
 
@@ -980,6 +1055,11 @@ It is one of `"invalid_json"`, `"invalid_value"`, `"required"`, `"too_short"`, `
   - `text`: text.
   - `language`: text, optional. The code of the language, when the words are only in another one.
 
+### Grid
+
+- `channels`: a list of text. The channels this entry shows, in order.
+- `releases`: a list of [Release](#release). The cells that someone changed. Any other is going, with nothing planned.
+
 ### History
 
 - `title`: text.
@@ -1127,6 +1207,11 @@ It is one of `"text"`, `"long_text"`, `"rich_text"`, `"number"`, `"toggle"`, `"d
 - `id`: text.
 - `name`: text.
 
+### Plan
+
+- `day`: text. The day, in the place's time zone.
+- `at`: text, optional. The moment, when it has a time.
+
 ### Problems
 
 - `errors`: a list of objects.
@@ -1145,6 +1230,19 @@ It is one of `"text"`, `"long_text"`, `"rich_text"`, `"number"`, `"toggle"`, `"d
 - `action`: one of `"entry_added"`, `"entry_changed"`, `"entry_restored"`, `"version_restored"`, `"log_added"`, `"log_corrected"`.
 - `at`: text. A moment, such as 2026-12-15T19:30:12.000Z.
 - `by`: [Person](#person).
+
+### Release
+
+- `language`: text. The code of a language.
+- `channel`: text.
+- `going`: true or false. False once someone said it isn't going there.
+- `planned`: [Plan](#plan) or null.
+- `hold`: true or false. Stops it from our side, whatever its plan says.
+- `text`: text or null. Text of its own for this channel. Without it, the channel takes the entry's.
+- `marker`: a whole number. 0 for a cell that nobody has changed yet.
+- `changed`: an object, optional.
+  - `at`: text.
+  - `by`: [Person](#person).
 
 ### Session
 
@@ -1244,6 +1342,10 @@ It is an object with an object with text under each name under each name.
 - `languages`: true or false. Whether its entries are written in several languages.
 - `language`: text. The code of the language it is written in first.
 - `translations`: [Translations](#translations).
+- `sending`: true or false. Whether its entries are sent somewhere, with a grid of where each one goes.
+- `channels`: a list of objects. Where its entries usually go, in order.
+  - `id`: text.
+  - `since`: text or null. Entries added before this don't have it, unless they were given it.
 - `marker`: a whole number. Goes up with each change. Send it back when changing this.
 - `level`: one of `"none"`, `"view"`, `"edit"`. What you may do with its entries.
 - `entries`: a whole number. Apart from those in the trash.

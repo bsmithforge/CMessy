@@ -5,7 +5,15 @@ import { changes } from './home.ts'
 
 /** What can be told, by what it is about. Views are left out, because most of them are nobody else's business. */
 export const told = {
-  entries: [...changes, 'entry_trashed', 'log_removed', 'log_restored', 'log_deleted', 'entry_deleted'],
+  entries: [
+    ...changes,
+    'entry_trashed',
+    'log_removed',
+    'log_restored',
+    'log_deleted',
+    'entry_deleted',
+    'release_changed',
+  ],
   types: ['type_added', 'type_changed', 'field_converted', 'field_deleted', 'type_removed'],
   people: [
     'setup',

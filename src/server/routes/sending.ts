@@ -1,0 +1,91 @@
+// Addresses for channels, and for the grid of each entry.
+
+import { Hono } from 'hono'
+import { z } from 'zod'
+import { changeRelease, channelsOf, editChannel, gridOf, makeChannel } from '../actions/sending.ts'
+import type { Tools } from '../tools.ts'
+import { about } from './about.ts'
+import { channel, grid, listOf, release } from './answers.ts'
+import { readBody } from './input.ts'
+import type { SignedIn } from './people.ts'
+import { marker, name, translationsOf } from './shapes.ts'
+
+const languages = z
+  .array(z.string().max(40))
+  .max(50)
+  .describe('The codes of the languages it takes. Empty for all of them')
+const formatted = z.boolean().describe('Whether it takes formatted text, or only plain text')
+
+const newShape = z.strictObject({
+  name,
+  translations: translationsOf({ name: 100 }),
+  languages: languages.optional(),
+  formatted: formatted.default(true),
+})
+const changeShape = z.strictObject({
+  marker,
+  name: name.optional(),
+  translations: translationsOf({ name: 100 }),
+  languages: languages.optional(),
+  formatted: formatted.optional(),
+  removed: z.boolean().optional().describe('Hides it, with everything kept. False brings it back'),
+})
+
+const releaseShape = z.strictObject({
+  marker: z.number().int().min(0).describe('From your copy of it, or 0 for a cell that nobody has changed yet'),
+  going: z.boolean().optional().describe("False says it isn't going there, and clears its plan"),
+  planned: z
+    .string()
+    .max(40)
+    .nullable()
+    .optional()
+    .describe(
+      'A day, such as 2026-12-16, or a moment with its offset, such as 2026-12-16T09:00:00+01:00. Null for none',
+    ),
+  hold: z.boolean().optional().describe('Stops it from our side, whatever its plan says'),
+  text: z
+    .string()
+    .nullable()
+    .optional()
+    .describe("Text of its own for this channel, which takes Edit. Null to take the entry's again"),
+})
+
+export function sendingRoutes(tools: Tools) {
+  return new Hono<SignedIn>()
+    .get(
+      '/channels',
+      about('own', 'The places things are sent, also those that were removed.', { gives: listOf(channel) }),
+      async c => c.json({ items: await channelsOf(tools, c.get('person')), next: null }),
+    )
+    .post('/channels', about('types', 'Adds a channel.', { body: newShape, gives: channel, isNew: true }), async c =>
+      c.json(await makeChannel(tools, c.get('person'), await readBody(c, newShape)), 201),
+    )
+    .patch(
+      '/channels/:id',
+      about('types', 'Changes a channel, removes it or brings it back. Anything left out stays as it is.', {
+        body: changeShape,
+        gives: channel,
+      }),
+      async c => c.json(await editChannel(tools, c.get('person'), c.req.param('id'), await readBody(c, changeShape))),
+    )
+    .get(
+      '/entries/:id/releases',
+      about('own', 'Where an entry goes, in each language: the cells of its grid. Only for types with Sending.', {
+        gives: grid,
+      }),
+      async c => c.json(await gridOf(tools, c.get('person'), c.req.param('id'))),
+    )
+    .patch(
+      '/entries/:id/releases/:language/:channel',
+      about('send', "Plans one cell of the grid, holds it, or says it isn't going. Anything left out stays as it is.", {
+        body: releaseShape,
+        gives: release,
+      }),
+      async c => {
+        const { id, language, channel } = c.req.param()
+        return c.json(
+          await changeRelease(tools, c.get('person'), id, language, channel, await readBody(c, releaseShape)),
+        )
+      },
+    )
+}

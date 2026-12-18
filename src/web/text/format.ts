@@ -4,7 +4,7 @@ import i18next from 'i18next'
 import type { Moment } from '../../shared/fields/date.ts'
 
 /** The browser's own variety of the language the interface is in, such as British English. */
-function locale() {
+export function locale() {
   const base = (code: string) => code.split('-')[0]
   return navigator.languages.find(each => base(each) === base(i18next.language)) ?? i18next.language
 }

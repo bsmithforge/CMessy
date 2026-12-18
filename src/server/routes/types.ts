@@ -3,6 +3,7 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { colors, isIcon } from '../../shared/looks.ts'
+import { mostChannels } from '../../shared/sending.ts'
 import { most } from '../../shared/types.ts'
 import { adoptField } from '../actions/adopt.ts'
 import { convertField, deleteField } from '../actions/fields.ts'
@@ -67,6 +68,25 @@ const typeShape = z.strictObject({
     .optional()
     .describe('The code of the language it is written in first. The default language if left out'),
   translations: translationsOf({ name: 100, plural: 100, guidance: most.guidance }),
+  sending: z
+    .boolean()
+    .optional()
+    .describe('Whether its entries are sent somewhere, with a grid of where each one goes'),
+  channels: z
+    .array(
+      z.strictObject({
+        id: z.string().describe('The ID of a channel'),
+        since: z
+          .null()
+          .optional()
+          .describe(
+            'Null gives a new channel to the entries that are there already too. Left out, it is for entries added from now on',
+          ),
+      }),
+    )
+    .max(mostChannels)
+    .optional()
+    .describe('Where its entries usually go, in order'),
   fields: z.array(field).min(1).max(most.fields),
 })
 const changeShape = typeShape

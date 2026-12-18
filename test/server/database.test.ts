@@ -35,7 +35,8 @@ const put = (db: Database, name: string, value: unknown = {}) =>
     .execute()
 /** Makes it an install from before these migrations, without their tables. */
 async function goBack(db: Database, tables: (keyof Tables)[], names: string[]) {
-  // The home screens, the settings, the languages and the translations came after history, so they go first.
+  // The home screens, the settings, the languages, the translations and sending came after history, so they go first.
+  if (names.includes('0014-sending')) await dropSending(db)
   if (names.includes('0013-translations')) await dropTranslations(db)
   if (names.includes('0012-languages')) await dropLanguages(db)
   if (names.includes('0010-home')) await db.schema.dropTable('homes').execute()
@@ -44,6 +45,10 @@ async function goBack(db: Database, tables: (keyof Tables)[], names: string[]) {
   for (const table of tables) await db.schema.dropTable(table).execute()
   const done = db.withTables<{ kysely_migration: { name: string } }>().deleteFrom('kysely_migration')
   await done.where('name', 'in', names).execute()
+}
+async function dropSending(db: Database) {
+  for (const table of ['releases', 'channels'] as const) await db.schema.dropTable(table).execute()
+  for (const column of ['sending', 'channels']) await db.schema.alterTable('types').dropColumn(column).execute()
 }
 const ofLanguages = ['languages', 'language'] as const
 const withTranslations = ['types', 'views', 'files', 'log'] as const
@@ -57,7 +62,7 @@ async function dropLanguages(db: Database) {
   for (const column of ofLanguages) await db.schema.alterTable('types').dropColumn(column).execute()
 }
 const ofSettings = ['color', 'logo', 'versions', 'marker'] as const
-const ofHome = ['0010-home', '0011-settings', '0012-languages', '0013-translations']
+const ofHome = ['0010-home', '0011-settings', '0012-languages', '0013-translations', '0014-sending']
 /** Sets up an install on a database from before the settings, which the code of today can't read without their columns. */
 async function setUpOld(db: Database) {
   const brands = () => db.schema.alterTable('brands')
@@ -396,7 +401,11 @@ onBothEngines('an install from before there was a history', db => {
 
     const tables = (await db().introspection.getTables())
       .map(each => each.name)
-      .filter(each => !/^(kysely|sqlite)_/.test(each) && ![...ofHistory, 'homes', 'languages'].includes(each))
+      .filter(
+        each =>
+          !/^(kysely|sqlite)_/.test(each) &&
+          ![...ofHistory, 'homes', 'languages', 'channels', 'releases'].includes(each),
+      )
     const everything = async () => {
       const all: Record<string, unknown[]> = {}
       for (const name of tables) {
@@ -404,15 +413,24 @@ onBothEngines('an install from before there was a history', db => {
           .selectFrom(name as 'entries')
           .selectAll()
           .execute()
-        // The settings, the languages and the translations are only there after the update.
+        // The settings, the languages, the translations and sending are only there after the update.
         const later: Record<string, readonly string[]> = {
           brands: ofSettings,
-          types: [...ofLanguages, 'translations'],
+          types: [...ofLanguages, 'translations', 'sending', 'channels'],
           views: ['translations'],
           files: ['translations'],
           log: ['translations'],
         }
-        const kept = (row: object) => Object.entries(row).filter(([key]) => !later[name]?.includes(key))
+        // Admins and Editors may also plan what is sent, from then on.
+        const withoutSend = ([key, value]: [string, unknown]) => {
+          if (key !== 'access') return [key, value]
+          const access = typeof value === 'string' ? JSON.parse(value) : value
+          return [key, { ...access, permissions: access.permissions.filter((each: string) => each !== 'send') }]
+        }
+        const kept = (row: object) =>
+          Object.entries(row)
+            .filter(([key]) => !later[name]?.includes(key))
+            .map(withoutSend)
         all[name] = rows.map(each => JSON.stringify(kept(each))).sort()
       }
       return all

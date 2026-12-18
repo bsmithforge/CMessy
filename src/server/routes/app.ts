@@ -20,6 +20,7 @@ import { logRoutes } from './log.ts'
 import { keep, openRoutes } from './open.ts'
 import { peopleRoutes, type SignedIn } from './people.ts'
 import { describeApi } from './reference.ts'
+import { sendingRoutes } from './sending.ts'
 import { themeFiles } from './themes.ts'
 import { typeRoutes } from './types.ts'
 import { viewRoutes } from './views.ts'
@@ -65,6 +66,7 @@ export function createApp(tools: Tools, webFolder: string, proxies = 0) {
     .route('/', entryRoutes(tools))
     .route('/', logRoutes(tools))
     .route('/', viewRoutes(tools))
+    .route('/', sendingRoutes(tools))
     .route('/', fileRoutes(tools))
     .route('/', homeRoutes(tools))
     .route('/', brandRoutes(tools))

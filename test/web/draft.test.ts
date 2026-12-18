@@ -12,6 +12,8 @@ const draft = (fields: Draft['fields']): Draft => ({
   languages: false,
   language: '',
   translations: {},
+  sending: false,
+  channels: [],
   fields,
 })
 const sent = (...fields: Draft['fields']) => toSend(draft(fields)).fields

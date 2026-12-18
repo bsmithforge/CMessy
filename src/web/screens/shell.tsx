@@ -159,8 +159,9 @@ function Menu() {
   const { t } = useTranslation()
   const { place, person, access, languages } = useMe()
   const { data: types = [] } = useTypes()
-  // As in the settings, where these may be all that someone who changes types can see.
-  const hasLanguages = can(access, 'types') && (languages.length > 1 || types.some(each => each.languages))
+  // Languages and channels belong to those who may change types, so they may be all someone sees in the settings.
+  const hasOwnSettings =
+    can(access, 'types') && (languages.length > 1 || types.some(each => each.languages || each.sending))
   const item = {
     'data-slot': 'menu-item',
     className:
@@ -207,7 +208,7 @@ function Menu() {
           {t('menu.activity')}
         </Link>
       )}
-      {(can(access, 'settings') || hasLanguages) && (
+      {(can(access, 'settings') || hasOwnSettings) && (
         <Link to="/settings" {...item}>
           <SettingsIcon />
           {t('menu.settings')}

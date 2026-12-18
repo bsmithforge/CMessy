@@ -93,6 +93,7 @@ const longestWait = 30_000
 // Only for those who write in more than one language.
 const SourceBar = lazy(() => import('../entry/beside.tsx'))
 const Beside = lazy(() => import('../entry/beside.tsx').then(module => ({ default: module.Beside })))
+const SendGrid = lazy(() => import('../sending/grid.tsx'))
 
 /** After a change to the fields of a type, the entry comes with names that aren't known here yet. */
 async function withFields(entry: Entry) {
@@ -330,6 +331,11 @@ function Writing({
         />
         {state.entry && (
           <>
+            {type.sending && (
+              <Suspense>
+                <SendGrid type={type} entry={state.entry} />
+              </Suspense>
+            )}
             <Log type={type} entry={state.entry} form={form} onChanged={saver.refresh} {...log} />
             <LinkedFrom id={state.entry.id} />
             <Details entry={state.entry} language={language}>
@@ -559,6 +565,11 @@ function Reading({ type, entry }: { type: EntryType; entry: Entry }) {
             </div>
           ))}
         </dl>
+      )}
+      {type.sending && !trashed && (
+        <Suspense>
+          <SendGrid type={type} entry={entry} />
+        </Suspense>
       )}
       <Log type={type} entry={entry} {...log} />
       <LinkedFrom id={entry.id} />

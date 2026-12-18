@@ -28,6 +28,7 @@ export const whoInWords: Record<Who, string> = {
   types: 'Those with the permission "types".',
   people: 'Those with the permission "people".',
   settings: 'Those with the permission "settings".',
+  send: 'Those who may see entries of that type, with the permission "send".',
 }
 
 type Json = Record<string, unknown>

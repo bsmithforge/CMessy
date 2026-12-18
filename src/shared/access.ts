@@ -6,7 +6,7 @@ export const levels = ['none', 'view', 'edit'] as const
 export type Level = (typeof levels)[number]
 
 /** Everything else. More arrive together with the features they are for. */
-export const permissions = ['types', 'purge', 'people', 'settings'] as const
+export const permissions = ['types', 'purge', 'people', 'settings', 'send'] as const
 export type Permission = (typeof permissions)[number]
 
 export const roles = ['owner', 'admin', 'editor', 'viewer'] as const
@@ -34,7 +34,7 @@ const everything: Omit<Access, 'role'> = { usual: 'edit', permissions: [...permi
 export const startingAccess: Record<Role, Access> = {
   owner: { role: 'owner', ...everything },
   admin: { role: 'admin', ...everything },
-  editor: { role: 'editor', usual: 'edit', permissions: [], types: {} },
+  editor: { role: 'editor', usual: 'edit', permissions: ['send'], types: {} },
   viewer: { role: 'viewer', usual: 'view', permissions: [], types: {} },
 }
 

@@ -96,6 +96,11 @@ const addresses: Record<string, object | null> = {
   'GET /activity': null,
   'POST /entries/:id/open': null,
   'DELETE /entries/:id/open': null,
+  'GET /channels': null,
+  'POST /channels': { name: 'Elsewhere' },
+  'PATCH /channels/:id': { marker: 1, name: 'Elsewhere' },
+  'GET /entries/:id/releases': null,
+  'PATCH /entries/:id/releases/:language/:channel': { marker: 0, planned: '2026-12-16' },
 }
 
 onBothEngines('every address', db => {
@@ -120,13 +125,17 @@ onBothEngines('every address', db => {
     // Each has every permission except the one that some of these need.
     const all = { role: 'admin', usual: 'edit', types: {} }
     const without = {
-      settings: await add('Lou', { ...all, permissions: ['types', 'purge', 'people'] }),
-      people: await add('Jo', { ...all, permissions: ['types', 'purge', 'settings'] }),
-      types: await add('Kim', { ...all, permissions: ['purge', 'people', 'settings'] }),
-      purge: await add('Max', { ...all, permissions: ['types', 'people', 'settings'] }),
+      settings: await add('Lou', { ...all, permissions: ['types', 'purge', 'people', 'send'] }),
+      people: await add('Jo', { ...all, permissions: ['types', 'purge', 'settings', 'send'] }),
+      types: await add('Kim', { ...all, permissions: ['purge', 'people', 'settings', 'send'] }),
+      purge: await add('Max', { ...all, permissions: ['types', 'people', 'settings', 'send'] }),
       edit: await add('Pat', { ...all, usual: 'view', permissions: ['types', 'purge', 'people', 'settings'] }),
+      send: await add('Sky', { ...all, permissions: ['types', 'purge', 'people', 'settings'] }),
     }
-    const thing = (await owner.ask('POST', '/types', { ...type, fields })).json
+    const channel = (await owner.ask('POST', '/channels', { name: 'Blog' })).json
+    const thing = (
+      await owner.ask('POST', '/types', { ...type, fields, sending: true, channels: [{ id: channel.id }] })
+    ).json
     const entry = (await owner.ask('POST', '/entries', { type: thing.id, values: { name: 'One' } })).json
     const item = (await owner.ask('POST', `/entries/${entry.id}/log`, { text: 'One' })).json
     // Something that the helpers of these tests can read as a reply, when it is sent.
@@ -148,6 +157,8 @@ onBothEngines('every address', db => {
       (await owner.ask('GET', '/brand')).json,
       (await owner.ask('GET', '/home')).json,
       (await owner.ask('GET', `/files/${file.id}`)).json,
+      (await owner.ask('GET', '/channels')).json,
+      (await owner.ask('GET', `/entries/${entry.id}/releases`)).json,
     ]
     const before = await everything()
 
@@ -163,6 +174,7 @@ onBothEngines('every address', db => {
         entries: entry.id,
         files: file.id,
         views: view.id,
+        channels: channel.id,
       } as Record<string, string>
       const path = pattern
         .replace(':id', ids[pattern.split('/')[1]!]!)
@@ -170,6 +182,8 @@ onBothEngines('every address', db => {
         .replace(':item', item.id)
         .replace(':version', versions[0].id)
         .replace(':type', thing.id)
+        .replace(':language', 'en')
+        .replace(':channel', channel.id)
       const sent = body ? JSON.parse(JSON.stringify(body).replace(':type', thing.id)) : undefined
       const stranger = await openBrowser(app).ask(method, path, sent)
       expect([address, stranger.status, stranger.codes]).toEqual([address, 401, ['not_signed_in']])

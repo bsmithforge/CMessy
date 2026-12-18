@@ -3,6 +3,7 @@
 import type { ColumnType, Generated } from 'kysely'
 import type { Access, Role } from '../../shared/access.ts'
 import type { Widget } from '../../shared/home.ts'
+import type { TypeChannel } from '../../shared/sending.ts'
 import type { Translations } from '../../shared/translations.ts'
 import type { Shape } from '../../shared/views.ts'
 import type { StoredExtra } from './entries.ts'
@@ -116,12 +117,46 @@ export interface Tables {
     /** The language it was first written in. Its text is kept as "main", with what every language shares. */
     language: string
     translations: Translated
+    /** Whether its entries are sent somewhere. */
+    sending: Generated<number>
+    /** Its usual channels, in order. */
+    channels: ColumnType<string | TypeChannel[], string | undefined, string>
     marker: number
     created_by: string
     created_at: string
   }
   /** The languages a place writes in. One that is removed keeps its text, hidden. */
   languages: { brand_id: string; code: string; place: number; removed_at: string | null }
+  /** The places things are sent. One that is removed keeps everything, hidden. */
+  channels: {
+    id: string
+    brand_id: string
+    name: string
+    translations: Translated
+    /** The codes of the languages it takes. Empty for all of them. */
+    languages: Json<string[]>
+    formatted: number
+    marker: number
+    created_at: string
+    removed_at: string | null
+  }
+  /** One entry, in one language, headed for one channel. Only there once someone changed something. */
+  releases: {
+    brand_id: string
+    entry_id: string
+    language: string
+    channel_id: string
+    going: number
+    /** The day in the place's time zone. */
+    planned_on: string | null
+    /** The moment, when it has a time. */
+    planned_at: string | null
+    hold: number
+    text: string | null
+    marker: number
+    changed_by: string
+    changed_at: string
+  }
   entries: {
     id: string
     brand_id: string

@@ -14,6 +14,7 @@ import { changes, type Home, type RecentChange, type Widget } from '../../shared
 import type { Languages } from '../../shared/languages.ts'
 import type { Log, LogItem } from '../../shared/log.ts'
 import type { Invitation, LinkPurpose, Member, NewLink, Session } from '../../shared/people.ts'
+import type { Channel, Grid, Release } from '../../shared/sending.ts'
 import type { Theme } from '../../shared/themes.ts'
 import type { Conversion, EntryType, Field } from '../../shared/types.ts'
 import type { EntryList, ExtraPart, Shape, View } from '../../shared/views.ts'
@@ -143,6 +144,15 @@ export const entryType = named<EntryType>()(
     languages: z.boolean().describe('Whether its entries are written in several languages'),
     language: text.describe('The code of the language it is written in first'),
     translations,
+    sending: z.boolean().describe('Whether its entries are sent somewhere, with a grid of where each one goes'),
+    channels: z
+      .array(
+        z.strictObject({
+          id,
+          since: text.nullable().describe("Entries added before this don't have it, unless they were given it"),
+        }),
+      )
+      .describe('Where its entries usually go, in order'),
     marker,
     level: z.enum(levels).describe('What you may do with its entries'),
     entries: count.describe('Apart from those in the trash'),
@@ -408,6 +418,44 @@ export const languages = named<Languages>()(
   z.strictObject({
     languages: z.array(text).describe('Their codes, such as "en" or "pt-BR", in order'),
     language: text.describe('The default: shown first, and new types start in it'),
+  }),
+)
+export const channel = named<Channel>()(
+  'Channel',
+  z.strictObject({
+    id,
+    name: text,
+    translations,
+    languages: z.array(text).describe('The codes of the languages it takes. Empty for all of them'),
+    formatted: z.boolean().describe('Whether it takes formatted text, or only plain text'),
+    removed: z.boolean().describe('Hidden, with everything kept'),
+    marker,
+  }),
+)
+const plan = z
+  .strictObject({
+    day: text.describe("The day, in the place's time zone"),
+    at: text.optional().describe('The moment, when it has a time'),
+  })
+  .meta({ id: 'Plan' })
+export const release = named<Release>()(
+  'Release',
+  z.strictObject({
+    language: text.describe('The code of a language'),
+    channel: id,
+    going: z.boolean().describe("False once someone said it isn't going there"),
+    planned: plan.nullable(),
+    hold: z.boolean().describe('Stops it from our side, whatever its plan says'),
+    text: text.nullable().describe("Text of its own for this channel. Without it, the channel takes the entry's"),
+    marker: count.describe('0 for a cell that nobody has changed yet'),
+    changed: z.strictObject({ at: text, by }).optional(),
+  }),
+)
+export const grid = named<Grid>()(
+  'Grid',
+  z.strictObject({
+    channels: z.array(id).describe('The channels this entry shows, in order'),
+    releases: z.array(release).describe('The cells that someone changed. Any other is going, with nothing planned'),
   }),
 )
 const states = [

@@ -292,11 +292,51 @@ Left for later steps:
 - **Later:** the history of a translated text field of an entry's own is still kept with the first language, with the rest of its own fields.
 - **Later:** the words of the interface, such as the menu and "Last changed", stay in the person's own language in every list. They aren't part of what is written.
 
-### 4. Channels and the grid
+### 4. Channels and the grid (done)
 
 Channels in the settings, the usual ones for each type, the grid on an entry, planned days, holds, and text for one channel.
 
 **Done when** every label in the table above appears when it should, and a type without Sending shows none of it.
+
+How it works:
+
+- **Channels are a list of the place,** in the settings, like languages. Each has a name that can be translated, may be limited to some languages, and takes formatted or plain text. The list only shows once a type has Sending, or there is a channel. A channel that is removed keeps everything, hidden, and can be brought back. Channels have no icon: their name is enough in a grid.
+- **A type with Sending has its usual channels,** in the order its grid shows them. Changing them needs the permission to change types, like the rest of a type.
+- **A channel added to a type is for entries added from then on,** with an offer to take in the earlier ones too. So 300 old posts don't all become "To do" on a new channel. The type remembers from when each channel counts, and the API says so.
+- **The grid** is on each entry of such a type: a row for each language, or one row without Languages, and a column for each channel. An entry also shows a channel it has anything for, even one the type no longer has. Another channel can be added to one entry from its grid. A cell for a language its channel doesn't take is left empty.
+- **A cell is a release.** It holds whether it goes at all, a planned day with a time if wanted, a hold, and text of its own for that channel. Nothing is stored for a cell until someone changes it. Each saves by itself, at once, with its own marker, so two people can plan two cells at the same time.
+- **A plan is a day in the place's time zone,** or a moment when it has a time. A day is due once it starts.
+- **The label** is worked out from these, by the table above, in one function that the server and the interface share. "Sent" and "Changed since sent" need sends, which come in step 5. Until then no cell says them.
+- **Planning, holding and "Not going"** need the new permission "Plan, hold and record sends", and the View level for that type. The text for a channel is writing, so it needs the Edit level. Owners, Admins and Editors have the new permission, also those who are there already. It is only shown on a person's page once a type has Sending.
+- **A restored entry** has its planned days cleared, so nothing goes out by surprise. Deleting an entry for good deletes its releases.
+- **Changes are recorded:** channels with the other settings, and releases with the entry they belong to.
+- **The API:** `/channels` to read, add and change them, `GET /entries/{id}/releases` for the grid, and `PATCH /entries/{id}/releases/{language}/{channel}` to change one cell. Types say whether they send, and their channels.
+- **The grid loads by itself,** only for types with Sending.
+
+**Result:** it holds. In a real browser, someone added channels from the type builder and in the settings, planned, held and cancelled cells in two languages, and saw each label appear when it should, on a wide screen, on a phone, in dark mode and by keyboard. A type without Sending showed nothing of it, and neither did a person's page until a type sent. Eight new tests in the browser do the same. On both engines, 1,484 tests of the rules pass, on Node 26 and on Node 24, and 1,487 on a real PostgreSQL 18. 152 tests pass in a real browser, and 9 of the container. Each new rule was broken on purpose, 39 times, and a test noticed each break but two, which changed nothing that can be seen, because the View level is already checked when the entry is opened. The tests found one fault, fixed: saving a type again forgot that a channel was for every entry, and made it count only from that day. A walk through the grid found two things to improve, both done: a cell didn't look like it could be opened, and a name taken by a removed channel was refused without saying why. What the first visit downloads grew from 220.6 KB to 221.6 KB, and with the home screen from 269.8 KB to 270.8 KB, all of it words. The grid itself loads only on entries of a type that sends.
+
+Measured on 18 December 2026, on the same laptop, as in step 3. Lists and search don't read channels yet, so their times are unchanged:
+
+| | SQLite | PostgreSQL | Limit |
+|---|---|---|---|
+| Slowest list | 85 ms | 95 ms | 150 ms |
+| Slowest search | 194 ms | 202 ms | 600 ms |
+
+Decisions made along the way:
+
+- **A channel's own text is plain text,** also for a channel that takes formatted text. It is usually short, and formatted text could hold pictures, whose use this text doesn't keep track of. A formatted channel takes the entry's own formatted text when it has none.
+- **"Not going" clears the plan,** so that nothing that isn't going can be due.
+- **Text of a channel's own counts as text,** so such a cell says "To do" even in a language the entry isn't written in yet.
+- **The Blog post template leaves Sending off,** as it leaves Languages off. A new type has no channels yet, so its grid would be empty.
+- **A cell looks like a button,** with an edge, and "Due" is in bold, because the first walk through the grid didn't show that a cell can be opened.
+- **A channel whose name is taken by a removed one** is refused with words that say it can be brought back, rather than made twice.
+
+Left for later steps:
+
+- **Step 5:** "Sent" and "Changed since sent", which need sends.
+- **Step 6:** the grid in lists, and filtering by it.
+- **Later:** formatting and files in a channel's own text. Its text has no history, and search doesn't look in it.
+- **Later:** a planned time keeps the day it fell on in the place's time zone when it was planned. If the place moves to another time zone, that day isn't worked out again.
 
 ### 5. Sends
 
