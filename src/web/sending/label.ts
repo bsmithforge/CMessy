@@ -1,6 +1,7 @@
 // What a cell of the grid says, in words.
 
 import type { TFunction } from 'i18next'
+import { localTime } from '../../shared/fields/date.ts'
 import { type Label, type Plan, today } from '../../shared/sending.ts'
 import { locale } from '../text/format.ts'
 
@@ -18,12 +19,26 @@ export function planText({ day, at }: Plan, zone: string, t: TFunction) {
   return t('sending.dayAndTime', { day: shortDay(day), time })
 }
 
-export function labelText({ is, planned, hold }: Label, zone: string, t: TFunction) {
+/** When something went out, as a day in the place's time zone. */
+export const sentDay = (at: string, zone: string) => shortDay(localTime(at, zone).slice(0, 10))
+
+function sentText({ times, last }: NonNullable<Label['sent']>, zone: string, t: TFunction) {
+  const day = sentDay(last, zone)
+  return times === 1
+    ? t('sending.sent', { day })
+    : times === 2
+      ? t('sending.sentTwice', { day })
+      : t('sending.sentMore', { day, count: times })
+}
+
+export function labelText({ is, planned, sent, hold }: Label, zone: string, t: TFunction) {
   const said =
     is === 'due' && !planned!.at && planned!.day === today(zone)
       ? t('sending.dueToday')
       : is === 'due' || is === 'planned'
         ? t(`sending.${is}`, { day: planText(planned!, zone, t) })
-        : t(`sending.${is}`)
+        : is === 'sent'
+          ? sentText(sent!, zone, t)
+          : t(`sending.${is}`)
   return hold ? t('sending.onHold', { label: said }) : said
 }

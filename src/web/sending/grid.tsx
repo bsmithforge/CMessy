@@ -72,9 +72,11 @@ export default function SendGrid({ type, entry }: { type: EntryType; entry: Entr
                     const said = labelText(label, timeZone, t)
                     return (
                       <td key={channel.id} className="px-0.5 py-0.5 align-top">
-                        {mayPlan || mayWrite ? (
+                        {/* Those who can only look open a cell to see what went out. */}
+                        {mayPlan || mayWrite || release.sent ? (
                           <Cell
                             entry={entry.id}
+                            type={type}
                             channel={channel}
                             release={release}
                             label={label}

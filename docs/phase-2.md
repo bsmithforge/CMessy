@@ -338,11 +338,54 @@ Left for later steps:
 - **Later:** formatting and files in a channel's own text. Its text has no history, and search doesn't look in it.
 - **Later:** a planned time keeps the day it fell on in the place's time zone when it was planned. If the place moves to another time zone, that day isn't worked out again.
 
-### 5. Sends
+### 5. Sends (done)
 
 Mark as sent, with undo. The exact copy with its files, sending again, correcting and removing. Copy for posting. The Shared setting.
 
 **Done when** an old send still shows exactly what went out, after the entry, its pictures and its author have all changed.
+
+How it works:
+
+- **Each field can be Shared.** That decides what goes out with a send. A new field of a type with Sending starts shared, apart from email and phone, and one of any other type doesn't. Switching Sending on shares the fields of a type that shares none yet. The setting is only shown once a type of the place sends.
+- **Mark sent** adds a send for right now, from the cell's dialog. It can say another time, a link to the post and a note. It clears the cell's plan, and the send remembers that plan.
+- **A missing required field is a warning.** Marking sent says which ones are empty in that language, and can then be done anyway. The send remembers what was missing.
+- **The exact copy** holds the shared fields of the entry in that language, as they were, with their names and the options they used. It holds the channel's own text if it has one, the title and shared fields of the entries it links to, and what is known about its files. A linked entry whose type shares nothing is only "a private entry".
+- **Its files are kept** for as long as the send is, even after they leave the entry. Someone who can delete for good can still remove one, and the copy then says it was removed.
+- **"Changed since sent"** compares a fingerprint of the entry's own shared values in that language, with the channel's own text, to the one the last send stored. What linked entries say isn't part of it, so changing an author doesn't change 300 posts. Renaming an option or a file doesn't either.
+- **The label** gains "Sent 12 Dec", "Sent twice, last 13 Dec" and "Changed since sent", in the order of the table above. Something that isn't going but was sent says when it was sent.
+- **The cell's dialog** shows every send, the newest first, with what went out. Those who may plan can correct when, the link and the note of each, or remove it. Undo, just after marking sent, removes it, and removing brings back the plan it cleared if the cell has none since. Those who can only look see the sends too.
+- **Copy for posting** copies the channel's own text, or else the shared title, long and formatted texts of that language. A formatted channel gets formatting, and a plain one plain text.
+- **Recording, correcting and removing** need the permission to plan, like planning. Each is in the activity log, with the entry.
+- **The API:** `GET` and `POST /entries/{id}/releases/{language}/{channel}/sends` read and record sends, `PATCH` and `DELETE /sends/{id}` correct and remove one, and `GET /entries/{id}/releases/{language}/{channel}/post` gives the text to copy. Fields say whether they are shared.
+
+**Result:** it holds. In a real browser, someone marked a post sent, with a picture in its text, a picture field and an author, then changed the text, replaced the picture and renamed the author: "What went out" still showed the old text, both old pictures and the author's old name, and nothing that wasn't shared. They marked sent with a required field empty, undid a send, sent again, corrected the time, link and note of one and removed another, copied with and without formatting, and looked as someone who can only view, on a phone, in dark mode and by keyboard. Ten new tests in the browser do the same. On both engines, 1,567 tests of the rules pass, 83 of them new, on Node 26 and on Node 24, and 1,570 on a real PostgreSQL 18. 162 tests pass in a real browser, and 9 of the container. Each new rule was broken on purpose, ten times, and a test noticed each break. The tests found no fault in the rules. The walk through the dialog found three things, all fixed: the focus was lost after Mark sent by keyboard, the times of sends were shown by another clock than the times typed in, and the sends were below the whole plan. What the first visit downloads grew from 221.6 KB to 222.0 KB, and with the home screen from 270.8 KB to 271.1 KB, all of it words. The rest loads with the grid.
+
+Measured on 18 December 2026, on the same laptop, as in step 3. Lists and search don't read sends yet, so their times are as before:
+
+| | SQLite | PostgreSQL | Limit |
+|---|---|---|---|
+| Slowest list | 90 ms | 98 ms | 150 ms |
+| Slowest search | 201 ms | 220 ms | 600 ms |
+
+Decisions made along the way:
+
+- **Undo stays in the cell's dialog:** Mark sent becomes Undo, on the same button, so the focus stays on it. A notice at the bottom of the screen would have been a new part to look after, and harder to reach by keyboard. The dialog stays open, so there is time. On a cell that went out before, the button says "Mark sent again".
+- **The sends come right after Mark sent,** above the plan, because the first walk through the dialog had to scroll to find them.
+- **Times of sends are shown by the place's clock,** like plans and like the times typed in, so that one moment doesn't read two ways in the same dialog.
+- **A file that only a removed send kept** is let go of after the usual wait, like any file that nothing uses any more.
+- **Removing a send deletes it.** It was a mistake, so nothing of it is kept but the line in the activity log. Correcting keeps it, with who corrected it and when.
+- **Something can't have gone out later than now,** give or take five minutes for clocks that are a little fast. A send in the future would be a plan.
+- **Marking sent doesn't change "Goes here".** Something that wasn't going and was sent after all says when it was sent.
+- **Those who can only look open a cell that was sent,** to see what went out. Other cells stay plain text for them, as before.
+- **A field's Shared setting is only shown once a type of the place sends,** because it is about sending. A type of people has it too then, for what its entries bring along to posts.
+- **The copy shows a file as it is described now,** with its picture as it was. What it was called and said then is in the copy, for the API.
+
+Left for later steps:
+
+- **Step 6:** "Sent" and "Changed since sent" in lists, which may need the fingerprint stored with each cell, so that a list doesn't have to work it out for each entry.
+- **Step 7:** `/sends`, everything sent across the place by date, which the calendar needs for past sends.
+- **Phase 3:** pictures in copied text point to PocketOrganizer, which only those signed in can open. Public addresses for files that went out come with websites that read from it.
+- **Later:** the Shared setting deciding what someone sees of a linked entry they can't open. They still see that it is private, as before.
 
 ### 6. Sending in lists
 

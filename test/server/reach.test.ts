@@ -101,6 +101,11 @@ const addresses: Record<string, object | null> = {
   'PATCH /channels/:id': { marker: 1, name: 'Elsewhere' },
   'GET /entries/:id/releases': null,
   'PATCH /entries/:id/releases/:language/:channel': { marker: 0, planned: '2026-12-16' },
+  'GET /entries/:id/releases/:language/:channel/sends': null,
+  'POST /entries/:id/releases/:language/:channel/sends': { marker: 1, anyway: true },
+  'GET /entries/:id/releases/:language/:channel/post': null,
+  'PATCH /sends/:id': { marker: 1, note: 'Other' },
+  'DELETE /sends/:id': null,
 }
 
 onBothEngines('every address', db => {
@@ -138,6 +143,9 @@ onBothEngines('every address', db => {
     ).json
     const entry = (await owner.ask('POST', '/entries', { type: thing.id, values: { name: 'One' } })).json
     const item = (await owner.ask('POST', `/entries/${entry.id}/log`, { text: 'One' })).json
+    const recorded = (
+      await owner.ask('POST', `/entries/${entry.id}/releases/en/${channel.id}/sends`, { marker: 0, anyway: true })
+    ).json
     // Something that the helpers of these tests can read as a reply, when it is sent.
     const file = await upload({ app }, owner, 'one.json', '{}')
     await owner.ask('PATCH', `/entries/${entry.id}`, { marker: entry.marker, values: { photos: [file.id] } })
@@ -159,6 +167,7 @@ onBothEngines('every address', db => {
       (await owner.ask('GET', `/files/${file.id}`)).json,
       (await owner.ask('GET', '/channels')).json,
       (await owner.ask('GET', `/entries/${entry.id}/releases`)).json,
+      (await owner.ask('GET', `/entries/${entry.id}/releases/en/${channel.id}/sends`)).json,
     ]
     const before = await everything()
 
@@ -175,6 +184,7 @@ onBothEngines('every address', db => {
         files: file.id,
         views: view.id,
         channels: channel.id,
+        sends: recorded.id,
       } as Record<string, string>
       const path = pattern
         .replace(':id', ids[pattern.split('/')[1]!]!)

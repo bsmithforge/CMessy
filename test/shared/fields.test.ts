@@ -17,6 +17,7 @@ const field = (kind: Kind, more: Partial<Field> = {}): Field => ({
   inList: false,
   hidden: false,
   perLanguage: false,
+  shared: false,
   ...more,
 })
 const options = ['Idea', 'Started', 'Élan'].map((name, i) => ({ id: `o${i + 1}`, name, hidden: false }))

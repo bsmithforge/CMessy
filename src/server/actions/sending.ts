@@ -20,10 +20,13 @@ import type { Field } from '../../shared/types.ts'
 import { levelFor, needs, notFound, type Person } from '../access.ts'
 import { record } from '../data/activity.ts'
 import { type Database, save } from '../data/database.ts'
-import { mainLanguage } from '../data/languages.ts'
+import { type Held, heldIn } from '../data/entries.ts'
+import { type InLanguage, inMain, mainLanguage } from '../data/languages.ts'
 import * as stored from '../data/sending.ts'
+import { sentFrom } from '../data/sends.ts'
 import type { StoredType } from '../data/types.ts'
 import type { Tools } from '../tools.ts'
+import { fingerprintOf } from './copy.ts'
 import { languageIn, openEntry } from './entries.ts'
 import { refuse } from './types.ts'
 
@@ -114,9 +117,16 @@ export async function editChannel(
 const rowsOf = (person: Person, type: StoredType) =>
   type.languages ? [type.language, ...person.brand.languages.filter(each => each !== type.language)] : [type.language]
 
-const codeOf = (type: StoredType, key: string) => (key === mainLanguage ? type.language : key)
+export const codeOf = (type: StoredType, key: string) => (key === mainLanguage ? type.language : key)
+const keyOf = (type: StoredType, code: string) => (code === type.language ? mainLanguage : code)
 
-async function openGrid(db: Database, person: Person, id: string) {
+/** Where a language of a type is kept, and which fields have their own there. */
+export const atOf = (type: StoredType, key: string): InLanguage =>
+  key === mainLanguage ? inMain : { key, varies: type.fields.filter(each => each.perLanguage).map(each => each.id) }
+
+export type OpenGrid = Awaited<ReturnType<typeof openGrid>>
+
+export async function openGrid(db: Database, person: Person, id: string) {
   const { entry, type } = await openEntry(db, person, id, 'view')
   // A type that doesn't send shows none of it.
   if (!type.sending) throw notFound()
@@ -133,7 +143,27 @@ export async function gridOf({ db }: Tools, person: Person, id: string): Promise
   // A channel that the type no longer has stays, while the entry has anything for it.
   const own = releases.map(each => each.channel).filter(each => !usual.includes(each))
   const shown = [...usual, ...new Set(own)].filter(id => channels.some(each => each.id === id && !each.removed))
-  return { channels: shown, releases: releases.filter(each => shown.includes(each.channel)) }
+  const sent = await sentFrom(db, id)
+  const keys = [...new Set(sent.map(each => each.language))]
+  const now = keys.length
+    ? await heldIn(
+        db,
+        id,
+        keys.map(each => atOf(type, each)),
+      )
+    : new Map<string, Held>()
+  return {
+    channels: shown,
+    releases: releases
+      .filter(each => shown.includes(each.channel))
+      .map(release => {
+        const key = keyOf(type, release.language)
+        const last = sent.find(each => each.language === key && each.channel === release.channel)
+        if (!last) return release
+        const changed = fingerprintOf(type, now.get(key)!, release.text) !== last.fingerprint
+        return { ...release, sent: { times: last.times, last: last.last, changed } }
+      }),
+  }
 }
 
 export interface ReleaseInput {
@@ -154,29 +184,15 @@ export async function changeRelease(
   { marker, text, ...plan }: ReleaseInput,
 ): Promise<Release> {
   return save(db, async db => {
-    const { entry, type, rows } = await openGrid(db, person, id)
+    const grid = await openGrid(db, person, id)
+    const { entry, type } = grid
     const level = levelFor(person, type.id)
     const planning = Object.values(plan).some(each => each !== undefined)
     const writing = text !== undefined
-    if ((planning || !writing) && !canPlan(person.access, level))
-      throw new Refused({ code: 'not_allowed', message: "You don't have permission to plan or hold what is sent." })
+    if ((planning || !writing) && !canPlan(person.access, level)) throw mayNotPlan()
     if (writing && !canWriteFor(level))
       throw new Refused({ code: 'not_allowed', message: 'You can look at this, but not change it.' })
-    const channel = (await stored.listChannels(db, person.brand.id)).find(each => each.id === channelId)
-    if (!channel || channel.removed) throw notFound()
-    if (!rows.includes(language)) {
-      languageIn(person, type, language)
-      throw notFound()
-    }
-    if (!takes(channel, language))
-      throw new Refused({
-        code: 'invalid_value',
-        field: 'language',
-        message: `${channel.name} doesn't take this language.`,
-      })
-    const key = language === type.language ? mainLanguage : language
-    const all = await stored.readReleases(db, id)
-    const before = all.find(each => each.language === key && each.channel === channelId) ?? untouched(key, channelId)
+    const { key, release: before } = await openCell(db, person, grid, language, channelId)
     if (before.marker !== marker)
       throw new Refused({ code: 'changed', message: 'Someone else has just changed this. Look again first.' })
     const going = plan.going ?? before.going
@@ -205,6 +221,30 @@ export async function changeRelease(
     const now = (await stored.readReleases(db, id)).find(each => each.language === key && each.channel === channelId)!
     return { ...now, language }
   })
+}
+
+export const mayNotPlan = () =>
+  new Refused({ code: 'not_allowed', message: "You don't have permission to plan, hold or record what is sent." })
+
+/** One cell of a grid, as it is now. A channel or language that the grid doesn't show isn't found. */
+export async function openCell(db: Database, person: Person, grid: OpenGrid, language: string, channelId: string) {
+  const { type, rows } = grid
+  const channel = (await stored.listChannels(db, person.brand.id)).find(each => each.id === channelId)
+  if (!channel || channel.removed) throw notFound()
+  if (!rows.includes(language)) {
+    languageIn(person, type, language)
+    throw notFound()
+  }
+  if (!takes(channel, language))
+    throw new Refused({
+      code: 'invalid_value',
+      field: 'language',
+      message: `${channel.name} doesn't take this language.`,
+    })
+  const key = keyOf(type, language)
+  const all = await stored.readReleases(db, grid.entry.id)
+  const release = all.find(each => each.language === key && each.channel === channelId) ?? untouched(key, channelId)
+  return { channel, key, release }
 }
 
 const wrongPlan = () =>

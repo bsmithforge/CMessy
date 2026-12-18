@@ -4,6 +4,7 @@ import type { Problem } from '../../shared/errors.ts'
 import { findOption } from '../../shared/fields/choice.ts'
 import { isEmpty, rules } from '../../shared/fields/index.ts'
 import { freeKey, isKey, makeKey, plain } from '../../shared/keys.ts'
+import { sharedFirst } from '../../shared/sending.ts'
 import { checkTranslations, isTranslated, mergeTranslations, type Translations } from '../../shared/translations.ts'
 import { canRun, type Field, type Kind, type Option, settingsOf, variesFirst } from '../../shared/types.ts'
 import { newId } from '../data/ids.ts'
@@ -21,6 +22,7 @@ export interface FieldInput {
   hidden: boolean
   running?: boolean | undefined
   perLanguage?: boolean | undefined
+  shared?: boolean | undefined
   translations?: Translations | undefined
   default?: unknown
   options?:
@@ -44,6 +46,8 @@ export interface Circumstances {
   zone: string
   /** Those of the place, which translations can be in. */
   languages: string[]
+  /** Whether the type sends, which new fields start shared for. */
+  sending: boolean
 }
 
 export async function checkFields(inputs: FieldInput[], around: Circumstances) {
@@ -105,6 +109,7 @@ export async function checkFields(inputs: FieldInput[], around: Circumstances) {
       // Both are decided here, so that a type can be sent back as it was read.
       perLanguage:
         input.title || (!input.running && (input.perLanguage ?? old?.perLanguage ?? variesFirst(input.kind))),
+      shared: input.shared ?? old?.shared ?? sharedFirst(input.kind, around.sending),
       ...(isTranslated(translations) ? { translations } : {}),
     }
     for (const setting of ['options', 'unit', 'to', 'many', 'default'] as const) {

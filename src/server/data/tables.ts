@@ -3,7 +3,7 @@
 import type { ColumnType, Generated } from 'kysely'
 import type { Access, Role } from '../../shared/access.ts'
 import type { Widget } from '../../shared/home.ts'
-import type { TypeChannel } from '../../shared/sending.ts'
+import type { Copy, Missing, TypeChannel } from '../../shared/sending.ts'
 import type { Translations } from '../../shared/translations.ts'
 import type { Shape } from '../../shared/views.ts'
 import type { StoredExtra } from './entries.ts'
@@ -157,6 +157,29 @@ export interface Tables {
     changed_by: string
     changed_at: string
   }
+  /** Each time a release went out. */
+  sends: {
+    id: string
+    brand_id: string
+    entry_id: string
+    language: string
+    channel_id: string
+    at: string
+    link: string | null
+    note: Generated<string>
+    copy: Json<Copy>
+    fingerprint: string
+    missing: ColumnType<string | Missing[], string | undefined, string>
+    /** The plan that recording it cleared. */
+    planned_on: string | null
+    planned_at: string | null
+    marker: number
+    added_by: string
+    added_at: string
+    changed_by: string
+    changed_at: string
+  }
+  send_files: { brand_id: string; send_id: string; file_id: string }
   entries: {
     id: string
     brand_id: string

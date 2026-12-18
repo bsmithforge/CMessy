@@ -36,6 +36,12 @@ const field = z
       .describe(
         'Whether each language has its own value. Long text does unless you say otherwise. Always for the title, and never for a field that keeps every value',
       ),
+    shared: z
+      .boolean()
+      .optional()
+      .describe(
+        'Whether it goes out with what is sent. A new field of a type that sends does, apart from email and phone',
+      ),
     default: z.unknown().optional().describe('What a new entry starts with. "now" for the day or moment it is added'),
     options: z
       .array(

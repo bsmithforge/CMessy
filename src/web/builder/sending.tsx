@@ -4,6 +4,7 @@ import { PlusIcon, XIcon } from 'lucide-react'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Problem } from '../../shared/errors.ts'
+import { sharedFirst } from '../../shared/sending.ts'
 import type { EntryType } from '../../shared/types.ts'
 import { Button } from '../parts/button.tsx'
 import { FieldError } from '../parts/field.tsx'
@@ -46,7 +47,15 @@ export function TypeSending({
         label={t('type.sending')}
         hint={t('type.sendingHint')}
         checked={draft.sending}
-        onChange={sending => onChange({ sending })}
+        // A type that starts sending sends what it has, unless it chose what to share before.
+        onChange={sending =>
+          onChange({
+            sending,
+            ...(sending && !draft.fields.some(each => each.shared)
+              ? { fields: draft.fields.map(each => ({ ...each, shared: sharedFirst(each.kind, true) })) }
+              : {}),
+          })
+        }
       />
       {draft.sending && (
         <div className="flex flex-col items-start gap-3">

@@ -595,6 +595,35 @@ Plans one cell of the grid, holds it, or says it isn't going. Anything left out 
   - `text`: text or null, optional. Text of its own for this channel, which takes Edit. Null to take the entry's again.
 - **Gives:** [Release](#release) (200)
 
+#### `GET /entries/{id}/releases/{language}/{channel}/sends`
+
+Each time one cell of the grid went out, the newest first, with exactly what went.
+
+- **For:** Anyone who is signed in, about what they can see.
+- **Gives:** an object (200)
+  - `items`: a list of [Send](#send).
+  - `next`: text or null. Ask again with this as "after" for the rest. Null at the end.
+
+#### `POST /entries/{id}/releases/{language}/{channel}/sends`
+
+Records that one cell went out, with a copy of its shared fields, and clears its plan. Refused with what is missing when required fields are empty, unless "anyway" is true.
+
+- **For:** Those who may see entries of that type, with the permission "send".
+- **Takes:** an object
+  - `marker`: a whole number. Of the cell, from the grid. 0 for one that nobody has changed yet.
+  - `at`: text of up to 40 characters, optional. When it went out, as a moment with its offset, such as 2026-12-16T09:00:00+01:00. Now if left out.
+  - `link`: text of up to 2,000 characters or null, optional. Where it can be seen, such as the post itself.
+  - `note`: text of up to 2,000 characters, optional.
+  - `anyway`: true or false, optional, usually `false`. Records it even when required fields are empty, which it remembers.
+- **Gives:** [Send](#send) (201)
+
+#### `GET /entries/{id}/releases/{language}/{channel}/post`
+
+What one cell would send now, to post it by hand: the channel's own text, or the entry's.
+
+- **For:** Anyone who is signed in, about what they can see.
+- **Gives:** [Post](#post) (200)
+
 ### At /views
 
 #### `GET /views`
@@ -677,6 +706,27 @@ Changes a channel, removes it or brings it back. Anything left out stays as it i
   - `formatted`: true or false, optional. Whether it takes formatted text, or only plain text.
   - `removed`: true or false, optional. Hides it, with everything kept. False brings it back.
 - **Gives:** [Channel](#channel) (200)
+
+### At /sends
+
+#### `PATCH /sends/{id}`
+
+Corrects when something went out, its link or its note. Anything left out stays as it is.
+
+- **For:** Those who may see entries of that type, with the permission "send".
+- **Takes:** an object
+  - `marker`: a whole number. From your copy of it. Refused if someone changed it since.
+  - `at`: text of up to 40 characters, optional. When it went out, as a moment with its offset, such as 2026-12-16T09:00:00+01:00. Now if left out.
+  - `link`: text of up to 2,000 characters or null, optional. Where it can be seen, such as the post itself.
+  - `note`: text of up to 2,000 characters, optional.
+- **Gives:** [Send](#send) (200)
+
+#### `DELETE /sends/{id}`
+
+Takes back a send that was a mistake. If it was the last, the plan it cleared comes back, unless something was planned since. Gives the cell as it is then.
+
+- **For:** Those who may see entries of that type, with the permission "send".
+- **Gives:** [Release](#release) (200)
 
 ### At /files
 
@@ -857,7 +907,7 @@ Who did what, the newest first. Only about what you can see.
 
 - `id`: text.
 - `at`: text. A moment, such as 2026-12-15T19:30:12.000Z.
-- `action`: one of `"entry_added"`, `"entry_changed"`, `"entry_restored"`, `"version_restored"`, `"log_added"`, `"log_corrected"`, `"entry_trashed"`, `"log_removed"`, `"log_restored"`, `"log_deleted"`, `"entry_deleted"`, `"release_changed"`, `"type_added"`, `"type_changed"`, `"field_converted"`, `"field_deleted"`, `"type_removed"`, `"setup"`, `"signed_in"`, `"invited"`, `"invitation_cancelled"`, `"joined"`, `"access_changed"`, `"person_removed"`, `"password_link_made"`, `"password_link_cancelled"`, `"password_changed"`, `"account_changed"`, `"settings_changed"`.
+- `action`: one of `"entry_added"`, `"entry_changed"`, `"entry_restored"`, `"version_restored"`, `"log_added"`, `"log_corrected"`, `"entry_trashed"`, `"log_removed"`, `"log_restored"`, `"log_deleted"`, `"entry_deleted"`, `"release_changed"`, `"sent"`, `"send_changed"`, `"send_removed"`, `"type_added"`, `"type_changed"`, `"field_converted"`, `"field_deleted"`, `"type_removed"`, `"setup"`, `"signed_in"`, `"invited"`, `"invitation_cancelled"`, `"joined"`, `"access_changed"`, `"person_removed"`, `"password_link_made"`, `"password_link_cancelled"`, `"password_changed"`, `"account_changed"`, `"settings_changed"`.
 - `by`: [Person](#person) or null.
 - `entry`: [Linked](#linked), optional.
 - `type`: text, optional.
@@ -895,6 +945,38 @@ Who did what, the newest first. Only about what you can see.
   - `entry`: text.
   - `value`: text.
   - `loses`: true or false.
+
+### CopiedField
+
+- `id`: text.
+- `key`: text.
+- `name`: text. As it was called then, in that language.
+- `kind`: [Kind](#kind).
+- `unit`: text, optional.
+- `many`: true or false, optional.
+- `options`: a list of objects, optional. Those it used, as they were called.
+  - `id`: text.
+  - `name`: text.
+  - `hidden`: true or false.
+- `value`: anything. As it was stored: the IDs of options, entries and files.
+
+### Copy
+
+- `fields`: a list of [CopiedField](#copiedfield). The shared fields that had something.
+- `text`: text, optional. The channel's own text, when it had one.
+- `linked`: a list of objects. What the entries it linked to said. One whose type shares nothing has only its ID.
+  - `id`: text.
+  - `type`: text, optional. Left out for those who can't see its type.
+  - `title`: text, optional.
+  - `fields`: a list of [CopiedField](#copiedfield).
+- `files`: a list of objects. As they were described then.
+  - `id`: text.
+  - `name`: text.
+  - `type`: text.
+  - `size`: a whole number.
+  - `width`: a whole number, optional.
+  - `height`: a whole number, optional.
+  - `description`: text.
 
 ### Entry
 
@@ -973,6 +1055,7 @@ It is one of `"invalid_json"`, `"invalid_value"`, `"required"`, `"too_short"`, `
 - `hidden`: true or false. Removed from entries, with its values kept.
 - `running`: true or false, optional. Each new value is added with its date.
 - `perLanguage`: true or false. Whether each language has its own value.
+- `shared`: true or false. Whether it goes out with what is sent.
 - `translations`: [Translations](#translations), optional.
 - `default`: anything, optional. What a new entry starts with.
 - `options`: a list of objects, optional.
@@ -998,6 +1081,7 @@ It is one of `"invalid_json"`, `"invalid_value"`, `"required"`, `"too_short"`, `
 - `running`: true or false, optional, usually `false`. Each new value is added with its date.
 - `translations`: an object with an object under each name, optional. By the code of a language, such as fr. Languages that are left out stay as they were.
 - `perLanguage`: true or false, optional. Whether each language has its own value. Long text does unless you say otherwise. Always for the title, and never for a field that keeps every value.
+- `shared`: true or false, optional. Whether it goes out with what is sent. A new field of a type that sends does, apart from email and phone.
 - `default`: anything, optional. What a new entry starts with. "now" for the day or moment it is added.
 - `options`: a list of objects, optional.
   - `id`: text, optional.
@@ -1212,6 +1296,13 @@ It is one of `"text"`, `"long_text"`, `"rich_text"`, `"number"`, `"toggle"`, `"d
 - `day`: text. The day, in the place's time zone.
 - `at`: text, optional. The moment, when it has a time.
 
+### Post
+
+- `formatted`: true or false. Whether the channel takes formatted text.
+- `parts`: a list of objects. The title first, then each text.
+  - `markdown`: true or false. Formatted text, as Markdown.
+  - `text`: text.
+
 ### Problems
 
 - `errors`: a list of objects.
@@ -1243,6 +1334,27 @@ It is one of `"text"`, `"long_text"`, `"rich_text"`, `"number"`, `"toggle"`, `"d
 - `changed`: an object, optional.
   - `at`: text.
   - `by`: [Person](#person).
+- `sent`: an object, optional. Once it was sent.
+  - `times`: a whole number.
+  - `last`: text. When the last one went out.
+  - `changed`: true or false. Whether what would go out now differs from what the last one copied.
+
+### Send
+
+- `id`: text.
+- `language`: text. The code of a language.
+- `channel`: text.
+- `at`: text. When it went out.
+- `link`: text or null. Where it can be seen.
+- `note`: text.
+- `missing`: a list of objects. The required fields that were empty.
+  - `id`: text.
+  - `name`: text.
+- `copy`: [Copy](#copy).
+- `kept`: a list of text. The files of the copy that are still kept. Any other was removed for good.
+- `marker`: a whole number. Goes up with each change. Send it back when changing this.
+- `added`: [Trace](#trace).
+- `changed`: [Trace](#trace).
 
 ### Session
 

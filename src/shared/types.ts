@@ -53,6 +53,8 @@ export interface Field {
   running?: boolean
   /** Whether each language has its own value. Only shown for types with languages. */
   perLanguage: boolean
+  /** Whether it goes out with what is sent, and with entries that link here. */
+  shared: boolean
   /** Its name and help in other languages. */
   translations?: Translations
 

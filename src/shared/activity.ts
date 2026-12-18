@@ -13,6 +13,9 @@ export const told = {
     'log_deleted',
     'entry_deleted',
     'release_changed',
+    'sent',
+    'send_changed',
+    'send_removed',
   ],
   types: ['type_added', 'type_changed', 'field_converted', 'field_deleted', 'type_removed'],
   people: [
