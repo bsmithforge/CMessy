@@ -176,7 +176,9 @@ function Entries({ type, language }: { type: EntryType; language: string | undef
               )}
               {open === 'sort' && <SortPanel parts={parts} shape={shape} onChange={reshape} />}
               {open === 'group' && <GroupPanel parts={parts} shape={shape} onChange={reshape} />}
-              {open === 'columns' && <ColumnPanel parts={parts} shape={shape} onChange={reshape} type={type} />}
+              {open === 'columns' && (
+                <ColumnPanel parts={parts} shape={shape} onChange={reshape} type={type} language={language} />
+              )}
             </section>
           )}
           <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">

@@ -53,7 +53,9 @@ function Entries({ type, view, wide }: { type: EntryType; view: View | undefined
   const parts = useParts(type, view !== undefined)
   const cell = useCell(type)
   // What it is sorted by says most about why these are the first.
-  const columns = [...new Set([...shape.sort.map(each => each.field), ...(shape.columns ?? startingColumns(type))])]
+  const columns = [
+    ...new Set([...shape.sort.map(each => each.field), ...(shape.columns ?? startingColumns(type, parts))]),
+  ]
     .flatMap(ref => findPart(parts, ref) ?? [])
     .filter(canShow)
     .slice(0, wide ? 3 : 1)

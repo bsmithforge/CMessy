@@ -20,7 +20,7 @@ export interface Column {
    * Values for all languages, those of one language, a field that only some entries have, a fact,
    * or when something was last added to the log: a note, a value of a field, or of an extra one.
    */
-  place: 'entries' | 'versions' | 'extra' | 'fact' | 'log' | 'extra log'
+  place: 'entries' | 'versions' | 'extra' | 'fact' | 'log' | 'extra log' | 'cell'
   /**
    * The ID of the field, the kind and name of an extra one, or the name of the column for a fact.
    * Nothing for the notes in the log.
@@ -35,6 +35,24 @@ export interface Column {
   varies?: true
   /** The title, which falls back to the first language's while another has none. */
   title?: true
+  /** For a cell of the grid, whose key is the ID of its channel. */
+  cell?: CellColumn
+}
+
+export interface CellColumn {
+  /** Its language as it is stored, and its code. */
+  key: string
+  code: string
+  /** The code of the type's first language, and the fields that vary, to see whether it is written in this one. */
+  first: string
+  varies: string[]
+  /**
+   * Whether every entry's grid has the channel: no if the type doesn't, or only entries added after
+   * a moment. An entry that has anything for the channel has it anyway.
+   */
+  usual: 'all' | 'none' | { since: string }
+  /** The languages of the grid, as they are stored. */
+  rows: string[]
 }
 
 export interface Asked {
@@ -50,8 +68,9 @@ export interface Asked {
 export interface Around {
   brand: string
   zone: string
-  /** Today, in that zone. */
+  /** Today, in that zone, and now. */
   today: string
+  now: string
   /** The types whose entries may be mentioned. */
   seen: string[]
   /** The codes of the languages that are written in. */
@@ -75,7 +94,7 @@ export const words = (text: string) => plain(text).split(/\s+/).filter(Boolean)
 export const listOf = (values: unknown[]) => sql.join(values.map(each => sql`${each}`))
 
 /** The pieces that every question is put together from. */
-export function pieces(db: Database, { brand, zone, today, seen, languages, language: here }: Around) {
+export function pieces(db: Database, { brand, zone, today, now, seen, languages, language: here }: Around) {
   const onPostgres = isPostgres(db)
   const exact = (text: Piece) => (onPostgres ? sql<string>`(${text}) collate "C"` : sql<string>`${text}`)
   const has = (text: Piece, part: string) =>
@@ -146,8 +165,53 @@ export function pieces(db: Database, { brand, zone, today, seen, languages, lang
     : sql``
   const isSeen = seen.length ? sql<SqlBool>`target.type_id in (${listOf(seen)})` : sql<SqlBool>`1 = 0`
 
+  /** The cells of grids that were asked about, each found once for all entries. */
+  const cells: Column[] = []
+  const cellIn = (column: Column) => {
+    const before = cells.findIndex(each => each.key === column.key && each.cell!.key === column.cell!.key)
+    const name = `cell${before < 0 ? cells.push(column) - 1 : before}`
+    return (part: string) => sql.ref(`${name}.${part}`)
+  }
+  const joinCells = () =>
+    sql.join(
+      cells.map(({ key, cell }, i) => {
+        const at = (part: string) => sql.ref(`cell${i}.${part}`)
+        return sql`left join releases as ${sql.ref(`cell${i}`)} on ${at('entry_id')} = entries.id
+          and ${at('language')} = ${cell!.key} and ${at('channel_id')} = ${key}`
+      }),
+      sql` `,
+    )
+  /** Whether an entry's grid has a cell's channel, as gridOf decides it. */
+  const hasCell = ({ key, cell }: Column): Piece<SqlBool> => {
+    const { usual, rows } = cell!
+    const own = sql<SqlBool>`exists (select 1 from releases as own where own.entry_id = entries.id
+      and own.channel_id = ${key} and own.language in (${listOf(rows)}))`
+    if (usual === 'all') return sql`1 = 1`
+    if (usual === 'none') return own
+    return sql`(${exact(sql.ref('entries.created_at'))} >= ${usual.since} or ${own})`
+  }
+  /** What a cell says, as labelOf says it for one entry. Nothing for an entry whose grid doesn't have it. */
+  const stateOf = (column: Column): Piece<string | null> => {
+    const at = cellIn(column)
+    const { code, first, varies } = column.cell!
+    const going = sql`coalesce(${at('going')}, 1) = 1`
+    const times = sql`coalesce(${at('sent_times')}, 0)`
+    const written = code === first ? sql`1 = 1` : writtenIn({ ...column, key: first, order: varies }, code)
+    const due = sql`${at('hold')} = 0 and (${exact(at('planned_at'))} <= ${now}
+      or (${at('planned_at')} is null and ${exact(at('planned_on'))} <= ${today}))`
+    return sql`case
+      when not (${hasCell(column)}) then null
+      when not (${going}) and ${times} = 0 then 'not_going'
+      when ${going} and ${at('planned_on')} is not null then case when ${due} then 'due' else 'planned' end
+      when ${times} > 0 then case when ${at('print')} = ${at('sent_print')} then 'sent' else 'changed' end
+      when ${written} or ${at('text')} is not null then 'to_do'
+      else 'no_text' end`
+  }
+
   const isEmpty = (column: Column): Piece<SqlBool> => {
     if (column.kind === 'last') return sql`${last(column)} is null`
+    // A cell is empty while nothing is planned.
+    if (column.kind === 'cell') return sql`${cellIn(column)('planned_on')} is null`
     if (column.kind === 'link') return sql`not exists (select 1 from ${linksFrom(column)})`
     if (column.kind === 'file') return sql`not exists (select 1 from ${filesIn(column)})`
     if (column.kind === 'rich_text')
@@ -158,6 +222,7 @@ export function pieces(db: Database, { brand, zone, today, seen, languages, lang
   const anyOf = (column: Column, value: string[]): Piece<SqlBool> => {
     const { kind } = column
     if (kind === 'person') return sql`${fact(column)} in (${listOf(value)})`
+    if (kind === 'cell') return sql`coalesce(${stateOf(column)}, '') in (${listOf(value)})`
     if (kind === 'language')
       return sql`(${sql.join(
         value.map(code => writtenIn(column, code)),
@@ -201,7 +266,13 @@ export function pieces(db: Database, { brand, zone, today, seen, languages, lang
       ]
       return sql`(${sql.join(limits, sql` and `)})`
     }
-    const day = exact(column.kind === 'date' ? inside(column).text : sql`substr(${short(column)}, 1, 10)`)
+    const day = exact(
+      column.kind === 'date'
+        ? inside(column).text
+        : column.kind === 'cell'
+          ? cellIn(column)('planned_on')
+          : sql`substr(${short(column)}, 1, 10)`,
+    )
     const limits = [
       sql<SqlBool>`${day} is not null`,
       ...(from ? [sql<SqlBool>`${day} >= ${from}`] : []),
@@ -322,6 +393,14 @@ export function pieces(db: Database, { brand, zone, today, seen, languages, lang
     const text = (value: Piece) => [last, inText(value, down)]
     const { json, text: value } = inside(column)
     switch (kind) {
+      case 'cell': {
+        // By when it is planned. A day without a time comes before the times of that day.
+        const at = cellIn(column)
+        return [
+          { by: yes(sql`${at('planned_on')} is null`), down: false },
+          ...[at('planned_on'), at('planned_at')].map(each => inText(each, down)),
+        ]
+      }
       case 'moment':
         return [inText(fact(column), down)]
       case 'last':
@@ -385,6 +464,10 @@ export function pieces(db: Database, { brand, zone, today, seen, languages, lang
       join: sql``,
     })
     switch (kind) {
+      case 'cell': {
+        const state = stateOf(column)
+        return { value: state, steps: [last(sql`${state} is null`), { by: placeIn(order, state), down }], join: sql`` }
+      }
       case 'toggle':
         return { value: yes(isOn(column)), steps: [{ by: yes(isOn(column)), down }], join: sql`` }
       case 'person':
@@ -476,6 +559,7 @@ export function pieces(db: Database, { brand, zone, today, seen, languages, lang
     { join = sql``, first = lasts.length }: { join?: Piece; first?: number } = {},
   ) => sql`from entries
     inner join versions as main on main.entry_id = entries.id and main.language = ${mainLanguage} ${besideMain} ${join}
+    ${joinCells()}
     ${sql.join(
       lasts.slice(0, first).map((each, i) => joinLast(each, i, types)),
       sql` `,

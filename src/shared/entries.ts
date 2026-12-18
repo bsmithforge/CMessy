@@ -1,6 +1,7 @@
 // What the API says about entries, for the server and the interface alike.
 
 import type { FileInfo } from './files.ts'
+import type { Grid } from './sending.ts'
 import type { Translations } from './translations.ts'
 import type { Kind } from './types.ts'
 import type { GroupValue } from './views.ts'
@@ -112,6 +113,8 @@ export interface Entry {
 /** An entry in a list. Formatted text is left out. In groups by tag, it is there once for each of its tags. */
 export interface ListedEntry extends Entry {
   group?: GroupValue
+  /** Where it goes. Only for types with Sending. */
+  grid?: Grid
 }
 
 export interface SearchResult extends Linked {

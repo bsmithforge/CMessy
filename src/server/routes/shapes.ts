@@ -61,13 +61,30 @@ export const access = z
   })
   .meta({ id: 'Access' })
 
-const order = z.strictObject({ field: z.string().max(200), down: z.boolean().optional() })
+const field = z
+  .string()
+  .max(200)
+  .describe(
+    'What it looks at: a field by its ID or key, "extra:<kind>:<name>" for a field that only some entries have, "log:<field>" for when a running field last got a value, a fact such as "entry:added", "entry:written" for languages, or "channel:<channel ID>:<language code>" for a cell of the grid',
+  )
+const order = z.strictObject({ field, down: z.boolean().optional() })
 /** How a list is filtered, sorted and grouped. Whether that fits the type is checked later. */
 export const shape = z
   .strictObject({
     match: z.enum(['all', 'any']).default('all'),
     conditions: z
-      .array(z.strictObject({ field: z.string().max(200), is: test, value: z.unknown().optional() }))
+      .array(
+        z.strictObject({
+          field,
+          is: test,
+          value: z
+            .unknown()
+            .optional()
+            .describe(
+              'For a cell: what it says, such as ["due", "planned"], or a day it is planned on, or a number of days',
+            ),
+        }),
+      )
       .default([]),
     sort: z.array(order).default([]),
     group: order.nullable().default(null),

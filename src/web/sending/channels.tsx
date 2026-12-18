@@ -1,29 +1,16 @@
-// The channels of the place: reading them, and the dialog that adds or changes one.
+// The dialog that adds or changes a channel of the place, and what it says about one.
 
-import { useQuery } from '@tanstack/react-query'
 import { type ReactElement, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { List } from '../../shared/people.ts'
 import type { Channel } from '../../shared/sending.ts'
-import { type Translations, translated } from '../../shared/translations.ts'
-import { ask, queries, send } from '../api.ts'
+import type { Translations } from '../../shared/translations.ts'
+import { queries, send } from '../api.ts'
 import { useOtherLanguages } from '../entry/languages.tsx'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../parts/dialog.tsx'
 import { Form, TextField } from '../parts/form.tsx'
 import { SwitchRow } from '../parts/switch-row.tsx'
 import { useMe } from '../screens/shell.tsx'
 import { formatList, languageName } from '../text/format.ts'
-
-/** Every channel, also those that were removed, in the order they were added. */
-export const useChannels = (enabled = true) =>
-  useQuery({
-    queryKey: ['channels'],
-    queryFn: () => ask<List<Channel>>('/channels'),
-    select: ({ items }) => items,
-    enabled,
-  })
-
-export const channelName = (channel: Channel, language?: string) => translated(channel, 'name', language)
 
 /** The languages a channel takes, in words, or nothing when it takes them all. */
 export function useTakes(channel: Channel) {

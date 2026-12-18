@@ -183,7 +183,7 @@ function Line({
         >
           {tests.map(each => (
             <option key={each} value={each}>
-              {t(`tests.${each}`)}
+              {t(part.kind === 'cell' ? `cellTests.${each as 'on'}` : `tests.${each}`)}
             </option>
           ))}
         </Select>
@@ -290,7 +290,8 @@ function Comparison({ type, part, is, value, onChange, linked, onPicked }: Compa
         return <Known type={type} part={part} value={value} onChange={onChange} id={id} label={label} />
       return input({ kind: 'choices', options: part.options ?? [] }, value, onChange, label)
     default:
-      if (['number', 'date', 'date_time', 'moment', 'last'].includes(kind)) return input(simple, value, onChange, label)
+      if (['number', 'date', 'date_time', 'moment', 'last', 'cell'].includes(kind))
+        return input(simple, value, onChange, label)
       return (
         <Input
           aria-label={label}

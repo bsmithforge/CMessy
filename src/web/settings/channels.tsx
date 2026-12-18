@@ -11,7 +11,8 @@ import { Button } from '../parts/button.tsx'
 import { ProblemText } from '../parts/form.tsx'
 import { panel } from '../parts/panel.tsx'
 import { useMe } from '../screens/shell.tsx'
-import { ChannelDialog, saveChannel, useChannels, useTakes } from '../sending/channels.tsx'
+import { ChannelDialog, saveChannel, useTakes } from '../sending/channels.tsx'
+import { useChannels } from '../sending/read.ts'
 
 /** Whether the list is shown in the settings. */
 export function useHasChannels() {

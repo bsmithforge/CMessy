@@ -1088,6 +1088,18 @@
     "empty": "is empty",
     "not_empty": "is filled in"
   },
+  "cellTests": {
+    "any_of": "is any of",
+    "none_of": "is none of",
+    "on": "is planned on",
+    "before": "is planned before",
+    "after": "is planned after",
+    "between": "is planned between",
+    "next_days": "is planned in the next",
+    "last_days": "was planned in the last",
+    "empty": "has nothing planned",
+    "not_empty": "has something planned"
+  },
   "directions": {
     "words_up": "A to Z",
     "words_down": "Z to A",
@@ -1098,7 +1110,9 @@
     "options_up": "First option first",
     "options_down": "Last option first",
     "toggle_up": "No first",
-    "toggle_down": "Yes first"
+    "toggle_down": "Yes first",
+    "plans_up": "Soonest first",
+    "plans_down": "Latest first"
   },
   "channels": {
     "title": "Channels",
@@ -1139,6 +1153,16 @@
     "sentMore": "Sent {{count}} times, last {{day}}",
     "no_text": "No text yet",
     "to_do": "To do",
+    "states": {
+      "due": "Due",
+      "planned": "Planned",
+      "changed": "Changed since sent",
+      "sent": "Sent",
+      "to_do": "To do",
+      "no_text": "No text yet",
+      "not_going": "Not going"
+    },
+    "notThere": "Doesn't go to {{name}}",
     "onHold": "{{label}}, on hold",
     "dayAndTime": "{{day}}, {{time}}",
     "going": "Goes here",

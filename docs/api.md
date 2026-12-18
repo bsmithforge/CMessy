@@ -1231,6 +1231,7 @@ It is one of `"text"`, `"long_text"`, `"rich_text"`, `"number"`, `"toggle"`, `"d
 - `translated`: a list of text, optional. The other languages it has text of its own in, by code. Only for types with languages.
 - `titleIn`: text, optional. The language its title is in, when it has none yet in the one it is shown in.
 - `group`: text or a number or true or false or null, optional.
+- `grid`: [Grid](#grid), optional. Where it goes. Only for types with Sending.
 
 ### Log
 
@@ -1408,14 +1409,14 @@ It is one of `"text"`, `"long_text"`, `"rich_text"`, `"number"`, `"toggle"`, `"d
 
 - `match`: one of `"all"`, `"any"`, optional, usually `all`.
 - `conditions`: a list of objects, optional.
-  - `field`: text of up to 200 characters.
+  - `field`: text of up to 200 characters. What it looks at: a field by its ID or key, "extra:<kind>:<name>" for a field that only some entries have, "log:<field>" for when a running field last got a value, a fact such as "entry:added", "entry:written" for languages, or "channel:<channel ID>:<language code>" for a cell of the grid.
   - `is`: [Test](#test).
-  - `value`: anything, optional.
+  - `value`: anything, optional. For a cell: what it says, such as ["due", "planned"], or a day it is planned on, or a number of days.
 - `sort`: a list of objects, optional.
-  - `field`: text of up to 200 characters.
+  - `field`: text of up to 200 characters. What it looks at: a field by its ID or key, "extra:<kind>:<name>" for a field that only some entries have, "log:<field>" for when a running field last got a value, a fact such as "entry:added", "entry:written" for languages, or "channel:<channel ID>:<language code>" for a cell of the grid.
   - `down`: true or false, optional.
 - `group`: an object or null, optional.
-  - `field`: text of up to 200 characters.
+  - `field`: text of up to 200 characters. What it looks at: a field by its ID or key, "extra:<kind>:<name>" for a field that only some entries have, "log:<field>" for when a running field last got a value, a fact such as "entry:added", "entry:written" for languages, or "channel:<channel ID>:<language code>" for a cell of the grid.
   - `down`: true or false, optional.
 - `columns`: a list of text of up to 200 characters or null, optional. Null for those of the type.
 
