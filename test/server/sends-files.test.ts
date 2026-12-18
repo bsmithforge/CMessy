@@ -7,7 +7,7 @@ import type { Send } from '../../src/shared/sending.ts'
 import type { Browser } from './browser.ts'
 import { onBothEngines } from './engines.ts'
 import { asJson, send, upload } from './file-tools.ts'
-import { setUp, viewerWith, type World } from './sends-tools.ts'
+import { editorWith, setUp, viewerWith, type World } from './sends-tools.ts'
 
 const picture = (id: string) => `![x](file:${id})`
 const put = async (world: World, name: string) => (await upload(world, world.owner, name, `bytes of ${name}`)).id
@@ -67,6 +67,21 @@ onBothEngines('the files of a send', db => {
     const done = await mark(entry.id, 'en', blog.id)
     expect(done.kept).toEqual([])
     expect(done.copy.files).toEqual([])
+  })
+
+  test('of a text are only those it was allowed to use, not any it names', async () => {
+    const world = await setUp(db())
+    const { add, make, write, blog, mark } = world
+    const secret = await put(world, 'secret.txt')
+    const editor = await add('Ed', editorWith(['send']))
+    const viewer = await add('Vi', viewerWith([]))
+    expect(await opens(world, editor, secret)).toBe(404)
+    const entry = await make({ name: 'Hi', code: 'C' })
+    await write(entry.id, { body: `Look ${picture(secret)}` }, undefined, editor)
+    const done = await mark(entry.id, 'en', blog.id, {}, editor)
+    expect(done.kept).toEqual([])
+    expect(done.copy.files).toEqual([])
+    for (const who of [editor, viewer]) expect(await opens(world, who, secret)).toBe(404)
   })
 
   test('still open after they leave the entry, for those who see the entry and not for others', async () => {

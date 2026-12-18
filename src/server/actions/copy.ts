@@ -3,7 +3,6 @@
 import { createHash } from 'node:crypto'
 import { isEmpty } from '../../shared/fields/index.ts'
 import type { CopiedEntry, CopiedField, Copy, Missing, Post } from '../../shared/sending.ts'
-import { filesIn } from '../../shared/text/links.ts'
 import { translated } from '../../shared/translations.ts'
 import type { Person } from '../access.ts'
 import type { Database } from '../data/database.ts'
@@ -57,9 +56,13 @@ function copied(field: StoredField, value: unknown, code: string): CopiedField {
   }
 }
 
-const filesOf = (fields: { field: StoredField; value: unknown }[]) =>
-  fields.flatMap(({ field, value }) =>
-    field.kind === 'file' ? (value as string[]) : field.kind === 'rich_text' ? filesIn(value as string) : [],
+/**
+ * The files that shared fields use. Those of a text are only the ones it was allowed to use when it
+ * was saved, not whatever it names: keeping a file lets everyone who sees the send open it.
+ */
+const filesOf = (entry: Held, fields: { field: StoredField }[]) =>
+  fields.flatMap(({ field }) =>
+    field.kind === 'file' || field.kind === 'rich_text' ? (entry.files[field.id] ?? []) : [],
   )
 
 /** Where a type keeps a language, or its first one if it isn't written in several. */
@@ -96,7 +99,7 @@ async function linkedIn(db: Database, person: Person, ids: string[], code: strin
     const title = type.fields.find(each => each.title)
     const shared = sharedIn(type, entry).filter(({ field }) => !field.title && field.kind !== 'link')
     if (!title?.shared && !shared.length) return { id, fields: [] }
-    files.push(...filesOf(shared))
+    files.push(...filesOf(entry, shared))
     return {
       id,
       type: type.id,
@@ -121,7 +124,7 @@ export async function copyOf(
     ...new Set(shared.filter(({ field }) => field.kind === 'link').flatMap(({ value }) => value as string[])),
   ]
   const { linked, files: theirs } = await linkedIn(db, person, links, code)
-  const described = await describeFiles(db, [...new Set([...filesOf(shared), ...theirs])])
+  const described = await describeFiles(db, [...new Set([...filesOf(entry, shared), ...theirs])])
   const copy: Copy = {
     fields: shared.map(({ field, value }) => copied(field, value, code)),
     ...(text ? { text } : {}),
