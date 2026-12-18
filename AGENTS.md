@@ -15,6 +15,7 @@ PocketOrganizer keeps track of **any kind of thing its users define**. It is sel
 | How is it used? | [docs/guide.md](docs/guide.md) |
 | What does each address of the API take and give? | [docs/api.md](docs/api.md), made from the code |
 | What can a theme change? | [docs/themes.md](docs/themes.md) |
+| How is it checked for security? | [docs/security-review.md](docs/security-review.md) |
 | How do others solve this? | [docs/reference/](docs/reference/README.md). Notes only: follow the rules at its top |
 
 Read the step you are working on, and the "left for later" lists of the steps before it. If the code and these pages disagree, find out which is right and fix the other.
@@ -82,10 +83,20 @@ You need Node.js 24 or newer. Older ones fail in confusing ways.
 
 1. Its "Done when" holds, and someone has looked at it in a browser.
 2. New rules have tests. Break the rule on purpose to see that a test notices.
-3. These are up to date, in the same change:
+3. `/security-review` in Claude Code has read the change, and what it found is fixed or explained in the pull request. Anything new that can be reached from outside goes through [docs/security-review.md](docs/security-review.md) too.
+4. These are up to date, in the same change:
    - `docs/phase-…`: the result, what was decided and why, what was left for later
    - `SPEC.md`, if what it does differs from what was planned
    - `docs/running.md`, if a setting or the way to run it changed
    - `docs/guide.md`, if people use something in another way
    - `README.md`, if it can do something new
    - This file, if a rule or folder changed
+
+## How changes reach `main`
+
+- Nobody pushes to `main`. GitHub refuses it.
+- Each step, fix or update gets a branch of its own, named for what it does, such as `phase-2-sends`.
+- A pull request brings it to `main` as one commit. Write its title and description as for a commit: a short title, then a list of what changed, as someone using the app would say it.
+- The checks have to pass first, and CodeQL must find nothing serious that is new.
+- Dependabot opens pull requests of its own. Read what changed before merging one.
+- A flaw goes in a private advisory, never in an issue. See [SECURITY.md](SECURITY.md).
