@@ -1,0 +1,25 @@
+# Keeps packages, the image and the checks up to date, once a month.
+# Known flaws don't wait for this: with security updates on in the repository's
+# settings, each one gets a pull request of its own as soon as it is known.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      # One pull request for everything that shouldn't break anything. Bigger
+      # changes come one at a time, because each needs a look.
+      small:
+        update-types: [minor, patch]
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: monthly
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
