@@ -86,12 +86,13 @@ function show(person: Person, { fields, ...type }: StoredType, entries = 0): Ent
   }
 }
 
-export const circumstances = (db: Db, person: Person, type?: StoredType) => ({
+export const circumstances = (db: Db, person: Person, type?: StoredType, sending = type?.sending ?? false) => ({
   before: type?.fields ?? [],
   types: person.types.map(each => each.id).filter(each => levelFor(person, each) !== 'none'),
   usedOptions: (field: StoredField) => usedOptions(db, type!.id, field),
   zone: person.brand.timeZone,
   languages: person.brand.languages,
+  sending,
 })
 
 /** Checks what isn't about fields. The key is made from the name unless it was chosen. */
@@ -178,7 +179,10 @@ export async function makeType({ db }: Tools, person: Person, input: TypeInput):
   needs(person, 'types')
   return save(db, async db => {
     const others = await listTypes(db, person.brand.id)
-    const { fields, problems } = await checkFields(input.fields, circumstances(db, person))
+    const { fields, problems } = await checkFields(
+      input.fields,
+      circumstances(db, person, undefined, input.sending ?? false),
+    )
     const language = await checkLanguage(db, person, input.language)
     const translations = checkTranslations(input.translations, person.brand.languages, 'translations')
     const channels = await checkChannels(db, person, input.channels)
@@ -213,7 +217,7 @@ export async function editType(
     const before = await findType(db, person, id, 'edit')
     const others = (await listTypes(db, person.brand.id)).filter(each => each.id !== id)
     const checked = change.fields
-      ? await checkFields(change.fields, circumstances(db, person, before))
+      ? await checkFields(change.fields, circumstances(db, person, before, change.sending ?? before.sending))
       : { fields: before.fields, problems: [] }
     // Links that point to this type can't say "self", because that is only for a new one.
     const fields = checked.fields.map(each =>

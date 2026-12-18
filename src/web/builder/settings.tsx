@@ -27,6 +27,7 @@ interface Props {
 export function Settings({
   field,
   languages,
+  sharing,
   targets,
   onChange,
   onReplace,
@@ -35,6 +36,8 @@ export function Settings({
 }: Props & {
   /** Whether the type is written in several languages. */
   languages: boolean
+  /** Whether anything of the place is sent. */
+  sharing: boolean
   targets: Target[]
   onReplace: (field: Field) => void
   onUseAsTitle: () => void
@@ -129,6 +132,14 @@ export function Settings({
               hint={t('field.perLanguageHint')}
               checked={field.perLanguage}
               onChange={perLanguage => onChange({ perLanguage })}
+            />
+          )}
+          {sharing && (
+            <SwitchRow
+              label={t('field.shared')}
+              hint={t('field.sharedHint')}
+              checked={field.shared}
+              onChange={shared => onChange({ shared })}
             />
           )}
           <SwitchRow

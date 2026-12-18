@@ -36,6 +36,8 @@ const put = (db: Database, name: string, value: unknown = {}) =>
 /** Makes it an install from before these migrations, without their tables. */
 async function goBack(db: Database, tables: (keyof Tables)[], names: string[]) {
   // The home screens, the settings, the languages, the translations and sending came after history, so they go first.
+  if (names.includes('0015-sends'))
+    for (const table of ['send_files', 'sends'] as const) await db.schema.dropTable(table).execute()
   if (names.includes('0014-sending')) await dropSending(db)
   if (names.includes('0013-translations')) await dropTranslations(db)
   if (names.includes('0012-languages')) await dropLanguages(db)
@@ -62,7 +64,7 @@ async function dropLanguages(db: Database) {
   for (const column of ofLanguages) await db.schema.alterTable('types').dropColumn(column).execute()
 }
 const ofSettings = ['color', 'logo', 'versions', 'marker'] as const
-const ofHome = ['0010-home', '0011-settings', '0012-languages', '0013-translations', '0014-sending']
+const ofHome = ['0010-home', '0011-settings', '0012-languages', '0013-translations', '0014-sending', '0015-sends']
 /** Sets up an install on a database from before the settings, which the code of today can't read without their columns. */
 async function setUpOld(db: Database) {
   const brands = () => db.schema.alterTable('brands')
@@ -404,7 +406,7 @@ onBothEngines('an install from before there was a history', db => {
       .filter(
         each =>
           !/^(kysely|sqlite)_/.test(each) &&
-          ![...ofHistory, 'homes', 'languages', 'channels', 'releases'].includes(each),
+          ![...ofHistory, 'homes', 'languages', 'channels', 'releases', 'sends', 'send_files'].includes(each),
       )
     const everything = async () => {
       const all: Record<string, unknown[]> = {}

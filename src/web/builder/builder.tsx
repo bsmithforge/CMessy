@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { can } from '../../shared/access.ts'
 import { type Problem, Refused } from '../../shared/errors.ts'
 import { makeKey } from '../../shared/keys.ts'
+import { sharedFirst } from '../../shared/sending.ts'
 import { type EntryType, type Field, type Kind, kinds, most } from '../../shared/types.ts'
 import { queries, refreshAccess, send } from '../api.ts'
 import { Button } from '../parts/button.tsx'
@@ -56,6 +57,8 @@ export function Builder({
   // What was last saved. Someone else's later changes don't replace what is being typed here.
   const [saved, setSaved] = useState(type)
   const [draft, setDraft] = useState(start)
+  // Fields only say whether they go out once something in the place is sent.
+  const sharing = draft.sending || types.some(each => each.sending)
   const [open, setOpen] = useState<string>()
   const [guessPlural, setGuessPlural] = useState(!start.plural)
   const form = useRef<HTMLFormElement>(null)
@@ -106,7 +109,7 @@ export function Builder({
     change({ fields: draft.fields.map(each => (each.id === field.id ? { ...each, ...more } : each)) })
   const nameOf = (field: string) => form.current?.querySelector<HTMLElement>(`[data-field="${field}"] input`)
   const add = (kind: Kind) => {
-    const field = newField(kind)
+    const field = newField(kind, { shared: sharedFirst(kind, draft.sending) })
     goTo(
       () => {
         setFields([...shown, field])
@@ -207,6 +210,7 @@ export function Builder({
               <Settings
                 field={field}
                 languages={draft.languages}
+                sharing={sharing}
                 targets={targets}
                 onChange={more => changeField(field, more)}
                 onReplace={next => change({ fields: draft.fields.map(each => (each.id === field.id ? next : each)) })}

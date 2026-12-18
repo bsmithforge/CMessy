@@ -25,6 +25,7 @@ import {
   changeEntry,
   findEntry,
   findOnce,
+  type Held,
   linksTo,
   nameEntries,
   type StoredEntry,
@@ -164,17 +165,9 @@ export function show(
   const values: Values = {}
   const last: Entry['last'] = {}
   const note = lasts.get('')
-  for (const { id, key, kind, hidden, running, perLanguage } of type.fields) {
-    // Another language keeps what a field said there when it stopped varying, which isn't shown meanwhile.
-    const place = placeOf({ kind, perLanguage })
-    const value =
-      kind === 'link'
-        ? linkValue(entry.links[id], seen)
-        : kind === 'file'
-          ? entry.files[id]
-          : place === 'texts'
-            ? entry.texts[id]
-            : (place === 'versions' ? entry.own : entry.shared)[id]
+  for (const field of type.fields) {
+    const { id, key, kind, hidden, running } = field
+    const value = kind === 'link' ? linkValue(entry.links[id], seen) : storedValue(field, entry)
     if (hidden) continue
     if (value !== undefined) values[key] = value
     if (running && lasts.has(id)) last[key] = lasts.get(id)!
@@ -204,6 +197,19 @@ export function show(
     changed: entry.changed,
     ...(entry.trashed ? { trashed: entry.trashed } : {}),
   }
+}
+
+/** What a field of the type holds, as it is stored: the IDs of what it links to, and of its files. */
+export function storedValue(field: StoredType['fields'][number], entry: Held): unknown {
+  // Another language keeps what a field said there when it stopped varying, which isn't shown meanwhile.
+  const place = placeOf(field)
+  return field.kind === 'link'
+    ? entry.links[field.id]
+    : field.kind === 'file'
+      ? entry.files[field.id]
+      : place === 'texts'
+        ? entry.texts[field.id]
+        : (place === 'versions' ? entry.own : entry.shared)[field.id]
 }
 
 /** The entries a field links to. Those this person can't see are mentioned together, as "other". */

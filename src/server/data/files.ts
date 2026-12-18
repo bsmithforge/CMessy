@@ -48,6 +48,7 @@ const isUsed = ({ or, exists, selectFrom }: From) =>
     exists(selectFrom('file_uses').select('file_id').whereRef('file_uses.file_id', '=', 'files.id')),
     exists(selectFrom('log_files').select('file_id').whereRef('log_files.file_id', '=', 'files.id')),
     exists(selectFrom('revision_files').select('file_id').whereRef('revision_files.file_id', '=', 'files.id')),
+    exists(selectFrom('send_files').select('file_id').whereRef('send_files.file_id', '=', 'files.id')),
     exists(selectFrom('brands').select('logo').whereRef('brands.logo', '=', 'files.id')),
   ])
 
@@ -101,7 +102,15 @@ export async function openable(db: Database, brand: string, ids: string[], eyes:
         .whereRef('revision_files.file_id', '=', 'files.id')
         .where('revision_files.field_id', 'not in', some(hidden))
         .where('entries.type_id', 'in', some(edited))
-      return or([and([not(isUsed(from)), mine]), exists(inFields), exists(inLogs), exists(inHistory)])
+      // What went out is no secret to those who see where it went from.
+      const inSends = selectFrom('send_files')
+        .innerJoin('sends', 'sends.id', 'send_files.send_id')
+        .innerJoin('entries', 'entries.id', 'sends.entry_id')
+        .select('send_files.file_id')
+        .whereRef('send_files.file_id', '=', 'files.id')
+        .where('entries.type_id', 'in', some(seen))
+        .where(({ or, eb }) => or([eb('entries.trashed_at', 'is', null), eb('entries.type_id', 'in', some(edited))]))
+      return or([and([not(isUsed(from)), mine]), exists(inFields), exists(inLogs), exists(inHistory), exists(inSends)])
     })
     .execute()
   return rows.map(each => each.id)
@@ -190,10 +199,21 @@ export async function usesOf(db: Database, file: string): Promise<Use[]> {
     .where('revision_files.file_id', '=', file)
     .orderBy('entries.id', 'desc')
     .execute()
+  const inSends = await db
+    .selectFrom('send_files')
+    .innerJoin('sends', 'sends.id', 'send_files.send_id')
+    .innerJoin('entries', 'entries.id', 'sends.entry_id')
+    .select(['entries.id as entry', 'entries.type_id as type', 'entries.trashed_at'])
+    .distinct()
+    .where('send_files.file_id', '=', file)
+    .orderBy('entries.id', 'desc')
+    .execute()
   return [
     ...inFields.map(each => ({ ...each, removed: false, past: false })),
     ...inLogs.map(({ removed_at, ...each }) => ({ ...each, removed: removed_at !== null, past: false })),
     ...inHistory.map(each => ({ ...each, removed: false, past: true })),
+    // Something that went out had it, which is in the past too.
+    ...inSends.map(each => ({ ...each, field: null, removed: false, past: true })),
   ].map(({ trashed_at, ...each }) => ({ ...each, trashed: trashed_at !== null }))
 }
 
@@ -230,6 +250,8 @@ export async function giveUpFile(db: Database, id: string) {
   await db.deleteFrom('file_uses').where('file_id', '=', id).execute()
   await db.deleteFrom('log_files').where('file_id', '=', id).execute()
   await db.deleteFrom('revision_files').where('file_id', '=', id).execute()
+  // What went out still describes it, and says it was removed.
+  await db.deleteFrom('send_files').where('file_id', '=', id).execute()
   await db.updateTable('brands').set({ logo: null }).where('logo', '=', id).execute()
   await db.updateTable('files').set({ remove_at: new Date().toISOString() }).where('id', '=', id).execute()
 }
@@ -264,7 +286,7 @@ export async function settle(db: Database, files: Iterable<string>, how: LetGo) 
   }
 }
 
-/** The files that an entry uses, in its fields, its log and its history. */
+/** The files that an entry uses, in its fields, its log, its history and what it sent. */
 export async function filesOf(db: Database, entry: string): Promise<string[]> {
   const inFields = await db.selectFrom('file_uses').select('file_id').where('entry_id', '=', entry).execute()
   const inLog = await db
@@ -279,7 +301,13 @@ export async function filesOf(db: Database, entry: string): Promise<string[]> {
     .select('revision_files.file_id')
     .where('revisions.entry_id', '=', entry)
     .execute()
-  return [...inFields, ...inLog, ...inHistory].map(each => each.file_id)
+  const inSends = await db
+    .selectFrom('send_files')
+    .innerJoin('sends', 'sends.id', 'send_files.send_id')
+    .select('send_files.file_id')
+    .where('sends.entry_id', '=', entry)
+    .execute()
+  return [...inFields, ...inLog, ...inHistory, ...inSends].map(each => each.file_id)
 }
 
 /** Replaces the files in some fields of an entry. */

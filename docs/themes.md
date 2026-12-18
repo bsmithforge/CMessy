@@ -123,7 +123,8 @@ To change more than colours, find a part by its name:
 | `line` | A line that leads to an entry: in a table, on the home screen and in search results |
 | `tab` | A view above a list. The one you see has `aria-current="page"` |
 | `languages` | The languages above an entry and its history, for types that use them. The one you see has `aria-current="page"` |
-| `send-grid` | Where an entry goes, for types that send: a row for each language and a column for each channel. What each cell says is in its `data-label`: `due`, `planned`, `not_going`, `no_text` or `to_do` |
+| `send-grid` | Where an entry goes, for types that send: a row for each language and a column for each channel. What each cell says is in its `data-label`: `due`, `planned`, `changed`, `sent`, `not_going`, `no_text` or `to_do` |
+| `send` | One time a cell went out, in the list inside the cell |
 | `dialog-content`, `dialog-header`, `dialog-title`, `dialog-description`, `dialog-footer`, `dialog-close`, `dialog-backdrop` | A window above the rest, its parts, the button that closes it, and what dims the page behind it |
 | `dropdown-menu-content`, `dropdown-menu-item`, `dropdown-menu-radio-item`, `dropdown-menu-checkbox-item`, `dropdown-menu-label`, `dropdown-menu-separator` | A menu that a button opens. The line that is pointed at has the focus |
 | `popover`, `option` | Suggestions while typing, and small boxes in a text. The option that is pointed at has `data-highlighted` or `aria-selected="true"` |

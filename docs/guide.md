@@ -41,6 +41,10 @@ For things that go somewhere, such as posts for a blog and social networks, turn
 
 - **Each entry shows where it goes:** a row for each language and a column for each channel. Each cell says what is next: **To do**, **No text yet**, **Planned 16 Dec**, **Due since 16 Dec**, or **Not going**. Something **on hold** never goes out, whatever its plan says.
 - **Choose a cell** to plan a day, with a time if you like, to hold it, or to say it isn't going there. You can also write text for that channel alone, when it should say something else than the entry.
+- **Mark sent** once you posted it. It keeps an exact copy of what went out, with its pictures, so you can always see what people saw. **Another time, a link or a note** records when it really went, and where it can be seen. If you made a mistake, **Undo** is right there, and **Remove** works later too.
+- **The cell then says Sent 12 Dec,** or how many times it went. If the text changes after that, it says **Changed since sent**, so you know to post it again.
+- **Copy for posting** copies the text for that channel, with its formatting where the channel takes it, ready to paste.
+- **What goes out** is every field marked **Shared**. Fields of a type that sends start shared, apart from email and phone. Turn it on for what other entries should bring along too, such as the name of a post's author, and off for anything private.
 - **A channel you add later** is only for entries added from then on, unless you tick **Also for the entries that are here already**. Any entry can still get another channel with **Also send to**.
 - **Settings** lists the channels. A channel can take only some languages, such as a page in French, and only plain text. Removing one hides it everywhere, with everything planned for it, until you bring it back.
 - **Who may plan** is a permission of its own, **Plan, hold and record sends**. Writing text for a channel is writing, so it takes the right to change that type's entries.

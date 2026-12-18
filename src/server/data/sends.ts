@@ -1,0 +1,163 @@
+// Each time a release went out, with an exact copy of what went.
+
+import type { Copy, Missing, Plan, Send } from '../../shared/sending.ts'
+import type { Database } from './database.ts'
+import { settle } from './files.ts'
+import { newId } from './ids.ts'
+import { readJson } from './tables.ts'
+
+/** A send as it is stored, with its language as a key. See languages.ts. */
+export interface StoredSend extends Send {
+  entry: string
+  fingerprint: string
+  /** The plan that recording it cleared. */
+  cleared: Plan | null
+}
+
+const all = (db: Database) =>
+  db
+    .selectFrom('sends')
+    .innerJoin('users as adder', 'adder.id', 'sends.added_by')
+    .innerJoin('users as changer', 'changer.id', 'sends.changed_by')
+    .select(['sends.id', 'sends.entry_id', 'sends.language', 'sends.channel_id', 'sends.at', 'sends.link'])
+    .select(['sends.note', 'sends.copy', 'sends.fingerprint', 'sends.missing', 'sends.planned_on', 'sends.planned_at'])
+    .select(['sends.marker', 'sends.added_at', 'sends.changed_at'])
+    .select(['adder.id as adder_id', 'adder.name as adder_name', 'changer.id as changer_id'])
+    .select('changer.name as changer_name')
+    .orderBy('sends.at', 'desc')
+    .orderBy('sends.id', 'desc')
+
+type Row = Awaited<ReturnType<ReturnType<typeof all>['execute']>>[number]
+
+async function readAll(db: Database, rows: Row[]): Promise<StoredSend[]> {
+  const ids = rows.map(each => each.id)
+  const kept = ids.length
+    ? await db.selectFrom('send_files').select(['send_id', 'file_id']).where('send_id', 'in', ids).execute()
+    : []
+  return rows.map(each => ({
+    id: each.id,
+    entry: each.entry_id,
+    language: each.language,
+    channel: each.channel_id,
+    at: each.at,
+    link: each.link,
+    note: each.note,
+    missing: readJson(each.missing),
+    copy: readJson(each.copy),
+    kept: kept.filter(file => file.send_id === each.id).map(file => file.file_id),
+    marker: each.marker,
+    added: { at: each.added_at, by: { id: each.adder_id, name: each.adder_name } },
+    changed: { at: each.changed_at, by: { id: each.changer_id, name: each.changer_name } },
+    fingerprint: each.fingerprint,
+    cleared: each.planned_on ? { day: each.planned_on, ...(each.planned_at ? { at: each.planned_at } : {}) } : null,
+  }))
+}
+
+/** The sends of one cell, the newest first. */
+export const readSends = async (db: Database, entry: string, language: string, channel: string) =>
+  readAll(
+    db,
+    await all(db)
+      .where('sends.entry_id', '=', entry)
+      .where('sends.language', '=', language)
+      .where('sends.channel_id', '=', channel)
+      .execute(),
+  )
+
+export async function findSend(db: Database, brand: string, id: string): Promise<StoredSend | undefined> {
+  const rows = await all(db).where('sends.brand_id', '=', brand).where('sends.id', '=', id).execute()
+  return (await readAll(db, rows))[0]
+}
+
+/** How many times each cell of an entry was sent, and the fingerprint of the last. */
+export async function sentFrom(db: Database, entry: string) {
+  const rows = await db
+    .selectFrom('sends')
+    .select(['language', 'channel_id', 'at', 'fingerprint'])
+    .where('entry_id', '=', entry)
+    .orderBy('at', 'desc')
+    .orderBy('id', 'desc')
+    .execute()
+  const cells = new Map<
+    string,
+    { language: string; channel: string; times: number; last: string; fingerprint: string }
+  >()
+  for (const { language, channel_id, at, fingerprint } of rows) {
+    const key = `${language} ${channel_id}`
+    const cell = cells.get(key)
+    if (cell) cell.times++
+    else cells.set(key, { language, channel: channel_id, times: 1, last: at, fingerprint })
+  }
+  return [...cells.values()]
+}
+
+export interface NewSend {
+  entry: string
+  language: string
+  channel: string
+  at: string
+  link: string | null
+  note: string
+  copy: Copy
+  fingerprint: string
+  missing: Missing[]
+  cleared: Plan | null
+  /** Those in the copy that are still there to keep. */
+  files: string[]
+}
+
+export async function addSend(db: Database, brand: string, send: NewSend, by: string) {
+  const id = newId()
+  const now = new Date().toISOString()
+  await db
+    .insertInto('sends')
+    .values({
+      id,
+      brand_id: brand,
+      entry_id: send.entry,
+      language: send.language,
+      channel_id: send.channel,
+      at: send.at,
+      link: send.link,
+      note: send.note,
+      copy: JSON.stringify(send.copy),
+      fingerprint: send.fingerprint,
+      missing: JSON.stringify(send.missing),
+      planned_on: send.cleared?.day ?? null,
+      planned_at: send.cleared?.at ?? null,
+      marker: 1,
+      added_by: by,
+      added_at: now,
+      changed_by: by,
+      changed_at: now,
+    })
+    .execute()
+  if (send.files.length)
+    await db
+      .insertInto('send_files')
+      .values(send.files.map(file => ({ brand_id: brand, send_id: id, file_id: file })))
+      .execute()
+  return id
+}
+
+/** Returns false when someone else changed it first. */
+export async function changeSend(
+  db: Database,
+  id: string,
+  { at, link, note, marker }: Pick<Send, 'at' | 'link' | 'note' | 'marker'>,
+  by: string,
+) {
+  const { numUpdatedRows } = await db
+    .updateTable('sends')
+    .set({ at, link, note, marker: marker + 1, changed_by: by, changed_at: new Date().toISOString() })
+    .where('id', '=', id)
+    .where('marker', '=', marker)
+    .executeTakeFirst()
+  return numUpdatedRows > 0n
+}
+
+/** Its files are let go of, unless something else keeps them. */
+export async function deleteSend(db: Database, { id, kept }: StoredSend, by: string) {
+  await db.deleteFrom('sends').where('id', '=', id).execute()
+  await settle(db, kept, { by })
+}

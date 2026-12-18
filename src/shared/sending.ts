@@ -2,7 +2,9 @@
 
 import { type Access, atLeast, can, type Level } from './access.ts'
 import { localTime } from './fields/date.ts'
+import type { FileInfo } from './files.ts'
 import type { Translations } from './translations.ts'
+import type { Field, Option } from './types.ts'
 
 export interface Channel {
   id: string
@@ -51,6 +53,76 @@ export interface Release {
   /** 0 for a cell that nobody has changed yet. */
   marker: number
   changed?: { at: string; by: { id: string; name: string } }
+  /** Once it was sent. */
+  sent?: Sent
+}
+
+/** What the sends of a cell come to. */
+export interface Sent {
+  times: number
+  /** When the last one went out. */
+  last: string
+  /** Whether what would go out now differs from what the last one copied. */
+  changed: boolean
+}
+
+/** A field as it went out, with what is needed to show it: its name then, and the options it used. */
+export interface CopiedField extends Pick<Field, 'id' | 'key' | 'name' | 'kind' | 'unit' | 'many'> {
+  options?: Option[]
+  /** As it was stored: the IDs of options, entries and files. */
+  value: unknown
+}
+
+/** An entry that what went out linked to. One whose type shares nothing has only its ID. */
+export interface CopiedEntry {
+  id: string
+  /** Left out for those who can't see its type. */
+  type?: string
+  title?: string
+  fields: CopiedField[]
+}
+
+/** An exact copy of what went out. */
+export interface Copy {
+  /** The shared fields that had something, in the language it went out in. */
+  fields: CopiedField[]
+  /** The channel's own text, when it had one. */
+  text?: string
+  linked: CopiedEntry[]
+  /** As they were described then. */
+  files: Omit<FileInfo, 'translations' | 'added'>[]
+}
+
+/** A required field that was empty. */
+export interface Missing {
+  id: string
+  name: string
+}
+
+/** One time a release went out. */
+export interface Send {
+  id: string
+  language: string
+  channel: string
+  at: string
+  /** Where it can be seen, such as the post itself. */
+  link: string | null
+  note: string
+  missing: Missing[]
+  copy: Copy
+  /** The files of the copy that are still kept. One that was removed for good is only described. */
+  kept: string[]
+  marker: number
+  added: { at: string; by: { id: string; name: string } }
+  changed: { at: string; by: { id: string; name: string } }
+}
+
+/** What a cell would send now, for posting it by hand: the title first, then each text. */
+export interface Post {
+  /** Whether the channel takes formatted text. */
+  formatted: boolean
+  /** Formatted text is Markdown, and any other is plain. */
+  parts: { markdown: boolean; text: string }[]
 }
 
 export interface Grid {
@@ -88,16 +160,21 @@ export const isDue = ({ day, at }: Plan, zone: string, now = new Date()) =>
 
 /** What a cell says. The first that applies wins. Something on hold is never due. */
 export interface Label {
-  is: 'not_going' | 'due' | 'planned' | 'no_text' | 'to_do'
+  is: 'not_going' | 'due' | 'planned' | 'changed' | 'sent' | 'no_text' | 'to_do'
   planned?: Plan
+  sent?: Pick<Sent, 'times' | 'last'>
   hold: boolean
 }
 
 export function labelOf(
-  { going, planned, hold, text }: Release,
+  { going, planned, hold, text, sent }: Release,
   { written, zone, now = new Date() }: { written: boolean; zone: string; now?: Date },
 ): Label {
-  if (!going) return { is: 'not_going', hold: false }
-  if (planned) return { is: !hold && isDue(planned, zone, now) ? 'due' : 'planned', planned, hold }
+  if (!going && !sent) return { is: 'not_going', hold: false }
+  if (going && planned) return { is: !hold && isDue(planned, zone, now) ? 'due' : 'planned', planned, hold }
+  if (sent) return { is: sent.changed ? 'changed' : 'sent', sent: { times: sent.times, last: sent.last }, hold }
   return { is: written || text ? 'to_do' : 'no_text', hold }
 }
+
+/** A new field goes out with a send if its type sends, apart from ways to reach someone. */
+export const sharedFirst = (kind: Field['kind'], sending: boolean) => sending && kind !== 'email' && kind !== 'phone'

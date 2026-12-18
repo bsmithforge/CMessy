@@ -5,6 +5,7 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { localTime, momentAt } from '../../shared/fields/date.ts'
 import type { Channel, Label, Release } from '../../shared/sending.ts'
+import type { EntryType } from '../../shared/types.ts'
 import { isAbout, queries, send } from '../api.ts'
 import { Button } from '../parts/button.tsx'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../parts/dialog.tsx'
@@ -16,9 +17,11 @@ import { Textarea } from '../parts/textarea.tsx'
 import { useMe } from '../screens/shell.tsx'
 import { formatTime, languageName } from '../text/format.ts'
 import { channelName } from './channels.tsx'
+import { CopyForPosting, MarkSent, SendList } from './sends.tsx'
 
 export function Cell({
   entry,
+  type,
   channel,
   release,
   label,
@@ -28,6 +31,7 @@ export function Cell({
   mayWrite,
 }: {
   entry: string
+  type: EntryType
   channel: Channel
   release: Release
   label: Label
@@ -62,14 +66,25 @@ export function Cell({
           <DialogTitle className="pe-8 leading-snug break-words">{title}</DialogTitle>
         </DialogHeader>
         {open && (
-          <Plan
-            entry={entry}
-            channel={channel}
-            release={release}
-            mayPlan={mayPlan}
-            mayWrite={mayWrite}
-            onDone={() => setOpen(false)}
-          />
+          <div className="flex flex-col gap-5">
+            {mayPlan && <MarkSent entry={entry} type={type} channel={channel} release={release} />}
+            <SendList entry={entry} type={type} channel={channel} release={release} mayPlan={mayPlan} />
+            <CopyForPosting entry={entry} type={type} channel={channel} release={release} />
+            {(mayPlan || mayWrite) && (
+              <div className="border-t pt-4">
+                {/* Marking it sent clears its plan, so the form starts again from what is there now. */}
+                <Plan
+                  key={release.marker}
+                  entry={entry}
+                  channel={channel}
+                  release={release}
+                  mayPlan={mayPlan}
+                  mayWrite={mayWrite}
+                  onDone={() => setOpen(false)}
+                />
+              </div>
+            )}
+          </div>
         )}
       </DialogContent>
     </Dialog>
@@ -189,7 +204,7 @@ function Plan({
       )}
       {release.changed && (
         <p className="text-sm text-muted-foreground">
-          {t('sending.changed', { name: release.changed.by.name, when: formatTime(release.changed.at) })}
+          {t('sending.changedBy', { name: release.changed.by.name, when: formatTime(release.changed.at) })}
         </p>
       )}
       <ProblemText error={save.error} />

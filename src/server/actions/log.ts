@@ -44,6 +44,7 @@ const fieldsOf = ({ fields }: StoredType, { extra }: StoredEntry): (Field & { ca
   ...extra.map(each => ({
     ...{ key: '', title: false, help: '', required: false, inList: false, hidden: false, many: true },
     perLanguage: false,
+    shared: false,
     ...each,
     called: each.id,
   })),

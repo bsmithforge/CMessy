@@ -62,6 +62,7 @@ export const newField = (kind: Kind, more: Partial<Field> = {}): Field => ({
   inList: false,
   hidden: false,
   perLanguage: variesFirst(kind),
+  shared: false,
   ...startOf(kind),
   ...more,
 })

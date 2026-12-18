@@ -14,7 +14,7 @@ import { changes, type Home, type RecentChange, type Widget } from '../../shared
 import type { Languages } from '../../shared/languages.ts'
 import type { Log, LogItem } from '../../shared/log.ts'
 import type { Invitation, LinkPurpose, Member, NewLink, Session } from '../../shared/people.ts'
-import type { Channel, Grid, Release } from '../../shared/sending.ts'
+import type { Channel, Copy, Grid, Post, Release, Send } from '../../shared/sending.ts'
 import type { Theme } from '../../shared/themes.ts'
 import type { Conversion, EntryType, Field } from '../../shared/types.ts'
 import type { EntryList, ExtraPart, Shape, View } from '../../shared/views.ts'
@@ -119,6 +119,7 @@ const field = named<Field>()(
     hidden: z.boolean().describe('Removed from entries, with its values kept'),
     running: z.boolean().optional().describe('Each new value is added with its date'),
     perLanguage: z.boolean().describe('Whether each language has its own value'),
+    shared: z.boolean().describe('Whether it goes out with what is sent'),
     translations: translations.optional(),
     default: z.unknown().optional().describe('What a new entry starts with'),
     options: z
@@ -449,6 +450,85 @@ export const release = named<Release>()(
     text: text.nullable().describe("Text of its own for this channel. Without it, the channel takes the entry's"),
     marker: count.describe('0 for a cell that nobody has changed yet'),
     changed: z.strictObject({ at: text, by }).optional(),
+    sent: z
+      .strictObject({
+        times: count,
+        last: time.describe('When the last one went out'),
+        changed: z.boolean().describe('Whether what would go out now differs from what the last one copied'),
+      })
+      .optional()
+      .describe('Once it was sent'),
+  }),
+)
+const copiedField = z
+  .strictObject({
+    id,
+    key: text,
+    name: text.describe('As it was called then, in that language'),
+    kind,
+    unit: text.optional(),
+    many: z.boolean().optional(),
+    options: z
+      .array(z.strictObject({ id, name: text, hidden: z.boolean() }))
+      .optional()
+      .describe('Those it used, as they were called'),
+    value: z.unknown().describe('As it was stored: the IDs of options, entries and files'),
+  })
+  .meta({ id: 'CopiedField' })
+const copy = named<Copy>()(
+  'Copy',
+  z.strictObject({
+    fields: z.array(copiedField).describe('The shared fields that had something'),
+    text: text.optional().describe("The channel's own text, when it had one"),
+    linked: z
+      .array(
+        z.strictObject({
+          id,
+          type: id.optional().describe("Left out for those who can't see its type"),
+          title: text.optional(),
+          fields: z.array(copiedField),
+        }),
+      )
+      .describe('What the entries it linked to said. One whose type shares nothing has only its ID'),
+    files: z
+      .array(
+        z.strictObject({
+          id,
+          name: text,
+          type: text,
+          size: count,
+          width: count.optional(),
+          height: count.optional(),
+          description: text,
+        }),
+      )
+      .describe('As they were described then'),
+  }),
+)
+export const send = named<Send>()(
+  'Send',
+  z.strictObject({
+    id,
+    language: text.describe('The code of a language'),
+    channel: id,
+    at: time.describe('When it went out'),
+    link: text.nullable().describe('Where it can be seen'),
+    note: text,
+    missing: z.array(z.strictObject({ id, name: text })).describe('The required fields that were empty'),
+    copy,
+    kept: z.array(id).describe('The files of the copy that are still kept. Any other was removed for good'),
+    marker,
+    added: trace,
+    changed: trace,
+  }),
+)
+export const post = named<Post>()(
+  'Post',
+  z.strictObject({
+    formatted: z.boolean().describe('Whether the channel takes formatted text'),
+    parts: z
+      .array(z.strictObject({ markdown: z.boolean().describe('Formatted text, as Markdown'), text }))
+      .describe('The title first, then each text'),
   }),
 )
 export const grid = named<Grid>()(

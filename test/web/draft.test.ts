@@ -30,7 +30,7 @@ test('temporary IDs and empty settings are not sent', () => {
       newField('choices', { name: 'Moods', options: [calm, saved], default: [calm.id, 'abc'] }),
       newField('toggle', { id: 'kept', key: 'on', name: 'On', default: false, running: false }),
       newField('toggle', { name: 'In', running: true }),
-    ).map(({ help, required, inList, hidden, title, ...rest }) => rest),
+    ).map(({ help, required, inList, hidden, title, shared, ...rest }) => rest),
   ).toEqual([
     { name: 'Size', kind: 'number', unit: 'kg', default: 13.1, perLanguage: false },
     { name: 'Size', kind: 'number', default: 'many', perLanguage: false },
