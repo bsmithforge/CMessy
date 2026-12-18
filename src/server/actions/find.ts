@@ -23,24 +23,35 @@ import {
   type Part,
   type Shape,
   testsOf,
+  writtenPart,
 } from '../../shared/views.ts'
 import { levelFor, type Person } from '../access.ts'
 import type { Database } from '../data/database.ts'
 import { nameEntries, readMany, type StoredEntry, searchTitles } from '../data/entries.ts'
 import { describeFiles } from '../data/files.ts'
-import { type Around, type Asked, type Column, findEntries, findValues, findWords } from '../data/find.ts'
+import { type Around, type Asked, type Column, findEntries, findValues, findWords, otherWords } from '../data/find.ts'
+import { optionsWith } from '../data/find-parts.ts'
+import { inMain } from '../data/languages.ts'
 import { itemsWith, lastOf } from '../data/log.ts'
 import { extrasOf, peopleOf } from '../data/parts.ts'
 import { listTypes, type StoredType } from '../data/types.ts'
 import type { Tools } from '../tools.ts'
-import { filesOf, linksOf, seenTypes, show } from './entries.ts'
+import { filesOf, inOther, languageIn, linksOf, otherThanFirst, partIn, seenTypes, show } from './entries.ts'
 import { type Page, readPage, writePlace, wrongPlace } from './page.ts'
 import { findType } from './types.ts'
 
-const around = (person: Person): Around => {
+const around = (person: Person, at = inMain): Around => {
   const zone = person.brand.timeZone
   const today = startValue({ kind: 'date', default: 'now' }, zone) as string
-  return { brand: person.brand.id, zone, today, seen: seenTypes(person), languages: person.brand.languages }
+  const language = otherThanFirst(at)
+  return {
+    brand: person.brand.id,
+    zone,
+    today,
+    seen: seenTypes(person),
+    languages: person.brand.languages,
+    ...(language ? { language } : {}),
+  }
 }
 
 /** Fields that only some entries of a type have, the most common first. */
@@ -88,6 +99,13 @@ export async function checkShape(db: Database, person: Person, type: StoredType,
   const find = (ref: string, at: string): { part: Part; column: Column } | undefined => {
     if (ref === 'entry:noted')
       return { part: { ref, kind: 'last' }, column: { kind: 'last', place: 'log', key: '', order: [] } }
+    if (ref === writtenPart && type.languages) {
+      const varies = type.fields.filter(each => each.perLanguage).map(each => each.id)
+      return {
+        part: { ref, kind: 'language' },
+        column: { kind: 'language', place: 'fact', key: type.language, order: varies },
+      }
+    }
     if (isFact(ref)) {
       const key = { added: 'created_at', changed: 'changed_at', added_by: 'created_by', changed_by: 'changed_by' }
       const column = key[ref.slice('entry:'.length) as keyof typeof key]
@@ -120,12 +138,12 @@ export async function checkShape(db: Database, person: Person, type: StoredType,
       wrong(at, `There is no field called "${ref}".`, 'unknown_name')
       return undefined
     }
-    const { id, kind, options = [], perLanguage } = field
+    const { id, kind, options = [], perLanguage, title } = field
     const order = options.map(each => each.id)
-    return {
-      part: { ...field, ref: id },
-      column: { kind, place: perLanguage ? 'versions' : 'entries', key: id, order },
-    }
+    const column: Column = { kind, place: perLanguage ? 'versions' : 'entries', key: id, order }
+    if (perLanguage && type.languages) column.varies = true
+    if (title) column.title = true
+    return { part: { ...field, ref: id }, column }
   }
 
   const ids = shape.conditions
@@ -167,6 +185,8 @@ export async function checkShape(db: Database, person: Person, type: StoredType,
       }
     if (part.kind === 'person' && !(value as string[]).every(each => byName.includes(each)))
       wrong(`${at}.value`, 'There is no such person here.')
+    if (part.kind === 'language' && !(value as string[]).every(each => person.brand.languages.includes(each)))
+      wrong(`${at}.value`, 'There is no such language here.')
     checked.push({ field: part.ref, is, value })
     // The short text that values are compared with.
     const short = is === 'is' || is === 'starts_with'
@@ -205,24 +225,23 @@ export async function checkShape(db: Database, person: Person, type: StoredType,
 export async function entriesOf(
   { db }: Tools,
   person: Person,
-  { type: id, trashed, text, shape, ...page }: Page & { type: string; trashed: boolean; text: string; shape: Shape },
+  {
+    type: id,
+    trashed,
+    text,
+    shape,
+    language,
+    ...page
+  }: Page & { type: string; trashed: boolean; text: string; shape: Shape; language?: string | undefined },
 ): Promise<EntryList> {
   const type = await findType(db, person, id, trashed ? 'edit' : 'view')
+  const at = languageIn(person, type, language)
   const { asked, linked } = await checkShape(db, person, type, shape)
-  const found = await findEntries(db, around(person), type, { ...asked, trashed, text }, readPage(page))
+  const found = await findEntries(db, around(person, at), type, { ...asked, trashed, text }, readPage(page))
   if (!found) throw wrongPlace()
   const { rows, next, groups, total } = found
-  const entries = await showMany(
-    db,
-    person,
-    [type],
-    await readMany(
-      db,
-      person.brand.id,
-      rows.map(each => each.id),
-      false,
-    ),
-  )
+  const ids = rows.map(each => each.id)
+  const entries = await showMany(db, person, [type], await readMany(db, person.brand.id, ids, false, at), at)
   const items = rows.flatMap(({ id, group }) => {
     const entry = entries.find(each => each.id === id)
     return entry ? [{ ...entry, ...(asked.group ? { group } : {}) }] : []
@@ -230,19 +249,30 @@ export async function entriesOf(
   return { items, next: writePlace(next), groups, ...(total === undefined ? {} : { total }), linked }
 }
 
-/** Entries as this person may see them. */
-async function showMany(db: Database, person: Person, types: StoredType[], entries: StoredEntry[]): Promise<Entry[]> {
+/** Entries as this person may see them. In another language, they are all of one type. */
+async function showMany(
+  db: Database,
+  person: Person,
+  types: StoredType[],
+  entries: StoredEntry[],
+  at = inMain,
+): Promise<Entry[]> {
   const typeOf = (entry: StoredEntry) => types.find(each => each.id === entry.type)!
-  const targets = await nameEntries(db, person.brand.id, [
-    ...new Set(entries.flatMap(each => linksOf(typeOf(each), each))),
-  ])
+  const targets = await nameEntries(
+    db,
+    person.brand.id,
+    [...new Set(entries.flatMap(each => linksOf(typeOf(each), each)))],
+    otherThanFirst(at),
+  )
   const files = await describeFiles(
     db,
     entries.flatMap(each => filesOf(typeOf(each), each)),
   )
   const ids = entries.map(each => each.id)
   const lasts = await lastOf(db, person.brand.id, ids, seenTypes(person))
-  return entries.map(each => show(person, typeOf(each), each, { targets, files }, lasts.get(each.id)))
+  return entries.map(each =>
+    inOther(typeOf(each), each, show(person, typeOf(each), each, { targets, files }, lasts.get(each.id)), at),
+  )
 }
 
 /** The tags or the people to choose from in a condition. */
@@ -250,15 +280,16 @@ export async function valuesOf(
   { db }: Tools,
   person: Person,
   id: string,
-  { field, text }: { field: string; text: string },
+  { field, text, language }: { field: string; text: string; language?: string | undefined },
 ): Promise<{ value: string; name: string; entries: number }[]> {
   const type = await findType(db, person, id, 'view')
+  const at = languageIn(person, type, language)
   const shape: Shape = { match: 'all', conditions: [], sort: [{ field }], group: null, columns: null }
   const { column } = (await checkShape(db, person, type, shape)).asked.sort[0]!
   if (column.kind !== 'tags' && column.kind !== 'person')
     throw new Refused({ code: 'invalid_value', field: 'field', message: 'Only tags and people can be listed.' })
   const isPerson = column.kind === 'person'
-  const found = await findValues(db, around(person), id, column, { text: isPerson ? '' : text, limit: 50 })
+  const found = await findValues(db, around(person, at), id, column, { text: isPerson ? '' : text, limit: 50 })
   const people = isPerson ? await peopleOf(db, person.brand.id, id) : []
   return found
     .map(each => ({ ...each, name: isPerson ? (people.find(({ id }) => id === each.value)?.name ?? '') : each.value }))
@@ -284,13 +315,17 @@ export async function searchEntries(
     const type = types.find(each => each.id === entry.type)!
     return { entry, type, found: whereIn(type, entry, missingIn(entry.title, text), zone) }
   })
-  // Whatever isn't in the entry itself is in its log.
-  const left = items.filter(({ entry, found }) => !found && missingIn(entry.title, text).length)
-  const quotes = await fromLog(
+  // Whatever isn't in the entry itself is in another language of it, or in its log.
+  const left = items
+    .filter(({ entry, found }) => !found && missingIn(entry.title, text).length)
+    .map(({ entry, type }) => ({ entry, type, words: missingIn(entry.title, text) }))
+  const elsewhere = await fromLanguages(db, person, left)
+  const logged = await fromLog(
     db,
     person,
-    left.map(({ entry, type }) => ({ entry, type, words: missingIn(entry.title, text) })),
+    left.filter(each => !elsewhere.has(each.entry.id)),
   )
+  const quotes = new Map([...elsewhere, ...logged])
   return {
     items: items.map(({ entry: { id, type, title }, found = quotes.get(id) }) => ({
       ...{ id, type, title, trashed: false },
@@ -306,6 +341,54 @@ const missingIn = (title: string, text: string) =>
     .split(/\s+/)
     .filter(each => each && !plain(title).includes(each))
 
+/**
+ * What other languages of some entries say, where only they have the words someone looks for.
+ * Each language is read once, for all the entries that have the words in it.
+ */
+async function fromLanguages(
+  db: Database,
+  person: Person,
+  entries: { entry: Entry; type: StoredType; words: string[] }[],
+): Promise<Map<string, NonNullable<SearchResult['found']>>> {
+  const quotes = new Map<string, NonNullable<SearchResult['found']>>()
+  const some = entries.filter(each => each.type.languages)
+  const of = (id: string) => some.find(each => each.entry.id === id)!
+  const found = await otherWords(
+    db,
+    some.map(each => each.entry.id),
+    [...new Set(some.flatMap(each => each.words))],
+  )
+  // Only what is shown: languages of the place, in fields that vary now.
+  const shown = found.filter(
+    ({ entry, language, field }) =>
+      person.brand.languages.includes(language) &&
+      of(entry).type.fields.some(each => each.id === field && each.perLanguage && !each.hidden),
+  )
+  for (const language of person.brand.languages) {
+    const ids = [...new Set(shown.filter(each => each.language === language).map(each => each.entry))]
+    const left = ids.filter(each => !quotes.has(each))
+    if (!left.length) continue
+    // Fields have IDs of their own, so those of several types can be read together.
+    const varies = left.flatMap(id =>
+      of(id)
+        .type.fields.filter(each => each.perLanguage)
+        .map(each => each.id),
+    )
+    const at = { key: language, varies }
+    for (const stored of await readMany(db, person.brand.id, left, true, at)) {
+      const { type, words } = of(stored.id)
+      const [own, mine] = partIn(type, stored, at)
+      const title = type.fields.find(each => each.title)
+      const called = title ? String(mine.own[title.id] ?? '') : ''
+      const quote = words.some(each => plain(called).includes(each))
+        ? { field: title!.name, text: called }
+        : whereIn(own, show(person, own, mine, { targets: [], files: [] }), words, person.brand.timeZone)
+      if (quote) quotes.set(stored.id, { ...quote, language })
+    }
+  }
+  return quotes
+}
+
 /** What the logs of some entries say about the words someone looks for. */
 async function fromLog(
   db: Database,
@@ -316,9 +399,7 @@ async function fromLog(
   if (!entries.length) return quotes
   const words = [...new Set(entries.flatMap(each => each.words))]
   const running = entries.flatMap(({ type }) => type.fields.filter(each => each.running && !each.hidden))
-  const options = running.flatMap(field =>
-    (field.options ?? []).filter(each => words.some(word => plain(each.name).includes(word))).map(each => each.id),
-  )
+  const options = running.flatMap(field => words.flatMap(word => optionsWith(field, word)))
   const hidden = entries.flatMap(({ type }) => type.fields.filter(each => each.hidden).map(each => each.id))
   const ids = entries.map(each => each.entry.id)
   for (const item of await itemsWith(db, person.brand.id, ids, { words, options: [...new Set(options)], hidden })) {
@@ -326,11 +407,25 @@ async function fromLog(
     const extras = entry.extra as unknown as StoredType['fields']
     const field = [...type.fields, ...extras].find(each => each.id === item.field)
     const value = field && item.value !== undefined ? inWords(item.value, field, person.brand.timeZone) : ''
-    const text = field ? item.text : inWords(item.text, { kind: 'rich_text' } as Field, '')
-    const said = [value, text].filter(Boolean).join('\n')
-    const word = words.find(each => plain(said).includes(each))
-    if (!word || quotes.has(item.entry)) continue
-    quotes.set(item.entry, { ...(field ? { field: field.name } : {}), text: nearby(said, word) })
+    const read = (text: string) => (field ? text : inWords(text, { kind: 'rich_text' } as Field, ''))
+    const said = [value, read(item.text)].filter(Boolean).join('\n')
+    // Or what a translation of it says, in a language of the place.
+    const ways = [
+      { said, language: undefined },
+      ...Object.entries(item.translations ?? {})
+        .filter(([code, parts]) => person.brand.languages.includes(code) && parts.text)
+        .map(([language, parts]) => ({ said: read(parts.text!), language })),
+    ]
+    const found = ways.flatMap(each => {
+      const word = words.find(one => plain(each.said).includes(one))
+      return word ? [{ ...each, word }] : []
+    })[0]
+    if (!found || quotes.has(item.entry)) continue
+    quotes.set(item.entry, {
+      ...(field ? { field: field.name } : {}),
+      text: nearby(found.said, found.word),
+      ...(found.language ? { language: found.language } : {}),
+    })
   }
   return quotes
 }

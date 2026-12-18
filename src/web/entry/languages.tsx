@@ -7,7 +7,10 @@ import type { Entry } from '../../shared/entries.ts'
 import { translated } from '../../shared/translations.ts'
 import type { EntryType, Field } from '../../shared/types.ts'
 import { ask } from '../api.ts'
-import { useMe } from '../screens/shell.tsx'
+import { useLanguages, useMe } from '../screens/shell.tsx'
+
+export { useLanguages }
+
 import { languageName } from '../text/format.ts'
 
 /** A field with its name, help and options in a language, where someone translated them. */
@@ -22,6 +25,19 @@ export const fieldIn = (field: Field, code: string | undefined): Field =>
           ? { options: field.options.map(each => ({ ...each, name: translated(each, 'name', code) })) }
           : {}),
       }
+
+/** A type with its names, and those of its fields and options, in a language. */
+export const typeIn = (type: EntryType, code: string): EntryType => ({
+  ...type,
+  name: translated(type, 'name', code),
+  plural: translated(type, 'plural', code),
+  guidance: translated(type, 'guidance', code),
+  fields: type.fields.map(each => fieldIn(each, code)),
+})
+
+/** How a tab of a language looks, above an entry or a list. */
+export const languageTab =
+  '-mb-px rounded-t-md border-transparent border-b-2 px-3 py-1.5 text-muted-foreground text-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:border-primary aria-[current=page]:font-medium aria-[current=page]:text-foreground'
 
 /** An entry in one of its languages, such as the one beside what is being translated. */
 export function useEntryIn(id: string | undefined, type: Pick<EntryType, 'language'>, code: string, enabled: boolean) {
@@ -39,13 +55,6 @@ export function useEntryIn(id: string | undefined, type: Pick<EntryType, 'langua
 export function useOtherLanguages() {
   const { languages, language } = useMe()
   return languages.filter(each => each !== language)
-}
-
-/** Those of a type, with the one it is written in first at the start. */
-export function useLanguages(type: Pick<EntryType, 'languages' | 'language'> | undefined): string[] {
-  const { languages } = useMe()
-  if (!type?.languages || languages.length < 2) return []
-  return [type.language, ...languages.filter(each => each !== type.language)]
 }
 
 export function LanguageTabs({
@@ -74,7 +83,7 @@ export function LanguageTabs({
           // The first language has none in its address, and only counts as shown when there is none.
           search={{ language: code === type.language ? undefined : code }}
           activeOptions={{ explicitUndefined: true }}
-          className="-mb-px rounded-t-md border-transparent border-b-2 px-3 py-1.5 text-muted-foreground text-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:border-primary aria-[current=page]:font-medium aria-[current=page]:text-foreground"
+          className={languageTab}
         >
           {languageName(code)}
           {/* A space, so that it is read as two words. */}

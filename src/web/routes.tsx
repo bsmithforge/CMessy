@@ -15,6 +15,8 @@ interface ListAddress {
   /** What was changed about it, or about the usual list. */
   shape?: Shape
   text?: string
+  /** The code of a language other than the one its type is first written in. */
+  language?: string
 }
 
 // The larger screens load when they are needed, so signing in doesn't wait for them.
@@ -64,10 +66,11 @@ const type = createRoute({
   path: '/t/$key',
   component: TypeScreen,
   // In the address, so that the back button and a copied link bring back the same list.
-  validateSearch: ({ view, shape, text }: Record<string, unknown>): ListAddress => ({
+  validateSearch: ({ view, shape, text, language }: Record<string, unknown>): ListAddress => ({
     ...(typeof view === 'string' ? { view } : {}),
     ...(isShape(shape) ? { shape } : {}),
     ...(text === undefined ? {} : { text: String(text) }),
+    ...(typeof language === 'string' ? { language } : {}),
   }),
 })
 const search = createRoute({

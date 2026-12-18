@@ -6,7 +6,7 @@ import { UsersIcon } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { List } from '../../shared/people.ts'
-import type { Translations } from '../../shared/translations.ts'
+import { type Translations, translated } from '../../shared/translations.ts'
 import type { EntryType } from '../../shared/types.ts'
 import type { Shape, View } from '../../shared/views.ts'
 import { ask, queries, send } from '../api.ts'
@@ -30,7 +30,7 @@ export function useViews(type: string) {
 const refreshViews = () => queries.invalidateQueries({ queryKey: ['views'] })
 
 /** The one that is open is marked by its address. */
-export function ViewTabs({ type, views }: { type: EntryType; views: View[] }) {
+export function ViewTabs({ type, views, language }: { type: EntryType; views: View[]; language: string | undefined }) {
   const { t } = useTranslation()
   const tab = {
     'data-slot': 'tab',
@@ -42,7 +42,7 @@ export function ViewTabs({ type, views }: { type: EntryType; views: View[] }) {
       <Link
         to="/t/$key"
         params={{ key: type.key }}
-        search={{ view: undefined }}
+        search={{ view: undefined, language }}
         activeOptions={{ explicitUndefined: true }}
         {...tab}
       >
@@ -53,11 +53,11 @@ export function ViewTabs({ type, views }: { type: EntryType; views: View[] }) {
           key={view.id}
           to="/t/$key"
           params={{ key: type.key }}
-          search={{ view: view.id }}
+          search={{ view: view.id, language }}
           {...tab}
           title={view.shared ? t('views.sharedBy', { name: view.by.name }) : undefined}
         >
-          <span className="max-w-48 truncate">{view.name}</span>
+          <span className="max-w-48 truncate">{translated(view, 'name', language)}</span>
           {view.shared && (
             <>
               <UsersIcon aria-hidden className="size-3.5" />

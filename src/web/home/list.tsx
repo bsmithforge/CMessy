@@ -48,7 +48,7 @@ function NoView({ type, error, isLoading }: { type: EntryType; error: Error | nu
 function Entries({ type, view, wide }: { type: EntryType; view: View | undefined; wide: boolean | undefined }) {
   const { t } = useTranslation()
   const shape: Shape = view?.shape ?? emptyShape
-  const list = useEntries(type.id, { ...shape, group: null }, '', true, most)
+  const list = useEntries(type.id, { ...shape, group: null }, '', true, { limit: most })
   // Fields that only some entries have are never shown unless a view asks for them.
   const parts = useParts(type, view !== undefined)
   const cell = useCell(type)

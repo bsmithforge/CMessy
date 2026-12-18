@@ -194,6 +194,7 @@ const entryParts = {
     .array(text)
     .optional()
     .describe('The other languages it has text of its own in, by code. Only for types with languages'),
+  titleIn: text.optional().describe('The language its title is in, when it has none yet in the one it is shown in'),
 }
 export const entry = named<Entry>()('Entry', z.strictObject(entryParts))
 const groupValue = z.union([z.string(), z.number(), z.boolean(), z.null()])
@@ -213,7 +214,11 @@ export const searchResult = named<SearchResult>()(
   z.strictObject({
     ...linked.shape,
     found: z
-      .strictObject({ field: text.optional(), text })
+      .strictObject({
+        field: text.optional(),
+        text,
+        language: text.optional().describe('The code of the language, when the words are only in another one'),
+      })
       .optional()
       .describe('Where the words are, unless its title has them all'),
   }),

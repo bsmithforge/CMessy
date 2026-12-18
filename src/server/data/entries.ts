@@ -147,11 +147,17 @@ export async function findEntry(
   return row && (await readEntries(db, [row], true, at))[0]
 }
 
-/** Entries in the order of these IDs. Formatted text can be left out, which keeps lists fast. */
-export async function readMany(db: Database, brand: string, ids: string[], withTexts: boolean): Promise<StoredEntry[]> {
+/** Entries in the order of these IDs, all of one type if in another language. Formatted text can be left out, which keeps lists fast. */
+export async function readMany(
+  db: Database,
+  brand: string,
+  ids: string[],
+  withTexts: boolean,
+  at = inMain,
+): Promise<StoredEntry[]> {
   if (!ids.length) return []
-  const rows = await whole(db, brand).where('entries.id', 'in', ids).execute()
-  const found = new Map((await readEntries(db, rows, withTexts)).map(each => [each.id, each]))
+  const rows = await whole(db, brand, at.key).where('entries.id', 'in', ids).execute()
+  const found = new Map((await readEntries(db, rows, withTexts, at)).map(each => [each.id, each]))
   return ids.flatMap(each => found.get(each) ?? [])
 }
 
@@ -407,10 +413,22 @@ export async function forget(db: Database) {
   if (!isPostgres(db)) await sql`PRAGMA wal_checkpoint(TRUNCATE)`.execute(db)
 }
 
-const linked = (db: Database, brand: string) =>
-  entries(db, brand)
-    .select(['entries.id', 'entries.type_id as type', 'entries.trashed_at'])
-    .select(from => titleIn(from as unknown as From, 'main.values').as('title'))
+const linked = (db: Database, brand: string, language?: string) =>
+  language
+    ? entries(db, brand)
+        .leftJoin('versions as here', join =>
+          join.onRef('here.entry_id', '=', 'entries.id').on('here.language', '=', language),
+        )
+        .select(['entries.id', 'entries.type_id as type', 'entries.trashed_at'])
+        // Only where its type shows that language. Otherwise, or until it has a name there, that of the first.
+        .select(from =>
+          sql<string | null>`coalesce(case when ${from.ref('types.languages')} = 1
+            then nullif(${from.ref('here.values')} ->> ${from.ref('types.title_field')}, '') end,
+            ${titleIn(from as unknown as From, 'main.values')})`.as('title'),
+        )
+    : entries(db, brand)
+        .select(['entries.id', 'entries.type_id as type', 'entries.trashed_at'])
+        .select(from => titleIn(from as unknown as From, 'main.values').as('title'))
 
 const readLinked = (row: { id: string; type: string; title: string | null; trashed_at: string | null }): Linked => ({
   id: row.id,
@@ -419,10 +437,10 @@ const readLinked = (row: { id: string; type: string; title: string | null; trash
   trashed: row.trashed_at !== null,
 })
 
-/** What these IDs are called. Those that don't exist are left out. */
-export async function nameEntries(db: Database, brand: string, ids: string[]): Promise<Linked[]> {
+/** What these IDs are called, perhaps in another language. Those that don't exist are left out. */
+export async function nameEntries(db: Database, brand: string, ids: string[], language?: string): Promise<Linked[]> {
   if (!ids.length) return []
-  return (await linked(db, brand).where('entries.id', 'in', ids).execute()).map(readLinked)
+  return (await linked(db, brand, language).where('entries.id', 'in', ids).execute()).map(readLinked)
 }
 
 /** Entries of these types with some words in their title. Without any, the newest. */

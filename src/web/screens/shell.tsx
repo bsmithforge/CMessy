@@ -19,6 +19,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useR
 import { useTranslation } from 'react-i18next'
 import { can } from '../../shared/access.ts'
 import type { Session } from '../../shared/people.ts'
+import type { EntryType } from '../../shared/types.ts'
 import { refreshSession, send, useSession, useTypes } from '../api.ts'
 import { Button } from '../parts/button.tsx'
 import { Entrance, Unreachable, useTitle } from '../parts/entrance.tsx'
@@ -33,6 +34,13 @@ type SignedIn = Extract<Session, { state: 'signed_in' }>
 const Me = createContext<SignedIn | undefined>(undefined)
 /** Who is signed in, for any screen inside the shell. */
 export const useMe = () => useContext(Me)!
+
+/** The languages of a type, with the one it is written in first at the start. None while it has one. */
+export function useLanguages(type: Pick<EntryType, 'languages' | 'language'> | undefined): string[] {
+  const { languages } = useMe()
+  if (!type?.languages || languages.length < 2) return []
+  return [type.language, ...languages.filter(each => each !== type.language)]
+}
 
 /** For a new screen to say that it is there, to those who can't see it change. */
 const Arrival = createContext<(title: string) => void>(() => {})

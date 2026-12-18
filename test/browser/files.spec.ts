@@ -244,6 +244,8 @@ test('a file goes into the text while writing goes on, and opens again as it was
   await story(page).getByText('One').click()
   await page.keyboard.press('End')
   await page.keyboard.type(' /photo')
+  // On a slow machine Enter could arrive before the menu, and start a new line instead.
+  await expect(page.getByRole('option')).toHaveText(['Picture or file'])
   const chooser = page.waitForEvent('filechooser')
   await page.keyboard.press('Enter')
   await (await chooser).setFiles(await picture(page, 'snow.png'))

@@ -9,6 +9,7 @@ import { ProblemText } from '../parts/form.tsx'
 import { ShowMore, useList } from '../parts/list.tsx'
 import { panel } from '../parts/panel.tsx'
 import { TypeIcon } from '../parts/type-icon.tsx'
+import { languageName } from '../text/format.ts'
 import { Page } from './shell.tsx'
 
 export function SearchScreen() {
@@ -39,6 +40,8 @@ export function SearchScreen() {
                 <Link
                   to="/entries/$id"
                   params={{ id: each.id }}
+                  // Where the words were found.
+                  search={each.found?.language ? { language: each.found.language } : {}}
                   className="flex items-start gap-3 px-4 py-3 outline-none hover:bg-muted/60 focus-visible:bg-muted"
                 >
                   {type && <TypeIcon {...type} className="mt-0.5 size-6 rounded-md" />}
@@ -46,9 +49,21 @@ export function SearchScreen() {
                     <span className="truncate font-medium">{each.title || t('entry.untitled')}</span>
                     {each.found && (
                       <span className="line-clamp-2 text-sm break-words text-muted-foreground">
-                        {each.found.field
-                          ? t('search.found', { field: each.found.field, text: each.found.text })
-                          : t('search.foundInNote', { text: each.found.text })}
+                        {each.found.language ? (
+                          <>
+                            {each.found.field
+                              ? t('search.foundIn', {
+                                  field: each.found.field,
+                                  language: languageName(each.found.language),
+                                })
+                              : t('search.foundInNoteIn', { language: languageName(each.found.language) })}{' '}
+                            <span lang={each.found.language}>{each.found.text}</span>
+                          </>
+                        ) : each.found.field ? (
+                          t('search.found', { field: each.found.field, text: each.found.text })
+                        ) : (
+                          t('search.foundInNote', { text: each.found.text })
+                        )}
                       </span>
                     )}
                   </span>

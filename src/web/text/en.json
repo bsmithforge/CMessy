@@ -1004,6 +1004,9 @@
     "changed_by": "Changed by",
     "noted": "Last note",
     "lastOf": "{{name}}, last added",
+    "languages": "Languages of the list",
+    "written": "Written in",
+    "titleIn": "in {{language}}",
     "match": "Which conditions have to fit",
     "all": "All of these fit",
     "any": "Any of these fit",
@@ -1102,6 +1105,8 @@
     "box": "What are you looking for?",
     "nothing": "Nothing you can see has all of these words.",
     "found": "{{field}}: {{text}}",
+    "foundIn": "{{field}} in {{language}}:",
+    "foundInNoteIn": "In a note, in {{language}}:",
     "foundInNote": "In a note: {{text}}"
   }
 }

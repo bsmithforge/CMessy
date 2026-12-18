@@ -302,6 +302,17 @@ onBothEngines('with 10,000 entries', db => {
       ['grouped by the last value', shape({ group: { field: 'log:size' } }), 150],
       ['searched in one list', `${shape({})}&text=lantern42`, 600],
       ['searched everywhere', '/search?text=lantern42+spring', 600],
+      ['listed in French, by the title', `${shape({ sort: [{ field: 'name' }] })}&language=fr`, 150],
+      [
+        'listed in French, not written in French',
+        `${shape({ conditions: [{ field: 'entry:written', is: 'none_of', value: ['fr'] }] })}&language=fr`,
+        150,
+      ],
+      [
+        'listed in French, written in French',
+        `${shape({ conditions: [{ field: 'entry:written', is: 'any_of', value: ['fr'] }] })}&language=fr`,
+        150,
+      ],
       ['one entry in French', `/entries/${songs[4321]}?language=fr`, 150],
       ['searched in French everywhere', '/search?text=lanterne42', 600],
       ['searched for nothing that is there', '/search?text=elephant', 600],

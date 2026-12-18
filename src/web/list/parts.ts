@@ -15,10 +15,12 @@ import {
   type Part,
   partsOf,
   type Shape,
+  writtenPart,
 } from '../../shared/views.ts'
 import { ask } from '../api.ts'
 import { useWords } from '../entry/words.ts'
-import { formatDate, formatWhen } from '../text/format.ts'
+import { useLanguages } from '../screens/shell.tsx'
+import { formatDate, formatWhen, languageName } from '../text/format.ts'
 
 export type Named = Part & { name: string }
 
@@ -31,9 +33,14 @@ export function useParts(type: EntryType, withExtras = true): Named[] {
     enabled: withExtras,
   })
   const extras = data?.items ?? []
-  const all = partsOf(type, extras)
+  const languages = useLanguages(type)
+  const all = partsOf({ ...type, languages: type.languages && languages.length > 0 }, extras)
   return all.map(part => {
     if (isFact(part.ref)) return { ...part, name: t(`list.${part.ref.replace('entry:', '') as 'added'}`) }
+    if (part.ref === writtenPart) {
+      const options = languages.map(code => ({ id: code, name: languageName(code), hidden: false }))
+      return { ...part, name: t('list.written'), options }
+    }
     // When a running field last got a value is named after that field.
     const of = part.ref.startsWith('log:') ? all.find(each => `log:${each.ref}` === part.ref) : part
     const name = part.name!

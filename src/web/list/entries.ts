@@ -5,10 +5,17 @@ import type { EntryList, Shape } from '../../shared/views.ts'
 import { ask } from '../api.ts'
 
 /** The entries of a list, one page after another, with what else the server says about them. */
-export function useEntries(type: string, shape: Shape, text: string, enabled: boolean, limit = 50) {
+export function useEntries(
+  type: string,
+  shape: Shape,
+  text: string,
+  enabled: boolean,
+  { limit = 50, language }: { limit?: number; language?: string | undefined } = {},
+) {
   const { columns: _, ...asked } = shape
   const query = new URLSearchParams({
     type,
+    ...(language ? { language } : {}),
     ...(text ? { text } : {}),
     shape: JSON.stringify(asked),
     ...(limit === 50 ? {} : { limit: String(limit) }),

@@ -14,6 +14,12 @@ export function translated<T extends { translations?: Translations | undefined }
   return (language && thing.translations?.[language]?.[part]) || String(thing[part] ?? '')
 }
 
+/** What a part says in every language: the original first, then each translation. Search looks through all. */
+export function everyWay<T extends { translations?: Translations | undefined }>(thing: T, part: keyof T & string) {
+  const all = [String(thing[part] ?? ''), ...Object.values(thing.translations ?? {}).map(each => each[part] ?? '')]
+  return all.filter(Boolean)
+}
+
 /**
  * Adds what was sent to what was there. An empty part takes its translation away. A language that
  * isn't sent stays as it was, also one that was removed from the list, in case it comes back.

@@ -246,11 +246,51 @@ Left for later steps:
 - **Step 3:** search doesn't look in translations of names and notes, and still doesn't say which language matched.
 - **Step 3:** the history of a translated text field of an entry's own is kept with the first language, with the rest of its own fields.
 
-### 3. Lists and search in several languages
+### 3. Lists and search in several languages (done)
 
 Choosing the language of a list, titles that fall back, filtering by a missing language, and search across all of them.
 
 **Done when** "posts without French" is right, and lists stay within the same time limits as before.
+
+How it works:
+
+- **A list has languages above it,** like an entry, for types written in several. The first is the one the type is written in first, and has none in the address. Another is `?language=fr`, also in the API: `GET /entries?type=…&language=fr`.
+- **A list in French reads the French.** Fields that vary show, filter, sort and group by their French values, and an empty one is empty there. Fields that all languages share are the same. Text that an entry has for itself shows its translation.
+- **A title falls back.** An entry without a French title yet is called by that of its first language, which the list names beside it, as "in English". The answer says so with `titleIn`. Sorting and filtering by the title go by what is shown.
+- **Everything else is called by its French name,** where someone translated it: the type, its fields and options, and its views. Linked entries are called by their French titles, where their type is written in French too.
+- **"Written in" is a condition** of such a list, as "Written in is none of French". An entry is written in a language once it has text of its own there, in a field that varies, or in a field it has for itself. This is the same as the tabs of an entry say. The first language always counts.
+- **Search looks through every language,** as before, and now also through the translations of notes and the translated names of options. When the words are only in another language, the result quotes that language, names it, and opens the entry in it.
+- **The search copies of notes are made again** at the next start, so that notes translated before this step can be found too.
+
+**Result:** it holds. In a real browser, someone read a list in French on a wide screen and on a phone, and by keyboard. They found the songs still without French with "Written in is none of French", sorted and grouped them, and searched for French words. Seven new tests in the browser do the same. On both engines, 1,376 tests of the rules pass, on Node 26 and on Node 24, and 1,379 on a real PostgreSQL 18. 144 tests pass in a real browser, and 9 of the container. Each new rule was broken on purpose. Three breaks went unnoticed at first, hidden by the faults below or by another rule that does the same. After the fixes, five were broken again, and a test noticed each one. The tests found four faults, all fixed: a field of links that varies was sorted and grouped by the links of the first language, an option found by its French name missed entries that had it only in French, a note found by its translation was shown without a quote, and on a phone "in English" was cut off with a long title. A browser test that pressed Enter before a menu appeared, and so failed now and then on GitHub, now waits for it. What the first visit downloads grew from 220.4 KB to 220.6 KB, and with the home screen from 269.5 KB to 269.8 KB.
+
+Measured on 18 December 2026, on the same laptop, with a French version beside every one of the 10,000 entries. PostgreSQL here is the one built into the tests:
+
+| | SQLite | PostgreSQL | Limit |
+|---|---|---|---|
+| Slowest list | 85 ms | 99 ms | 150 ms |
+| A list in French, by its title | 28 ms | 28 ms | 150 ms |
+| Not written in French | 17 ms | 13 ms | 150 ms |
+| Written in French | 25 ms | 27 ms | 150 ms |
+| Slowest search | 193 ms | 202 ms | 600 ms |
+| Searching a French word | 193 ms | 186 ms | 600 ms |
+
+Decisions made along the way:
+
+- **A list's language is in its address,** not kept for the person, so a link to a French list opens in French for whoever follows it, and the back button goes back to the language before.
+- **Only a title falls back.** Other fields that vary stay empty in French until someone writes them, because filling them from English would hide what is still to translate. The title can't be empty, or the row would have nothing to open it by.
+- **What French kept for a field that stopped varying doesn't count** towards "Written in", as on the tabs of an entry. It is kept, so that it comes back if the field varies again, but it isn't shown.
+- **A field of links that varies sorts and groups by what is linked in the list's language,** and by the titles of those entries in that language where their type has it.
+- **An option found by its French name** finds the entries that have it in any language of the place, not only in French, because the name is the same option everywhere.
+- **The note under a title in another language sits on a line of its own,** because on a phone a long title is cut short and the note was cut with it.
+- **The query file of lists was split in two** before it grew past 600 lines: the parts of a condition and a column now stand alone in `data/find-parts.ts`.
+
+Left for later steps:
+
+- **Later:** a search result is named by its title in the first language, even when it matched in another one. The words it matched are quoted in that language.
+- **Later:** translations of a text field of an entry's own can't be searched yet. They show in lists and on the entry.
+- **Later:** the history of a translated text field of an entry's own is still kept with the first language, with the rest of its own fields.
+- **Later:** the words of the interface, such as the menu and "Last changed", stay in the person's own language in every list. They aren't part of what is written.
 
 ### 4. Channels and the grid
 

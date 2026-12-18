@@ -14,9 +14,9 @@ export const mostOf = { conditions: 20, sort: 3, columns: 30, values: 50, shape:
 
 /**
  * Some facts that every entry has aren't fields: when something happened, and who did it.
- * "last" is when something was last added to the log, if ever.
+ * "last" is when something was last added to the log, if ever. "language" is what it is written in.
  */
-export type PartKind = Kind | 'moment' | 'person' | 'last'
+export type PartKind = Kind | 'moment' | 'person' | 'last' | 'language'
 
 /** Anything a list can be shaped by. */
 export interface Part extends Pick<Field, 'options' | 'unit' | 'to' | 'many'> {
@@ -43,6 +43,9 @@ export const facts = {
 export type Fact = keyof typeof facts
 export const isFact = (ref: string): ref is Fact => Object.hasOwn(facts, ref)
 
+/** The languages an entry has text of its own in. Only for types written in several. */
+export const writtenPart = 'entry:written'
+
 /** A field that at least one entry of a type has for itself. Those with the same name and kind count as one. */
 export interface ExtraPart {
   ref: string
@@ -59,7 +62,7 @@ export const extraKey = (kind: Kind, name: string) =>
   `${kind}:${plain(name).replace(/["\\]/g, '').replace(/\s+/g, ' ').trim()}`
 
 /** Everything the entries of a type can be shaped by. */
-export const partsOf = (type: Pick<EntryType, 'fields'>, extra: ExtraPart[] = []): Part[] => [
+export const partsOf = (type: Pick<EntryType, 'fields' | 'languages'>, extra: ExtraPart[] = []): Part[] => [
   ...type.fields
     .filter(each => !each.hidden)
     .flatMap(({ id, ...field }) => [{ ref: id, ...field }, ...(field.running ? [lastOf(id, field.name)] : [])]),
@@ -68,6 +71,7 @@ export const partsOf = (type: Pick<EntryType, 'fields'>, extra: ExtraPart[] = []
     ...(running ? [lastOf(ref, name)] : []),
   ]),
   ...Object.entries(facts).map(([ref, kind]) => ({ ref, kind })),
+  ...(type.languages ? [{ ref: writtenPart, kind: 'language' as const }] : []),
 ]
 
 const lastOf = (ref: string, name: string): Part => ({ ref: `log:${ref}`, name, kind: 'last' })
@@ -99,15 +103,18 @@ export const testsOf: Record<PartKind, Test[]> = {
   person: ['any_of', 'none_of'],
   // People mostly look for what was forgotten.
   last: ['not_last_days', 'last_days', 'on', 'before', 'after', 'between', ...always],
+  // And for what isn't translated yet.
+  language: ['none_of', 'any_of'],
 }
 
 /** Every entry would have a group of its own by these. */
-export const canGroup = ({ kind, title }: Part) => !title && !['long_text', 'rich_text', 'file'].includes(kind)
+export const canGroup = ({ kind, title }: Part) =>
+  !title && !['long_text', 'rich_text', 'file', 'language'].includes(kind)
 /** Formatted text is too long for a table, and pictures would be too large. */
-export const canShow = ({ kind, title }: Part) => !title && !['rich_text', 'file'].includes(kind)
+export const canShow = ({ kind, title }: Part) => !title && !['rich_text', 'file', 'language'].includes(kind)
 
-/** Files have no order of their own. */
-export const canSort = ({ kind }: Part) => kind !== 'file'
+/** Files have no order of their own, and neither has a list of languages. */
+export const canSort = ({ kind }: Part) => kind !== 'file' && kind !== 'language'
 
 export const needsValue = (test: Test) => !['yes', 'no', 'empty', 'not_empty'].includes(test)
 

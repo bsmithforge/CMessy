@@ -12,6 +12,7 @@ import {
   type Values,
 } from '../../shared/entries.ts'
 import { type Problem, Refused } from '../../shared/errors.ts'
+import { isEmpty } from '../../shared/fields/index.ts'
 import { startValue } from '../../shared/fields/start.ts'
 import type { FileInfo } from '../../shared/files.ts'
 import { freeKey, isEntryKey, makeKey } from '../../shared/keys.ts'
@@ -53,7 +54,7 @@ export type Asked = string | undefined
 export async function oneEntry({ db }: Pick<Tools, 'db'>, person: Person, id: string, asked?: Asked): Promise<Entry> {
   const { entry, type, at } = await openEntry(db, person, id, 'view', asked)
   const lasts = await lastOf(db, person.brand.id, [id], seenTypes(person))
-  const targets = await nameEntries(db, person.brand.id, linksOf(type, entry))
+  const targets = await nameEntries(db, person.brand.id, linksOf(type, entry), otherThanFirst(at))
   const files = await describeFiles(db, filesOf(type, entry))
   const shown = show(person, type, entry, { targets, files }, lasts.get(id))
   if (!type.languages) return shown
@@ -62,9 +63,27 @@ export async function oneEntry({ db }: Pick<Tools, 'db'>, person: Person, id: st
   // Text that this entry has for itself counts too.
   for (const each of entry.extra) for (const code of Object.keys(each.translations ?? {})) written.add(code)
   return {
-    ...(at.key === mainLanguage ? shown : { ...shown, extra: shown.extra.map(each => translationOf(each, at.key)) }),
+    ...inOther(type, entry, shown, at),
     language: codeOf(type, at),
     translated: person.brand.languages.filter(each => written.has(each)),
+  }
+}
+
+/** The code of a language other than the first, to name linked entries in. */
+export const otherThanFirst = (at: InLanguage) => (at.key === mainLanguage ? undefined : at.key)
+
+/**
+ * An entry as it is in another language. Text that it has for itself shows its translation there, and
+ * a title that isn't written there yet is that of the first language, which it then names.
+ */
+export function inOther(type: StoredType, entry: StoredEntry, shown: Entry, at: InLanguage): Entry {
+  if (at.key === mainLanguage) return shown
+  const title = type.fields.find(each => each.title)
+  const isFirst = title !== undefined && isEmpty(entry.own[title.id])
+  return {
+    ...shown,
+    extra: shown.extra.map(each => translationOf(each, at.key)),
+    ...(isFirst ? { titleIn: type.language } : {}),
   }
 }
 

@@ -150,7 +150,7 @@ function Line({
     const { value: _, ...rest } = row
     // What was typed is kept only where it still means the same.
     onChange({
-      ...(kind === part?.kind && !['choice', 'choices', 'tags', 'link'].includes(kind ?? '') ? row : rest),
+      ...(kind === part?.kind && !['choice', 'choices', 'tags', 'link', 'language'].includes(kind ?? '') ? row : rest),
       field,
       is: kind && kind !== part?.kind ? testsOf[kind][0]! : row.is,
     })

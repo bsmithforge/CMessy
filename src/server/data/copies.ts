@@ -3,6 +3,7 @@
 
 import { sql } from 'kysely'
 import { rules, wordsIn } from '../../shared/fields/index.ts'
+import { everyWay, type Translations } from '../../shared/translations.ts'
 import type { Kind } from '../../shared/types.ts'
 import { extraKey } from '../../shared/views.ts'
 import { type Database, save } from './database.ts'
@@ -13,7 +14,7 @@ import { readJson } from './tables.ts'
 import { listTypes, type StoredField } from './types.ts'
 
 /** Goes up whenever the copies are made differently. Everything is then copied again at the next start. */
-const copiesVersion = 2
+const copiesVersion = 3
 
 export interface Copies {
   sort: { shared: Record<string, string>; own: Record<string, string> }
@@ -53,9 +54,15 @@ export function copiesOf(
   return copies
 }
 
-/** What searching looks through in an item of the log: a note, or a value with a remark in plain text. */
-export const logWords = (kind: Kind | undefined, value: unknown, text: string) =>
-  [kind && value !== undefined ? wordsIn(kind, value) : '', text ? wordsIn(kind ? 'long_text' : 'rich_text', text) : '']
+/**
+ * What searching looks through in an item of the log: a note, or a value with a remark in plain text,
+ * and what they say in other languages.
+ */
+export const logWords = (kind: Kind | undefined, value: unknown, text: string, translations: Translations = {}) =>
+  [
+    kind && value !== undefined ? wordsIn(kind, value) : '',
+    ...everyWay({ text, translations }, 'text').map(each => wordsIn(kind ? 'long_text' : 'rich_text', each)),
+  ]
     .filter(Boolean)
     .join('\n')
 
@@ -105,6 +112,7 @@ async function refreshType(db: Database, type: string, fields: StoredField[]) {
       .selectFrom('log')
       .select(['id', 'entry_id', 'field_id', 'text'])
       .select(sql<string | null>`cast(value as text)`.as('value'))
+      .select(sql<string>`cast(translations as text)`.as('translations'))
       .where('entry_id', 'in', ids)
       .execute()
     await save(db, async db => {
@@ -129,10 +137,10 @@ async function refreshType(db: Database, type: string, fields: StoredField[]) {
             .execute()
           await writeWords(db, id, language, copies.words)
         }
-      for (const { id, entry_id, field_id, value, text } of log) {
+      for (const { id, entry_id, field_id, value, text, translations } of log) {
         const extra = readJson(entries.find(each => each.id === entry_id)!.extra)
         const kind = [...fields, ...extra].find(each => each.id === field_id)?.kind
-        const words = logWords(kind, value === null ? undefined : JSON.parse(value), text)
+        const words = logWords(kind, value === null ? undefined : JSON.parse(value), text, JSON.parse(translations))
         await db.updateTable('log').set({ words }).where('id', '=', id).execute()
       }
     })

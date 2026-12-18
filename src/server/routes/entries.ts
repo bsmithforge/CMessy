@@ -65,8 +65,14 @@ const changeShape = z.strictObject({
 /** Says where a page of a shaped list goes on, so it has to hold a value for everything it is sorted by. */
 const after = z.string().max(4000).default('').describe('The "next" of the page before')
 const text = z.string().trim().max(mostOf.words).default('').describe('Words to look for')
+const language = z
+  .string()
+  .max(40)
+  .optional()
+  .describe('The code of a language, such as "fr". The one the type is first written in if left out')
 const entriesQuery = z.strictObject({
   type: z.string().describe('The ID of a type'),
+  language,
   trashed: z.stringbool().default(false).describe('"true" for what is in the trash'),
   text,
   shape: z
@@ -101,15 +107,10 @@ const searchQuery = z.strictObject({
 const valuesQuery = z.strictObject({
   field: z.string().describe('A field with tags, or "entry:added_by" or "entry:changed_by"'),
   text,
+  language,
 })
 const restoreShape = z.strictObject({ marker: entryMarker })
-const languageQuery = z.strictObject({
-  language: z
-    .string()
-    .max(40)
-    .optional()
-    .describe('The code of a language, such as "fr". The one the type is first written in if left out'),
-})
+const languageQuery = z.strictObject({ language })
 
 export function entryRoutes(tools: Tools) {
   return new Hono<SignedIn>()

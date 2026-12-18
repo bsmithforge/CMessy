@@ -10,7 +10,7 @@ import type { ListedEntry } from '../../shared/entries.ts'
 import type { EntryType } from '../../shared/types.ts'
 import type { Group, GroupValue, Order, Shape } from '../../shared/views.ts'
 import { panel } from '../parts/panel.tsx'
-import { formatMonth } from '../text/format.ts'
+import { formatMonth, languageName } from '../text/format.ts'
 import { findPart, type Named, startingColumns, useCell } from './parts.ts'
 
 interface Props {
@@ -21,9 +21,11 @@ interface Props {
   items: ListedEntry[]
   groups: Group[]
   label: string
+  /** The language the list is shown in, unless it is the first of its type. */
+  language?: string | undefined
 }
 
-export function Table({ type, parts, shape, onSort, items, groups, label }: Props) {
+export function Table({ type, parts, shape, onSort, items, groups, label, language }: Props) {
   const { t } = useTranslation()
   const cell = useCell(type)
   const groupName = useGroupName(parts, shape, cell)
@@ -75,10 +77,20 @@ export function Table({ type, parts, shape, onSort, items, groups, label }: Prop
                   <Link
                     to="/entries/$id"
                     params={{ id: entry.id }}
+                    search={language ? { language } : {}}
                     // The whole row leads there.
-                    className="line-clamp-2 break-words outline-none after:absolute after:inset-0 focus-visible:underline"
+                    className="block outline-none after:absolute after:inset-0 focus-visible:underline"
                   >
-                    {entry.title || t('entry.untitled')}
+                    <span lang={entry.titleIn} className="line-clamp-2 break-words">
+                      {entry.title || t('entry.untitled')}
+                    </span>
+                    {/* Below a long title, which may be cut short, and read as words of their own. */}
+                    {entry.titleIn && (
+                      <span className="block text-xs font-normal text-muted-foreground">
+                        {' '}
+                        {t('list.titleIn', { language: languageName(entry.titleIn) })}
+                      </span>
+                    )}
                   </Link>
                 </td>
                 {columns.map(part => {

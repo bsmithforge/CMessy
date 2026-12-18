@@ -15,7 +15,7 @@ You define the kinds of things that exist and what to record about each, whether
 
 - Let you define any kind of thing, from scratch, from a template or from your existing Markdown files
 - Keep running notes on anything, and running fields that remember every past value
-- Write entries in several languages, field by field and side by side, each with its own history. Names of types, fields, options, views, files and notes can be translated too
+- Write entries in several languages, field by field and side by side, each with its own history. Names of types, fields, options, views, files and notes can be translated too. Lists can be read in each language, and show what still needs translating
 - Let any single entry have extra fields of its own
 - Filter, sort and group by anything, and save the result as a view
 - Feed dates to Google, Apple or Outlook calendars

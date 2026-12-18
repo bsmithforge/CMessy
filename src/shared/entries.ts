@@ -105,6 +105,8 @@ export interface Entry {
   language?: string
   /** The other languages it has text of its own in. Only for types with languages. */
   translated?: string[]
+  /** The language its title is in, when it has none yet in the one it is shown in. */
+  titleIn?: string
 }
 
 /** An entry in a list. Formatted text is left out. In groups by tag, it is there once for each of its tags. */
@@ -113,8 +115,11 @@ export interface ListedEntry extends Entry {
 }
 
 export interface SearchResult extends Linked {
-  /** Where the words are, unless its title has them all. A note has no field. */
-  found?: { field?: string; text: string } | undefined
+  /**
+   * Where the words are, unless its title has them all. A note has no field. Words found only in
+   * another language name it.
+   */
+  found?: { field?: string; text: string; language?: string } | undefined
 }
 
 /** Something that links to an entry, and the names of the fields it does that with. */

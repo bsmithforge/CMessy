@@ -138,3 +138,100 @@ test('are as few for many entries as for few', async () => {
   }
   console.info(JSON.stringify(few))
 })
+
+test('are as few for a list in French and a search through several languages', async () => {
+  const sqlite = new Counting(':memory:')
+  const db = connect(new NodeSqliteDialect(sqlite))
+  await update(db)
+  const { owner } = await setUpInstall(db)
+  expect((await owner.ask('PUT', '/languages', { languages: ['en', 'fr', 'de'], language: 'en' })).status).toBe(200)
+  const made = await owner.ask('POST', '/types', {
+    ...{ name: 'Thing', plural: 'Things', icon: 'star', color: 'blue', private: false, languages: true },
+    fields: [
+      { name: 'Name', kind: 'text', title: true },
+      { name: 'Note', kind: 'text', perLanguage: true },
+      { name: 'Tags', kind: 'tags', perLanguage: true },
+      { name: 'Friends', kind: 'link', many: true, perLanguage: true },
+      { name: 'Body', kind: 'rich_text' },
+    ],
+  })
+  expect(made.status).toBe(201)
+  const type = made.json
+  const added: string[] = []
+  const grow = async (count: number) => {
+    for (let i = 0; i < count; i++) {
+      const values = { name: `Entry ${added.length}`, note: 'cat', tags: ['a'], friends: added.slice(0, 3), body: 'Hi' }
+      const entry = (await owner.ask('POST', '/entries', { type: type.id, values })).json as Entry
+      added.push(entry.id)
+      const other = await owner.ask('GET', `/entries/${entry.id}?language=fr`)
+      const fr = {
+        name: `Entrée ${i}`,
+        note: 'chat',
+        tags: ['b'],
+        friends: added.slice(0, 2).filter(each => each !== entry.id),
+        body: 'Salut',
+      }
+      const done = await owner.ask('PATCH', `/entries/${entry.id}?language=fr`, {
+        marker: other.json.marker,
+        values: fr,
+      })
+      expect(done.status).toBe(200)
+      // Only German has the word that the search looks for, in some of them.
+      if (i % 2) {
+        const de = await owner.ask('GET', `/entries/${entry.id}?language=de`)
+        await owner.ask('PATCH', `/entries/${entry.id}?language=de`, {
+          marker: de.json.marker,
+          values: { note: 'katze zzz' },
+        })
+      }
+      await owner.ask('POST', `/entries/${entry.id}/log`, {
+        text: 'A note',
+        translations: { fr: { text: 'une note zzz' } },
+      })
+    }
+  }
+  const shape = (part: object) =>
+    `&shape=${encodeURIComponent(JSON.stringify({ match: 'all', conditions: [], sort: [], group: null, columns: null, ...part }))}`
+  const measure = async () => {
+    const counts: Record<string, number> = {}
+    const count = async (name: string, path: string) => {
+      sqlite.asked = []
+      const { status } = await owner.ask('GET', path)
+      expect(status, name).toBe(200)
+      counts[name] = sqlite.asked.filter(each => !/^(begin|commit|rollback)/i.test(each)).length
+    }
+    const base = `/entries?type=${type.id}&language=fr`
+    await count('list in French', base)
+    await count('sorted by the title and a link', base + shape({ sort: [{ field: 'name' }, { field: 'friends' }] }))
+    await count('grouped by tags', base + shape({ group: { field: 'tags' } }))
+    await count('grouped by a link', base + shape({ group: { field: 'friends' } }))
+    await count(
+      'written in',
+      base +
+        shape({
+          conditions: [
+            { field: 'entry:written', is: 'none_of', value: ['de'] },
+            { field: 'note', is: 'contains', value: 'chat' },
+          ],
+        }),
+    )
+    await count('tags in French', `/types/${type.id}/values?field=tags&language=fr`)
+    await count('search quoting French', '/search?text=chat')
+    await count('search quoting German', '/search?text=katze')
+    await count('search quoting notes', '/search?text=zzz')
+    return counts
+  }
+  await grow(4)
+  const few = await measure()
+  await grow(30)
+  const many = await measure()
+  for (const name of Object.keys(few)) {
+    const most = name.startsWith('search') ? 25 : name.startsWith('tags') ? 9 : 16
+    expect(few[name], `${name} needs ${few[name]} queries, and may take ${most}`).toBeLessThanOrEqual(most)
+    expect(
+      many[name],
+      `${name} needs ${many[name]} queries with ${added.length} entries, and ${few[name]} with 4`,
+    ).toBe(few[name])
+  }
+  console.info(JSON.stringify(few))
+})

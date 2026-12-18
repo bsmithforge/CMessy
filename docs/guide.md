@@ -31,6 +31,9 @@ A type can have its entries written in more than one language. Turn on **Written
 - **On a wide screen,** writing another language shows the first one beside each field. A language that is **Not written yet** has a button to start from the other text, so you write over it.
 - **Names can be translated too,** once there is a second language: under **In other languages** where you change a type, for the type, its fields and their options. A view, a file and a note each have a place for theirs as well. A note's is there when you correct it. Where nothing is translated, the original is shown.
 - **A text field of an entry's own** is translated by writing in the other language. Other fields of its own are the same in every language.
+- **A list can be shown in another language** too, with the languages above it. It then shows, sorts and filters by what each entry says there. An entry without a title there yet is called by its first one, and the list says which language that is.
+- **To find what still needs translating,** filter a list by **Written in**, as in "Written in is none of French".
+- **Search looks through every language.** When the words are only in another language, the result says so, and opens the entry in it.
 
 ## Notes, and values that change
 

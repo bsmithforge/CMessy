@@ -1,19 +1,22 @@
 // The entries of one type, and those in its trash.
 
-import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
+import { Link, Navigate, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { ArrowUpDownIcon, Columns3Icon, ListFilterIcon, LockIcon, PlusIcon, Rows3Icon } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { can } from '../../shared/access.ts'
 import type { Entry, Linked } from '../../shared/entries.ts'
+import { translated } from '../../shared/translations.ts'
 import type { EntryType } from '../../shared/types.ts'
 import { emptyShape, type Shape } from '../../shared/views.ts'
 import { isAbout, useTypes } from '../api.ts'
 import { same } from '../entry/draft.ts'
+import { typeIn, useLanguages } from '../entry/languages.tsx'
 import { DeleteForGood, daysLeft, Restore, refreshLists } from '../entry/trash.tsx'
 import { ColumnPanel, GroupPanel, SortPanel } from '../list/arrange.tsx'
 import { useEntries } from '../list/entries.ts'
 import { FilterPanel } from '../list/filter.tsx'
+import { ListLanguages } from '../list/languages.tsx'
 import { isShaped, useParts } from '../list/parts.ts'
 import { SearchBox } from '../list/search-box.tsx'
 import { Table } from '../list/table.tsx'
@@ -34,14 +37,24 @@ function WithType({ children }: { children: (type: EntryType) => ReactNode }) {
   return type ? children(type) : <NotFound />
 }
 
-export const TypeScreen = () => <WithType>{type => <Entries key={type.id} type={type} />}</WithType>
+export const TypeScreen = () => <WithType>{type => <Shown key={type.id} type={type} />}</WithType>
 export const TrashScreen = () => (
   <WithType>{type => (type.level === 'edit' ? <Trash key={type.id} type={type} /> : <NotFound />)}</WithType>
 )
 
 type Panel = 'filter' | 'sort' | 'group' | 'columns'
 
-function Entries({ type }: { type: EntryType }) {
+/** A list in another language than its type's first calls everything by its name there. */
+function Shown({ type }: { type: EntryType }) {
+  const { language } = useSearch({ from: '/inside/t/$key' })
+  const languages = useLanguages(type)
+  // A language that was removed, a type that is written in one language now, or its first one.
+  if (language && (language === type.language || !languages.includes(language)))
+    return <Navigate to="/t/$key" params={{ key: type.key }} search={({ language: _, ...rest }) => rest} replace />
+  return <Entries type={language ? typeIn(type, language) : type} language={language} />
+}
+
+function Entries({ type, language }: { type: EntryType; language: string | undefined }) {
   const { t } = useTranslation()
   const { access } = useMe()
   const navigate = useNavigate()
@@ -57,7 +70,7 @@ function Entries({ type }: { type: EntryType }) {
 
   // A view has to arrive before its list, or everything would show for a moment.
   const isReady = !viewId || views !== undefined
-  const list = useEntries(type.id, shape, text, isReady && (!viewId || view !== undefined))
+  const list = useEntries(type.id, shape, text, isReady && (!viewId || view !== undefined), { language })
   const linked = [...picked, ...list.linked]
   const canEdit = type.level === 'edit'
 
@@ -71,6 +84,7 @@ function Entries({ type }: { type: EntryType }) {
         ...(viewId ? { view: viewId } : {}),
         ...(shape && !same(shape, usual) ? { shape } : {}),
         ...(words ? { text: words } : {}),
+        ...(language ? { language } : {}),
       },
       // Otherwise the back button would go through every letter that was typed.
       replace: true,
@@ -115,7 +129,8 @@ function Entries({ type }: { type: EntryType }) {
         </p>
       )}
       <ProblemText error={viewsError} />
-      {views && (views.length > 0 || viewId) && <ViewTabs type={type} views={views} />}
+      <ListLanguages type={type} />
+      {views && (views.length > 0 || viewId) && <ViewTabs type={type} views={views} language={language} />}
       {viewId && views && !view ? (
         <p className="text-muted-foreground">{t('views.gone')}</p>
       ) : isEmptyType ? (
@@ -195,7 +210,8 @@ function Entries({ type }: { type: EntryType }) {
                 onSort={sort => reshape({ sort })}
                 items={list.items}
                 groups={list.groups}
-                label={view?.name ?? type.plural}
+                label={view ? translated(view, 'name', language) : type.plural}
+                language={language}
               />
             )
           )}

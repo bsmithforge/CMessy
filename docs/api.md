@@ -345,6 +345,7 @@ The tags or people to choose from in a condition.
 - **After the question mark:**
   - `field`: text. A field with tags, or "entry:added_by" or "entry:changed_by".
   - `text`: text of up to 200 characters, optional. Words to look for.
+  - `language`: text of up to 40 characters, optional. The code of a language, such as "fr". The one the type is first written in if left out.
 - **Gives:** an object (200)
   - `items`: a list of objects.
     - `value`: text.
@@ -378,6 +379,7 @@ Entries of one type, filtered, sorted and grouped by a shape.
 - **For:** Anyone who is signed in, about what they can see.
 - **After the question mark:**
   - `type`: text. The ID of a type.
+  - `language`: text of up to 40 characters, optional. The code of a language, such as "fr". The one the type is first written in if left out.
   - `trashed`: text, optional. "true" for what is in the trash.
   - `text`: text of up to 200 characters, optional. Words to look for.
   - `shape`: text of up to 8,000 characters, optional. A Shape, as JSON.
@@ -837,6 +839,7 @@ Who did what, the newest first. Only about what you can see.
 - `lastNote`: [Last](#last), optional.
 - `language`: text, optional. The code of the language it is shown in. Only for types with languages.
 - `translated`: a list of text, optional. The other languages it has text of its own in, by code. Only for types with languages.
+- `titleIn`: text, optional. The language its title is in, when it has none yet in the one it is shown in.
 
 ### EntryList
 
@@ -975,6 +978,7 @@ It is one of `"invalid_json"`, `"invalid_value"`, `"required"`, `"too_short"`, `
 - `found`: an object, optional. Where the words are, unless its title has them all.
   - `field`: text, optional.
   - `text`: text.
+  - `language`: text, optional. The code of the language, when the words are only in another one.
 
 ### History
 
@@ -1061,6 +1065,7 @@ It is one of `"text"`, `"long_text"`, `"rich_text"`, `"number"`, `"toggle"`, `"d
 - `lastNote`: [Last](#last), optional.
 - `language`: text, optional. The code of the language it is shown in. Only for types with languages.
 - `translated`: a list of text, optional. The other languages it has text of its own in, by code. Only for types with languages.
+- `titleIn`: text, optional. The language its title is in, when it has none yet in the one it is shown in.
 - `group`: text or a number or true or false or null, optional.
 
 ### Log
