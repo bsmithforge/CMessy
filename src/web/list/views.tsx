@@ -92,6 +92,8 @@ export function ViewActions({
   const show = async (id?: string) => {
     await refreshViews()
     await navigate({ to: '/t/$key', params: { key: type.key }, search: { view: id, language } })
+    // The button that was pressed is gone now, so the keyboard goes on from the tab of what is shown.
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('#views [aria-current=page]')?.focus())
   }
   if (!changed && !view?.canChange) return null
   return (
