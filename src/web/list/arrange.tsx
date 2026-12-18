@@ -19,7 +19,7 @@ interface Props {
 const directionsOf = (kind: PartKind, grouping: boolean) => {
   switch (kind) {
     case 'cell':
-      return grouping ? 'options' : 'plans'
+      return grouping ? 'states' : 'plans'
     case 'number':
       return 'numbers'
     case 'date':

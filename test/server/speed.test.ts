@@ -6,7 +6,8 @@ import { copiesOf } from '../../src/server/data/copies.ts'
 import type { Database } from '../../src/server/data/database.ts'
 import { newId } from '../../src/server/data/ids.ts'
 import { listTypes } from '../../src/server/data/types.ts'
-import { emptyShape, type Shape } from '../../src/shared/views.ts'
+import { today } from '../../src/shared/sending.ts'
+import { cellPart, emptyShape, type Shape } from '../../src/shared/views.ts'
 import { setUpInstall } from './browser.ts'
 import { onBothEngines } from './engines.ts'
 
@@ -158,6 +159,45 @@ async function fill(db: Database, brand: string, user: string, typeId: string, c
   return made
 }
 
+/**
+ * Plans, sends and "not going" for many songs, stored as planning and marking sent store them:
+ * a third planned in French on the first channel, a quarter sent in English, some of them changed since.
+ */
+async function fillCells(db: Database, brand: string, user: string, songs: string[], [first, second]: string[]) {
+  const at = new Date().toISOString()
+  const start = Date.parse(`${today('Europe/Paris')}T00:00:00Z`)
+  const day = (days: number) => new Date(start + days * 86_400_000).toISOString().slice(0, 10)
+  const rows = songs.flatMap((entry, i) => {
+    const cell = { brand_id: brand, entry_id: entry, hold: 0, text: null, marker: 1, changed_by: user, changed_at: at }
+    const none = { going: 1, planned_on: null, planned_at: null, sent_times: 0, sent_last: null, sent_print: null }
+    return [
+      ...(i % 3 === 0
+        ? [{ ...cell, ...none, language: 'fr', channel_id: first!, planned_on: day((i % 20) - 5), print: null }]
+        : []),
+      ...(i % 4 === 0
+        ? [
+            {
+              ...cell,
+              ...none,
+              language: 'main',
+              channel_id: first!,
+              sent_times: 1 + (i % 3),
+              sent_last: at,
+              sent_print: 'a',
+              print: i % 8 ? 'a' : 'b',
+            },
+          ]
+        : []),
+      ...(i % 7 === 0 ? [{ ...cell, ...none, language: 'main', channel_id: second!, going: 0, print: null }] : []),
+    ]
+  })
+  for (let i = 0; i < rows.length; i += 500)
+    await db
+      .insertInto('releases')
+      .values(rows.slice(i, i + 500))
+      .execute()
+}
+
 const french = 'jardin printemps lettre cuivre fenetre papier sel lanterne riviere matin'.split(' ')
 const phrase = (i: number, words: number) =>
   Array.from({ length: words }, (_, at) => `${pick(french, i + at)}${(i * at) % 89}`).join(' ')
@@ -241,6 +281,18 @@ onBothEngines('with 10,000 entries', db => {
         .map((each: { key: string }) => each.key),
     ).toEqual(['name', 'text'])
     await fillFrench(db(), brand, main.id, songs)
+    // Songs are sent to two channels, and a list shows each song's grid.
+    const channels = [
+      (await owner.ask('POST', '/channels', { name: 'Radio' })).json.id as string,
+      (await owner.ask('POST', '/channels', { name: 'Stream' })).json.id as string,
+    ]
+    const sends = await owner.ask('PATCH', `/types/${main.id}`, {
+      marker: turnedOn.json.marker,
+      sending: true,
+      channels: channels.map(id => ({ id, since: null })),
+    })
+    expect(sends.status, String(sends.codes)).toBe(200)
+    await fillCells(db(), brand, user, songs, channels)
     // PostgreSQL does this by itself after a while. Without it, it has to guess how much there is.
     await sql`analyze`.execute(db())
 
@@ -314,6 +366,21 @@ onBothEngines('with 10,000 entries', db => {
         150,
       ],
       ['one entry in French', `/entries/${songs[4321]}?language=fr`, 150],
+      [
+        'planned in French on one channel in the next days',
+        `${shape({ conditions: [{ field: cellPart(channels[0]!, 'fr'), is: 'next_days', value: 7 }] })}&language=fr`,
+        150,
+      ],
+      [
+        'filtered by what a cell says',
+        shape({ conditions: [{ field: cellPart(channels[0]!, 'en'), is: 'any_of', value: ['changed', 'to_do'] }] }),
+        150,
+      ],
+      [
+        'grouped by what a cell says, sorted by when another is planned',
+        shape({ group: { field: cellPart(channels[0]!, 'en') }, sort: [{ field: cellPart(channels[0]!, 'fr') }] }),
+        150,
+      ],
       ['searched in French everywhere', '/search?text=lanterne42', 600],
       ['searched for nothing that is there', '/search?text=elephant', 600],
     ]
@@ -323,6 +390,12 @@ onBothEngines('with 10,000 entries', db => {
     for (const item of withFiles.items) expect(item.values.photos?.length).toBeGreaterThan(0)
     const without = (await owner.ask('GET', shape({ conditions: [{ field: 'photos', is: 'empty' }] }))).json
     expect(without.items.length).toBeGreaterThan(0)
+
+    // The cells are really there: some songs are planned this week, and a list has each song's grid.
+    const planned = shape({ conditions: [{ field: cellPart(channels[0]!, 'fr'), is: 'next_days', value: 7 }] })
+    const soon = (await owner.ask('GET', `${planned}&language=fr`)).json
+    expect(soon.items.length).toBeGreaterThan(0)
+    expect(soon.items[0].grid.releases.length).toBeGreaterThan(0)
 
     // The French is really there: one entry reads in French, and the search finds songs by a French word.
     const inFrench = (await owner.ask('GET', `/entries/${songs[4321]}?language=fr`)).json

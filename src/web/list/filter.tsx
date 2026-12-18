@@ -176,7 +176,7 @@ function Line({
       />
       {part && (
         <Select
-          className="sm:w-44"
+          className="sm:w-52"
           aria-label={t('list.how')}
           value={row.is}
           onChange={({ target }) => test(target.value as Test)}

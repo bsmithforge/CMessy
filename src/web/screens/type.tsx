@@ -192,6 +192,7 @@ function Entries({ type, language }: { type: EntryType; language: string | undef
               shape={shape}
               changed={isChanged}
               onReset={() => go({ shape: usual })}
+              language={language}
             />
           </div>
           {list.error ? (

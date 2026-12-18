@@ -26,7 +26,11 @@ import { labelText } from '../sending/label.ts'
 import { channelName, useChannels } from '../sending/read.ts'
 import { formatDate, formatWhen, languageName } from '../text/format.ts'
 
-export type Named = Part & { name: string }
+export type Named = Part & {
+  name: string
+  /** For a cell of the grid, the name of its channel alone. */
+  channel?: string
+}
 
 /** Every field of a type, those that only some of its entries have, and what is known about any entry. */
 export function useParts(type: EntryType, withExtras = true): Named[] {
@@ -60,7 +64,7 @@ export function useParts(type: EntryType, withExtras = true): Named[] {
       const name =
         rows.length > 1 ? t('sending.cellTitle', { channel, language: languageName(cell.language) }) : channel
       const options = part.options!.map(each => ({ ...each, name: t(`sending.states.${each.id as 'due'}`) as string }))
-      return { ...part, name, options }
+      return { ...part, name, channel, options }
     }
     if (part.ref === writtenPart) {
       const options = languages.map(code => ({ id: code, name: languageName(code), hidden: false }))

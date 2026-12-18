@@ -54,6 +54,8 @@ const cell = (page: Page, label: string | RegExp) => page.getByRole('button', { 
 
 // This test comes first on purpose: once a channel exists, even a removed one, the list shows in the settings.
 test('a type without Sending shows nothing about channels or sending, to anyone', async ({ page }) => {
+  // Channels can only be removed, and the settings still show removed ones. So this file runs before any other that
+  // makes channels: theirs are named to sort after it.
   const type = await addType(page, { name: 'Note', plural: 'Notes', fields: [name] })
   const entry = await addEntry(page, type, { name: 'Hello' })
   await page.goto('/')

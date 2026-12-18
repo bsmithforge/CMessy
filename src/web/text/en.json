@@ -1112,7 +1112,9 @@
     "toggle_up": "No first",
     "toggle_down": "Yes first",
     "plans_up": "Soonest first",
-    "plans_down": "Latest first"
+    "plans_down": "Latest first",
+    "states_up": "Due first",
+    "states_down": "Not going first"
   },
   "channels": {
     "title": "Channels",
