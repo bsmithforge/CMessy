@@ -67,23 +67,24 @@ export function filesWritten({ files, extra }: Parts, fields: StoredField[]): Wr
   return Object.fromEntries(Object.entries(files).filter(([id]) => !running.includes(id)))
 }
 
-const revisions = (db: Database, entry: string) =>
+/** Each language has its own. What all languages share is in that of the first one. */
+const revisions = (db: Database, entry: string, language: string) =>
   db
     .selectFrom('revisions')
     .where('revisions.entry_id', '=', entry)
-    .where('revisions.language', '=', mainLanguage)
+    .where('revisions.language', '=', language)
     .orderBy('revisions.number', 'desc')
 
-/** The last time someone worked on an entry, and the highest number there is. */
-export const lastRevision = (db: Database, entry: string) =>
-  revisions(db, entry)
+/** The last time someone worked on an entry in a language, and the highest number there is. */
+export const lastRevision = (db: Database, entry: string, language = mainLanguage) =>
+  revisions(db, entry, language)
     .where('kind', '!=', 'aside')
     .select(['id', 'kind', 'made_by', 'ended_at'])
     .select(({ selectFrom }) =>
       selectFrom('revisions as every')
         .select(({ fn }) => fn.max('every.number').as('number'))
         .where('every.entry_id', '=', entry)
-        .where('every.language', '=', mainLanguage)
+        .where('every.language', '=', language)
         .$asScalar()
         .$notNull()
         .as('number'),
@@ -92,9 +93,14 @@ export const lastRevision = (db: Database, entry: string) =>
     .executeTakeFirst()
 
 /** The newest first. What was put aside doesn't count towards the number that is kept. */
-export async function readRevisions(db: Database, entry: string, most: number): Promise<Revision[]> {
+export async function readRevisions(
+  db: Database,
+  entry: string,
+  most: number,
+  language = mainLanguage,
+): Promise<Revision[]> {
   const read = (kind: '=' | '!=') =>
-    revisions(db, entry)
+    revisions(db, entry, language)
       .where('kind', kind, 'aside')
       .innerJoin('users', 'users.id', 'revisions.made_by')
       .select(['revisions.id', 'number', 'kind', 'before', 'started_at as since', 'ended_at as at'])
@@ -113,6 +119,8 @@ export interface NewRevision {
   /** Chosen by whoever sends it, so that sending the same again doesn't add another. */
   id?: string
   entry: string
+  /** "main" unless it is another language's own. */
+  language?: string
   number: number
   kind: RevisionKind
   before?: Content
@@ -133,13 +141,13 @@ export async function holdEntry(db: Database, id: string) {
 export async function addRevision(
   db: Database,
   brand: string,
-  { id = newId(), entry, number, kind, before, files = {}, by, from }: NewRevision,
+  { id = newId(), entry, language = mainLanguage, number, kind, before, files = {}, by, from }: NewRevision,
 ) {
   const at = new Date().toISOString()
   const added = await db
     .insertInto('revisions')
     .values({
-      ...{ id, brand_id: brand, entry_id: entry, language: mainLanguage, number, kind },
+      ...{ id, brand_id: brand, entry_id: entry, language, number, kind },
       before: before ? JSON.stringify(before) : null,
       ...{ made_by: by, started_at: at, ended_at: at, restored_from: from ?? null },
     })

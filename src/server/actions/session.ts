@@ -23,6 +23,8 @@ export async function describeSession({ db, themes, mostUpload }: Tools, { perso
       person: { id, name, email },
       access: showAccess(person, access),
       mostUpload,
+      languages: brand.languages,
+      language: brand.language,
     }
   }
   const brand = await firstBrand(db)

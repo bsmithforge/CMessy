@@ -47,6 +47,8 @@ export interface Field {
   hidden: boolean
   /** Whether each new value is added with its date, instead of replacing the last one. */
   running?: boolean
+  /** Whether each language has its own value. Only shown for types with languages. */
+  perLanguage: boolean
 
   // The rest only exist for some kinds. See settingsOf.
   /** What a new entry starts with. For dates, "now" means the day or moment it is added. */
@@ -59,6 +61,9 @@ export interface Field {
   /** Whether it can hold several. */
   many?: boolean
 }
+
+/** Whether a new field varies by language, until someone says otherwise. */
+export const variesFirst = (kind: Kind) => kind === 'long_text' || kind === 'rich_text'
 
 type Setting = 'default' | 'options' | 'unit' | 'to' | 'many'
 export const settingsOf: Record<Kind, readonly Setting[]> = {
@@ -102,6 +107,10 @@ export interface EntryType {
   fields: Field[]
   /** Advice for whoever writes the entries. */
   guidance: string
+  /** Whether its entries are written in several languages. */
+  languages: boolean
+  /** The code of the language it was first written in, such as "en". Without languages, its only one. */
+  language: string
   marker: number
   /** What you may do with its entries. */
   level: Level

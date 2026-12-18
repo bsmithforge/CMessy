@@ -1,6 +1,6 @@
 # Phase 2 plan: dates and sending
 
-**Draft, 16 December 2026.** Nothing here is built, and phase 1 comes first.
+**Started 17 December 2026.** Phase 1 is finished. Step 1 is done, and the steps after it may still change.
 
 This turns the parts of [SPEC.md](../SPEC.md) about languages, sending and dates into steps we can build. Like [phase 1](phase-1.md), it says what comes first, in what order, and how we know each part is finished.
 
@@ -58,7 +58,7 @@ What we learned from another app's calendar and home screen is in [Calendar and 
 
 All reading and writing still uses one language, called `main`. Changing that touches saving, lists, search and history, so it is the riskiest part, and comes first.
 
-**History is ready for this.** Each version names its language, and holds every value by the ID of its field, wherever that value is stored. A version of one language holds its own values. Those that all languages share still need versions of their own, so that changing a date doesn't look like a change to every translation. Nothing that was kept before has to be rebuilt for it.
+**History is ready for this.** Each version names its language, and holds every value by the ID of its field, wherever that value is stored. Nothing that was kept before has to be rebuilt. Step 1 says how the languages share it.
 
 ## Gaps in the spec, and what we suggest
 
@@ -158,11 +158,52 @@ Changing a field, moving to the trash, and marking as sent can be done for up to
 
 ## Build order
 
-### 1. Languages
+### 1. Languages (done)
 
 The list of languages in the settings, the switch for each type, and the setting for each field, extra ones included. Saving, links, files, search text and history for each language. The first speed test with two languages.
 
 **Done when** switching Languages on and off again leaves every entry exactly as it was, and two people can save different languages of one entry at the same time.
+
+How it works:
+
+- **Each type is written in one language first.** For the types there are now, that is the install's default language, English unless it is changed. Their text stays exactly where it is. Other languages are kept beside it, each on its own.
+- **So switching Languages on or off moves nothing.** Switching on shows the other languages, and switching off hides them again. Changing the default language moves nothing either: it decides what is shown first, and which language new types start in.
+- **The language a type is written in first can be changed,** as long as it has no text in that other language yet. Someone who has written in French all along, in an install that says English, corrects it once.
+- **Changing whether a field varies by language loses nothing.** The first language keeps what it says. What the other languages said is kept, hidden, when the setting is switched off, and comes back when it is switched on again. The title always varies, and a field that keeps every value never does, because its log belongs to the whole entry.
+- **Each language has its own history.** The first language keeps its history as it is, together with what all languages share: changing a date while writing French is a change there. A version of another language holds only that language's own text, and going back to it changes nothing else.
+- **Each language has its own marker.** Someone writing French and someone writing English don't get in each other's way, unless one of them changes what both share.
+- **Languages are a list in the settings,** for people who may change types. The list only shows once there is a second language, or a type uses Languages. Before that, someone adds one from the type, where they switch Languages on.
+- **A language is known by its code,** such as `fr` or `pt-BR`. Its name comes from the browser, in the words of the interface, so nothing has to be translated by hand.
+- **One language is written at a time in this step.** An entry of such a type shows its languages above its fields, and the one chosen is the one saved. Writing two side by side comes in step 2.
+- **The API names the language** with `language`, as in `GET /entries/{id}?language=fr`. Without it, the first language is meant. This is lighter than the separate addresses that the spec planned, and does the same.
+
+**Result:** both hold, on both engines. A test turns Languages on and off around entries with every kind of field, links and files, before and after French was written, and every entry and list reads exactly as before. Two people saved the English and the French of one entry at the same moment, in the tests and in a real browser, and both kept what they wrote. On both engines, 1,281 tests of the rules pass, and they pass on a real PostgreSQL 18 and on Node 24 too. 134 tests pass in a real browser, and 9 of the container. Each new rule was broken on purpose, a few of them two at a time, and the tests noticed every time. The tests found one fault in the rules, a hidden French value that could be searched, and one on the screens, where two languages looked chosen at once. Both are fixed. What the first visit downloads grew from 219.6 KB to 220.3 KB.
+
+Measured on 17 December 2026, on the same laptop, with a French version beside every one of the 10,000 entries. PostgreSQL here is the one built into the tests:
+
+| | SQLite | PostgreSQL | Limit |
+|---|---|---|---|
+| Slowest list | 87 ms | 103 ms | 150 ms |
+| Opening an entry in French | 1 ms | 4 ms | 150 ms |
+| Slowest search | 170 ms | 203 ms | 600 ms |
+| Searching a French word | 158 ms | 150 ms | 600 ms |
+
+Decisions made along the way:
+
+- **A language that nothing was written in yet has no row of its own.** Its part of the marker is 0, and the first save in it makes the row. So adding a language costs nothing until someone writes in it.
+- **What a language keeps for a field that stopped varying stays hidden everywhere.** It isn't shown, searched or used for links and files until the field varies again. Deleting the field for good, or changing its kind, reaches these hidden values too.
+- **The first language's title decides the entry's address.** Renaming an entry in French leaves its address alone. Renaming it in the first language changes the address, which all languages share, so someone writing French at the same time is asked to look again, as for any shared value.
+- **A title may be empty in another language.** The entry is then called by the title of the first language, on its page and in lists.
+- **Adding a language from a type adds it for the whole install at once,** because a language belongs to the install, not to one type. The form says so, and the language can be removed in the settings.
+- **The language a type is written in first can't be removed from the list,** and the list says which types keep it there.
+- **Saving a shared value while writing French goes into the history of the first language,** because that is where everyone else sees it.
+
+Left for later steps:
+
+- **Step 2:** extra fields of a single entry are shared by every language for now. They keep their values inside the entry, and letting them vary touches saving, search, history and adding a field to the whole type, which suits the step that writes two languages side by side.
+- **Step 2:** search finds an entry by its French words, but shows it under the title of the first language, without saying that French matched.
+- **Step 3:** lists, titles in lists and the names of links stay in the first language.
+- **Themes:** a theme can't yet tell fields that look like plain text apart from ordinary ones.
 
 ### 2. Writing in two languages
 

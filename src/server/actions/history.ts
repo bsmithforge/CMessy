@@ -26,7 +26,7 @@ import type { StoredType } from '../data/types.ts'
 import { placeOf } from '../data/values.ts'
 import type { JobKind } from '../jobs.ts'
 import type { Tools } from '../tools.ts'
-import { linkValue, markerOf, oneEntry, openEntry, openToChange, saveChange } from './entries.ts'
+import { type Asked, linkValue, markerOf, oneEntry, openEntry, openToChange, partIn, saveChange } from './entries.ts'
 import { checkValues, type ExtraInput } from './entry-check.ts'
 import { filesFor } from './files.ts'
 
@@ -46,11 +46,18 @@ const isLong = (kind: Kind) => kind === 'long_text' || kind === 'rich_text'
 const isPointer = (kind: Kind) => kind === 'link' || kind === 'file'
 
 /**
- * Every version this person can see, the newest first, each with what it said before and after. What
- * someone put aside was never part of the entry, so it is only for those who could still put it there.
+ * Every version this person can see in a language, the newest first, each with what it said before and
+ * after. What someone put aside was never part of the entry, so it is only for those who could still put
+ * it there. In another language than the first, the type and the entry only have what that one has of its own.
  */
-async function stepsOf(db: Database, person: Person, type: StoredType, entry: StoredEntry): Promise<Step[]> {
-  const revisions = await readRevisions(db, entry.id, person.brand.versions)
+async function stepsOf(
+  db: Database,
+  person: Person,
+  type: StoredType,
+  entry: StoredEntry,
+  language: string,
+): Promise<Step[]> {
+  const revisions = await readRevisions(db, entry.id, person.brand.versions, language)
   const read = reader(type, entry, await readConversions(db, type.id), person.brand.timeZone)
   let next: Content | undefined = contentOf(entry, type.fields)
   let readAt = new Date().toISOString()
@@ -175,9 +182,10 @@ function itemOf(step: Step, type: StoredType, named: Named): VersionItem {
   }
 }
 
-export async function historyOf({ db }: Tools, person: Person, id: string): Promise<History> {
-  const { entry, type } = await openEntry(db, person, id, 'view')
-  const steps = await stepsOf(db, person, type, entry)
+export async function historyOf({ db }: Tools, person: Person, id: string, asked?: Asked): Promise<History> {
+  const opened = await openEntry(db, person, id, 'view', asked)
+  const [type, entry] = partIn(opened.type, opened.entry, opened.at)
+  const steps = await stepsOf(db, person, type, entry, opened.at.key)
   const ids = steps.flatMap(({ now, was }) => [...pointersIn(now, type, 'link'), ...pointersIn(was, type, 'link')])
   const seen = seenBy(person, await nameEntries(db, person.brand.id, [...new Set(ids)]))
   return {
@@ -194,9 +202,16 @@ export async function historyOf({ db }: Tools, person: Person, id: string): Prom
 /** A change that this person can't see, or that is gone with its field, isn't worth a line. It would only raise questions. */
 const hasSomething = ({ kind, changes }: VersionItem) => kind !== 'changed' || changes.length > 0
 
-export async function oneVersion({ db }: Tools, person: Person, id: string, version: string): Promise<Version> {
-  const { entry, type } = await openEntry(db, person, id, 'view')
-  const steps = await stepsOf(db, person, type, entry)
+export async function oneVersion(
+  { db }: Tools,
+  person: Person,
+  id: string,
+  version: string,
+  asked?: Asked,
+): Promise<Version> {
+  const opened = await openEntry(db, person, id, 'view', asked)
+  const [type, entry] = partIn(opened.type, opened.entry, opened.at)
+  const steps = await stepsOf(db, person, type, entry, opened.at.key)
   const step = steps.find(each => each.revision.id === version)
   if (!step) throw notFound()
   const current = steps.find(each => each.revision.kind !== 'aside')!.now
@@ -268,10 +283,13 @@ export async function restoreVersion(
   id: string,
   version: string,
   marker: string,
+  asked?: Asked,
 ): Promise<Entry> {
   return save(db, async db => {
-    const { entry, type } = await openToChange(db, person, id, marker)
-    const step = (await stepsOf(db, person, type, entry)).find(each => each.revision.id === version)
+    const { entry, type: whole, at } = await openToChange(db, person, id, marker, asked)
+    // Another language only goes back in what it has of its own.
+    const [type, part] = partIn(whole, entry, at)
+    const step = (await stepsOf(db, person, type, part, at.key)).find(each => each.revision.id === version)
     if (!step) throw notFound()
     const { revision, now } = step
     const only = revision.kind === 'aside' ? revision.before : undefined
@@ -309,7 +327,7 @@ export async function restoreVersion(
     const extra: ExtraInput[] = []
     // One that runs or ran stays, because its log would go with it. What was put aside leaves all others alone.
     const ran = now.extra.filter(each => each.running)
-    const staying = entry.extra.filter(
+    const staying = part.extra.filter(
       each => each.running || ran.some(isSame(each)) || (only && !only.extra.some(isSame(each))),
     )
     const back = now.extra.filter(each => !staying.some(isSame(each)))
@@ -324,18 +342,18 @@ export async function restoreVersion(
       if (each.kind === 'link') hadLinks(each.id, given)
       extra.push({ ...each, name, running, value: given })
     }
-    for (const each of entry.extra)
+    for (const each of part.extra)
       if (!staying.includes(each) && isNewIn(now)(each)) extra.push({ id: each.id, remove: true })
 
-    const { change, problems } = await checkValues(db, person, type, { values, extra }, before)
+    const { change, problems } = await checkValues(db, person, whole, { values, extra }, before)
     if (problems.length) throw new Refused(...(problems as [(typeof problems)[0]]))
     const writing = { ...change, key: entry.key, keyFollows: false }
-    if (await saveChange(db, person, type, entry, writing, revision.at))
+    if (await saveChange(db, person, whole, entry, writing, { at, from: revision.at }))
       await record(db, {
         ...{ action: 'version_restored', brand: person.brand.id, user: person.id, subject: id },
         details: { type: type.id, from: revision.at },
       })
-    return oneEntry({ db }, person, id)
+    return oneEntry({ db }, person, id, asked)
   })
 }
 

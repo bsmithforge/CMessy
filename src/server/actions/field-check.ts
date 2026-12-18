@@ -4,7 +4,7 @@ import type { Problem } from '../../shared/errors.ts'
 import { findOption } from '../../shared/fields/choice.ts'
 import { isEmpty, rules } from '../../shared/fields/index.ts'
 import { freeKey, isKey, makeKey, plain } from '../../shared/keys.ts'
-import { canRun, type Field, type Kind, type Option, settingsOf } from '../../shared/types.ts'
+import { canRun, type Field, type Kind, type Option, settingsOf, variesFirst } from '../../shared/types.ts'
 import { newId } from '../data/ids.ts'
 import type { StoredField } from '../data/types.ts'
 
@@ -19,6 +19,7 @@ export interface FieldInput {
   inList: boolean
   hidden: boolean
   running?: boolean | undefined
+  perLanguage?: boolean | undefined
   default?: unknown
   options?: { id?: string | undefined; name: string; hidden: boolean }[] | undefined
   unit?: string | undefined
@@ -91,10 +92,10 @@ export async function checkFields(inputs: FieldInput[], around: Circumstances) {
       hidden: input.hidden,
       ...(input.running ? { running: true } : {}),
       // A title is always looked up in the same place, so a field that becomes one moves there.
-      // The log belongs to the whole entry, so a running field has the same value in every language.
+      // The log belongs to the whole entry, so a field that keeps every value is the same in every language.
+      // Both are decided here, so that a type can be sent back as it was read.
       perLanguage:
-        input.title ||
-        (!input.running && (old?.perLanguage ?? (input.kind === 'long_text' || input.kind === 'rich_text'))),
+        input.title || (!input.running && (input.perLanguage ?? old?.perLanguage ?? variesFirst(input.kind))),
     }
     for (const setting of ['options', 'unit', 'to', 'many', 'default'] as const) {
       if (input[setting] === undefined) continue

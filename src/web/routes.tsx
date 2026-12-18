@@ -78,22 +78,30 @@ const search = createRoute({
     text === undefined ? {} : { text: String(text) },
 })
 const trash = createRoute({ getParentRoute: () => inside, path: '/t/$key/trash', component: TrashScreen })
+function inLanguage({ language }: Record<string, unknown>): { language?: string } {
+  return typeof language === 'string' && language ? { language } : {}
+}
 const entry = createRoute({
   getParentRoute: () => inside,
   path: '/entries/$id',
   component: EntryScreen,
-  // Only for a new one: the key of its type.
-  validateSearch: ({ type }: { type?: unknown }): { type?: string } => (typeof type === 'string' ? { type } : {}),
+  // For a new one: the key of its type. For another language than the first: its code.
+  validateSearch: ({ type, language }: Record<string, unknown>): { type?: string; language?: string } => ({
+    ...(typeof type === 'string' ? { type } : {}),
+    ...inLanguage({ language }),
+  }),
 })
 const history = createRoute({
   getParentRoute: () => inside,
   path: '/entries/$id/history',
   component: HistoryScreen,
+  validateSearch: inLanguage,
 })
 const version = createRoute({
   getParentRoute: () => inside,
   path: '/entries/$id/history/$version',
   component: VersionScreen,
+  validateSearch: inLanguage,
 })
 const anythingElse = createRoute({ getParentRoute: () => inside, path: '$', component: NotFound })
 

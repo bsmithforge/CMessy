@@ -108,10 +108,16 @@ export interface Tables {
     guidance: string
     /** The ID of the field that names each entry. A copy from the fields. */
     title_field: string
+    /** Whether its entries show their other languages. */
+    languages: Generated<number>
+    /** The language it was first written in. Its text is kept as "main", with what every language shares. */
+    language: string
     marker: number
     created_by: string
     created_at: string
   }
+  /** The languages a place writes in. One that is removed keeps its text, hidden. */
+  languages: { brand_id: string; code: string; place: number; removed_at: string | null }
   entries: {
     id: string
     brand_id: string

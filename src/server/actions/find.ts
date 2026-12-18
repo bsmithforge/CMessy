@@ -40,7 +40,7 @@ import { findType } from './types.ts'
 const around = (person: Person): Around => {
   const zone = person.brand.timeZone
   const today = startValue({ kind: 'date', default: 'now' }, zone) as string
-  return { brand: person.brand.id, zone, today, seen: seenTypes(person) }
+  return { brand: person.brand.id, zone, today, seen: seenTypes(person), languages: person.brand.languages }
 }
 
 /** Fields that only some entries of a type have, the most common first. */

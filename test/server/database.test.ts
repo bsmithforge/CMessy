@@ -34,7 +34,8 @@ const put = (db: Database, name: string, value: unknown = {}) =>
     .execute()
 /** Makes it an install from before these migrations, without their tables. */
 async function goBack(db: Database, tables: (keyof Tables)[], names: string[]) {
-  // The home screens and the settings of the place came after history, so they go first.
+  // The home screens, the settings and the languages came after history, so they go first.
+  if (names.includes('0012-languages')) await dropLanguages(db)
   if (names.includes('0010-home')) await db.schema.dropTable('homes').execute()
   if (names.includes('0011-settings'))
     for (const column of ofSettings) await db.schema.alterTable('brands').dropColumn(column).execute()
@@ -42,8 +43,13 @@ async function goBack(db: Database, tables: (keyof Tables)[], names: string[]) {
   const done = db.withTables<{ kysely_migration: { name: string } }>().deleteFrom('kysely_migration')
   await done.where('name', 'in', names).execute()
 }
+const ofLanguages = ['languages', 'language'] as const
+async function dropLanguages(db: Database) {
+  await db.schema.dropTable('languages').execute()
+  for (const column of ofLanguages) await db.schema.alterTable('types').dropColumn(column).execute()
+}
 const ofSettings = ['color', 'logo', 'versions', 'marker'] as const
-const ofHome = ['0010-home', '0011-settings']
+const ofHome = ['0010-home', '0011-settings', '0012-languages']
 /** Sets up an install on a database from before the settings, which the code of today can't read without their columns. */
 async function setUpOld(db: Database) {
   const brands = () => db.schema.alterTable('brands')
@@ -55,8 +61,24 @@ async function setUpOld(db: Database) {
   await brands()
     .addColumn('marker', 'integer', column => column.notNull().defaultTo(1))
     .execute()
+  // Today's code also lists the languages of a place and says which a type was written in.
+  await db.schema
+    .createTable('languages')
+    .addColumn('brand_id', 'text', column => column.notNull())
+    .addColumn('code', 'text', column => column.notNull())
+    .addColumn('place', 'integer', column => column.notNull())
+    .addColumn('removed_at', 'text')
+    .execute()
+  const types = () => db.schema.alterTable('types')
+  await types()
+    .addColumn('languages', 'integer', column => column.notNull().defaultTo(0))
+    .execute()
+  await types()
+    .addColumn('language', 'text', column => column.notNull().defaultTo('en'))
+    .execute()
   const install = await setUpInstall(db)
   for (const column of ofSettings) await brands().dropColumn(column).execute()
+  await dropLanguages(db)
   return install
 }
 const ofHistory = ['revision_files', 'revisions', 'conversions'] as const
@@ -357,7 +379,7 @@ onBothEngines('an install from before there was a history', db => {
 
     const tables = (await db().introspection.getTables())
       .map(each => each.name)
-      .filter(each => !/^(kysely|sqlite)_/.test(each) && ![...ofHistory, 'homes'].includes(each))
+      .filter(each => !/^(kysely|sqlite)_/.test(each) && ![...ofHistory, 'homes', 'languages'].includes(each))
     const everything = async () => {
       const all: Record<string, unknown[]> = {}
       for (const name of tables) {
@@ -365,9 +387,9 @@ onBothEngines('an install from before there was a history', db => {
           .selectFrom(name as 'entries')
           .selectAll()
           .execute()
-        // The settings are only there after the update.
-        const kept = (row: object) =>
-          Object.entries(row).filter(([key]) => name !== 'brands' || !(ofSettings as readonly string[]).includes(key))
+        // The settings and the languages are only there after the update.
+        const later: Record<string, readonly string[]> = { brands: ofSettings, types: ofLanguages }
+        const kept = (row: object) => Object.entries(row).filter(([key]) => !later[name]?.includes(key))
         all[name] = rows.map(each => JSON.stringify(kept(each))).sort()
       }
       return all

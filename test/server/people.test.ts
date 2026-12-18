@@ -52,6 +52,8 @@ onBothEngines('setting up', db => {
       person: { id: expect.any(String), name: 'Sam', email: 'sam@example.com' },
       access: ownerAccess,
       mostUpload: 1024 * 1024,
+      languages: ['en'],
+      language: 'en',
     })
     expect((await ask('POST', '/setup', { ...account, code, email: 'b@example.com' })).codes).toEqual([
       'already_set_up',

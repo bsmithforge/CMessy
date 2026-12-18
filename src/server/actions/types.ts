@@ -7,6 +7,7 @@ import type { EntryType } from '../../shared/types.ts'
 import { levelFor, needs, notFound, type Person } from '../access.ts'
 import { record } from '../data/activity.ts'
 import { save } from '../data/database.ts'
+import { isWrittenIn } from '../data/languages.ts'
 import { startRunning } from '../data/log.ts'
 import { changeMember, findMember } from '../data/people.ts'
 import {
@@ -33,6 +34,8 @@ export interface TypeInput {
   color: string
   private: boolean
   guidance: string
+  languages?: boolean | undefined
+  language?: string | undefined
   fields: FieldInput[]
 }
 
@@ -72,7 +75,7 @@ function show(person: Person, { fields, ...type }: StoredType, entries = 0): Ent
     entries,
     fields: fields
       .filter(each => !each.hidden || can(person.access, 'types'))
-      .map(({ perLanguage: _, ...each }) => (each.to ? { ...each, to: toTypes(each.to) } : each)),
+      .map(each => (each.to ? { ...each, to: toTypes(each.to) } : each)),
   }
 }
 
@@ -102,6 +105,33 @@ function checkNames(person: Person, input: Partial<TypeInput>, others: StoredTyp
   return problems
 }
 
+/** The language a type is written in first has to be one of the place's, and can't take over text that is there. */
+async function checkLanguage(
+  db: Db,
+  person: Person,
+  language: string | undefined,
+  before?: StoredType,
+): Promise<Problem[]> {
+  if (language === undefined || language === before?.language) return []
+  if (!person.brand.languages.includes(language))
+    return [
+      {
+        code: 'invalid_value',
+        field: 'language',
+        message: `There is no language "${language}" here. Add it to the languages first.`,
+      },
+    ]
+  if (before && (await isWrittenIn(db, before.id, language)))
+    return [
+      {
+        code: 'already_exists',
+        field: 'language',
+        message: 'Some entries already have text in this language, so it has to stay another one.',
+      },
+    ]
+  return []
+}
+
 export const refuse = (problems: Problem[]) => {
   if (problems.length) throw new Refused(...(problems as [Problem]))
 }
@@ -111,10 +141,18 @@ export async function makeType({ db }: Tools, person: Person, input: TypeInput):
   return save(db, async db => {
     const others = await listTypes(db, person.brand.id)
     const { fields, problems } = await checkFields(input.fields, circumstances(db, person))
-    refuse([...checkNames(person, input, others), ...problems])
+    const language = await checkLanguage(db, person, input.language)
+    refuse([...checkNames(person, input, others), ...language, ...problems])
     const taken = others.map(each => each.key)
     const key = input.key ?? freeKey(makeKey(input.name, '-').replace(/^[\d-]+/, '') || 'type', taken, '-')
-    const id = await addType(db, person.brand.id, { ...input, key, fields }, person.id)
+    const type = {
+      ...input,
+      languages: input.languages ?? false,
+      language: input.language ?? person.brand.language,
+      key,
+      fields,
+    }
+    const id = await addType(db, person.brand.id, type, person.id)
     const now = await keepAccess(db, person, { id, private: input.private })
     await record(db, { action: 'type_added', brand: person.brand.id, user: person.id, subject: id })
     return oneType({ db }, now, id)
@@ -138,7 +176,8 @@ export async function editType(
     const fields = checked.fields.map(each =>
       each.to ? { ...each, to: each.to.map(to => (to === 'self' ? id : to)) } : each,
     )
-    refuse([...checkNames(person, change, others), ...checked.problems])
+    const language = await checkLanguage(db, person, change.language, before)
+    refuse([...checkNames(person, change, others), ...language, ...checked.problems])
     const given = Object.fromEntries(Object.entries(change).filter(([, value]) => value !== undefined))
     const after: StoredType = { ...before, ...given, fields, marker }
     await saveType(db, person, after)

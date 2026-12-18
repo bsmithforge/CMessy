@@ -25,6 +25,7 @@ import { ChangeKind } from './change-kind.tsx'
 import { type Draft, draftOf, isNew, moved, newField, pluralOf, toSend } from './draft.ts'
 import { FieldRow } from './field-row.tsx'
 import { kindIcons } from './kinds.tsx'
+import { TypeLanguages } from './languages.tsx'
 import { Preview } from './preview.tsx'
 import { Removed } from './removed.tsx'
 import { Repeated } from './repeated.tsx'
@@ -124,7 +125,7 @@ export function Builder({
       fields: draft.fields.map(each => ({
         ...each,
         title: each.id === field.id,
-        ...(each.id === field.id ? { required: true, inList: true, running: false } : {}),
+        ...(each.id === field.id ? { required: true, inList: true, running: false, perLanguage: true } : {}),
       })),
     })
 
@@ -134,7 +135,8 @@ export function Builder({
   ]
   const general = problems.filter(
     each =>
-      !['name', 'plural', 'key', 'guidance'].includes(each.field ?? '') && !/^fields\.\d+\./.test(each.field ?? ''),
+      !['name', 'plural', 'key', 'guidance', 'language'].includes(each.field ?? '') &&
+      !/^fields\.\d+\./.test(each.field ?? ''),
   )
 
   return (
@@ -202,6 +204,7 @@ export function Builder({
             >
               <Settings
                 field={field}
+                languages={draft.languages}
                 targets={targets}
                 onChange={more => changeField(field, more)}
                 onReplace={next => change({ fields: draft.fields.map(each => (each.id === field.id ? next : each)) })}
@@ -260,6 +263,8 @@ export function Builder({
       )}
 
       <Who type={saved} closed={draft.private} onChange={closed => change({ private: closed })} />
+
+      <TypeLanguages draft={draft} problems={about('language')} onChange={change} />
 
       <section className="grid gap-6 sm:grid-cols-[2fr_1fr]">
         <Row>

@@ -21,6 +21,14 @@ Open the type and press the button that adds one, such as **Add Animal**. Everyt
 - **Something only this one needs** can be a field of its own: **Add a field to this one only**. If it turns out that they all need it, give it to all of them later.
 - **In longer texts,** type `/` to add a heading, a list, a picture or a table.
 
+## In several languages
+
+A type can have its entries written in more than one language. Turn on **Written in several languages** where you change the type, and add a language there. Each entry then shows its languages above its fields: pick one, and write in it.
+
+- **What varies by language** is set for each field: **Varies by language**. Long texts and the name do. A date or a number is usually the same in all of them, and is marked so while you write another language.
+- **Each language keeps its own earlier versions.** What all languages share is kept with the language the type is written in first.
+- **Settings** lists the languages once there is more than one. The default comes first, and new types start in it. Removing a language hides what was written in it, and adding it again brings that back.
+
 ## Notes, and values that change
 
 Every entry has a **log**. Write a note in it whenever something happens, and it keeps the date and your name.

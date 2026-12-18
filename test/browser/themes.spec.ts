@@ -58,7 +58,7 @@ test('?plain leaves the theme out, and choosing it again works at once', async (
   await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible()
   expect(await background(page)).not.toBe(goldish)
   await menu(page).click()
-  await expect(page.getByRole('menuitemradio', { name: 'The usual one' })).toBeChecked()
+  await expect(page.getByRole('menuitemradio', { name: 'Default' })).toBeChecked()
   await page.getByRole('menuitemradio', { name: 'Gold' }).click()
   await expect.poll(() => background(page)).toBe(goldish)
 })

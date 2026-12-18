@@ -149,8 +149,10 @@ async function signOut() {
 
 function Menu() {
   const { t } = useTranslation()
-  const { place, person, access } = useMe()
+  const { place, person, access, languages } = useMe()
   const { data: types = [] } = useTypes()
+  // As in the settings, where these may be all that someone who changes types can see.
+  const hasLanguages = can(access, 'types') && (languages.length > 1 || types.some(each => each.languages))
   const item = {
     'data-slot': 'menu-item',
     className:
@@ -197,13 +199,13 @@ function Menu() {
           {t('menu.activity')}
         </Link>
       )}
-      {can(access, 'settings') && (
+      {(can(access, 'settings') || hasLanguages) && (
         <Link to="/settings" {...item}>
           <SettingsIcon />
           {t('menu.settings')}
         </Link>
       )}
-      <div className="mt-auto flex flex-col gap-1 border-t pt-3">
+      <div data-slot="menu-foot" className="mt-auto flex flex-col gap-1 border-t pt-3">
         <Link to="/account" {...item} aria-label={`${t('menu.account')}: ${person.name}`}>
           <UserIcon />
           <span className="truncate">{person.name}</span>

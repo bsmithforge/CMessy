@@ -11,6 +11,7 @@ import { errorCodes } from '../../shared/errors.ts'
 import type { FileDetails, FileInfo } from '../../shared/files.ts'
 import type { History, Version, VersionItem } from '../../shared/history.ts'
 import { changes, type Home, type RecentChange, type Widget } from '../../shared/home.ts'
+import type { Languages } from '../../shared/languages.ts'
 import type { Log, LogItem } from '../../shared/log.ts'
 import type { Invitation, LinkPurpose, Member, NewLink, Session } from '../../shared/people.ts'
 import type { Theme } from '../../shared/themes.ts'
@@ -111,6 +112,7 @@ const field = named<Field>()(
     inList: z.boolean().describe('A starting column in lists'),
     hidden: z.boolean().describe('Removed from entries, with its values kept'),
     running: z.boolean().optional().describe('Each new value is added with its date'),
+    perLanguage: z.boolean().describe('Whether each language has its own value'),
     default: z.unknown().optional().describe('What a new entry starts with'),
     options: z.array(z.strictObject({ id, name: text, hidden: z.boolean() })).optional(),
     unit: text.optional(),
@@ -130,6 +132,8 @@ export const entryType = named<EntryType>()(
     private: z.boolean(),
     fields: z.array(field),
     guidance: text,
+    languages: z.boolean().describe('Whether its entries are written in several languages'),
+    language: text.describe('The code of the language it is written in first'),
     marker,
     level: z.enum(levels).describe('What you may do with its entries'),
     entries: count.describe('Apart from those in the trash'),
@@ -175,6 +179,7 @@ const entryParts = {
   extra: z.array(extraField).describe('Fields that only this one has'),
   last: z.record(z.string(), last).describe('When each running field last got a value'),
   lastNote: last.optional(),
+  language: text.optional().describe('The code of the language it is shown in. Only for types with languages'),
 }
 export const entry = named<Entry>()('Entry', z.strictObject(entryParts))
 const groupValue = z.union([z.string(), z.number(), z.boolean(), z.null()])
@@ -377,6 +382,13 @@ const theme = named<Theme>()(
     sounds: z.record(z.string(), text),
   }),
 )
+export const languages = named<Languages>()(
+  'Languages',
+  z.strictObject({
+    languages: z.array(text).describe('Their codes, such as "en" or "pt-BR", in order'),
+    language: text.describe('The default: shown first, and new types start in it'),
+  }),
+)
 const states = [
   z.strictObject({ state: z.literal('setup') }),
   z.strictObject({ state: z.literal('signed_out'), place: text, look, themes: z.array(theme) }),
@@ -389,6 +401,7 @@ const states = [
     person: z.strictObject(user),
     access,
     mostUpload: count.describe('The most that one file can have, in bytes'),
+    ...languages.shape,
   }),
 ] as const
 export const session = named<Session>()('Session', z.discriminatedUnion('state', states))

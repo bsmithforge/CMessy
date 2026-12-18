@@ -5,7 +5,6 @@ import { daysInTrash } from '../../shared/entries.ts'
 import type { FileInfo } from '../../shared/files.ts'
 import { isPostgres } from './column-types.ts'
 import type { Database } from './database.ts'
-import { mainLanguage } from './languages.ts'
 import type { Tables } from './tables.ts'
 
 export interface NewFile extends Omit<FileInfo, 'added' | 'description'> {
@@ -276,6 +275,7 @@ export async function writeFiles(
   entry: string,
   files: Record<string, string[]>,
   by: string | undefined,
+  language: string,
 ) {
   const fields = Object.keys(files)
   if (!fields.length) return
@@ -283,12 +283,12 @@ export async function writeFiles(
     .deleteFrom('file_uses')
     .where('entry_id', '=', entry)
     .where('field_id', 'in', fields)
-    .where('language', '=', mainLanguage)
+    .where('language', '=', language)
     .returning('file_id')
     .execute()
   const rows = Object.entries(files).flatMap(([field_id, ids]) =>
     ids.map((file_id, place) => ({
-      ...{ brand_id: brand, entry_id: entry, field_id, language: mainLanguage },
+      ...{ brand_id: brand, entry_id: entry, field_id, language },
       file_id,
       place,
     })),

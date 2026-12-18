@@ -114,15 +114,16 @@ To change more than colours, find a part by its name:
 | Name | What it is |
 |---|---|
 | `[data-button]` | Every button, also links that look like one. Its value is the kind: `default`, `outline`, `secondary`, `ghost`, `destructive` or `link`. `data-size` is its size, and begins with `icon` when it has no words |
-| `side-menu`, `menu-item` | The menu beside every screen, which slides in on a phone, and the lines in it. The current one has `aria-current="page"` |
+| `side-menu`, `menu-item`, `menu-foot` | The menu beside every screen, which slides in on a phone, the lines in it, and the part at its bottom with the account. The current line has `aria-current="page"` |
 | `top-bar` | The bar at the top on a phone |
 | `page-title` | The title of a screen |
-| `entrance` | The middle of the screens outside: signing in, setting up, and opening a link |
+| `entrance` | The screens outside: signing in, setting up, and opening a link. It is a narrow column as tall as the screen, with what it holds in the middle, so a box drawn around it has to leave room |
 | `panel` | Whatever lies on the page. `data-kind` says which: `box`, `list`, `tile`, `row`, `bar` or `empty`. `data-invalid` marks one with a problem |
 | `table` | The table of a list. It is inside a panel |
 | `line` | A line that leads to an entry: in a table, on the home screen and in search results |
 | `tab` | A view above a list. The one you see has `aria-current="page"` |
-| `dialog-content`, `dialog-title`, `dialog-footer`, `dialog-backdrop` | A window above the rest, and what dims the page behind it |
+| `languages` | The languages above an entry and its history, for types that use them. The one you see has `aria-current="page"` |
+| `dialog-content`, `dialog-header`, `dialog-title`, `dialog-description`, `dialog-footer`, `dialog-close`, `dialog-backdrop` | A window above the rest, its parts, the button that closes it, and what dims the page behind it |
 | `dropdown-menu-content`, `dropdown-menu-item`, `dropdown-menu-radio-item`, `dropdown-menu-checkbox-item`, `dropdown-menu-label`, `dropdown-menu-separator` | A menu that a button opens. The line that is pointed at has the focus |
 | `popover`, `option` | Suggestions while typing, and small boxes in a text. The option that is pointed at has `data-highlighted` or `aria-selected="true"` |
 | `input`, `textarea`, `select`, `tags`, `drop-area` | Fields. `aria-invalid` marks one with a problem |

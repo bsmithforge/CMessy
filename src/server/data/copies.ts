@@ -8,6 +8,7 @@ import { extraKey } from '../../shared/views.ts'
 import { type Database, save } from './database.ts'
 import type { StoredEntry, StoredValues } from './entries.ts'
 import { readInstall, writeInstall } from './install.ts'
+import { mainLanguage } from './languages.ts'
 import { readJson } from './tables.ts'
 import { listTypes, type StoredField } from './types.ts'
 
@@ -110,14 +111,16 @@ async function refreshType(db: Database, type: string, fields: StoredField[]) {
       for (const { id, ...entry } of entries)
         for (const { language, values } of versions.filter(each => each.entry_id === id)) {
           const mine = texts.filter(each => each.entry_id === id && each.language === language)
+          // Another language only has its own values. What all share is copied with the first one.
+          const isFirst = language === mainLanguage
           const copies = copiesOf(fields, {
-            shared: readJson(entry.values),
+            shared: isFirst ? readJson(entry.values) : {},
             own: readJson(values),
-            extra: readJson(entry.extra),
+            extra: isFirst ? readJson(entry.extra) : [],
             texts: Object.fromEntries(mine.map(each => [each.field_id, each.text])),
           })
           const shared = { sort: JSON.stringify(copies.sort.shared), extra_values: JSON.stringify(copies.extra) }
-          await db.updateTable('entries').set(shared).where('id', '=', id).execute()
+          if (isFirst) await db.updateTable('entries').set(shared).where('id', '=', id).execute()
           await db
             .updateTable('versions')
             .set({ sort: JSON.stringify(copies.sort.own) })

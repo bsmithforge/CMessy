@@ -9,6 +9,8 @@ const draft = (fields: Draft['fields']): Draft => ({
   color: 'blue',
   private: false,
   guidance: '',
+  languages: false,
+  language: '',
   fields,
 })
 const sent = (...fields: Draft['fields']) => toSend(draft(fields)).fields
@@ -27,18 +29,30 @@ test('temporary IDs and empty settings are not sent', () => {
       newField('toggle', { name: 'In', running: true }),
     ).map(({ help, required, inList, hidden, title, ...rest }) => rest),
   ).toEqual([
-    { name: 'Size', kind: 'number', unit: 'kg', default: 13.1 },
-    { name: 'Size', kind: 'number', default: 'many' },
+    { name: 'Size', kind: 'number', unit: 'kg', default: 13.1, perLanguage: false },
+    { name: 'Size', kind: 'number', default: 'many', perLanguage: false },
     {
       name: 'Mood',
       kind: 'choice',
       options: [{ name: 'Calm', hidden: false }, { name: 'Loud', hidden: false }, saved],
       default: 'Loud',
+      perLanguage: false,
     },
-    { name: 'Moods', kind: 'choices', options: [{ name: 'Calm', hidden: false }, saved], default: ['Calm', 'abc'] },
-    { id: 'kept', key: 'on', name: 'On', kind: 'toggle' },
-    { name: 'In', kind: 'toggle', running: true },
+    {
+      name: 'Moods',
+      kind: 'choices',
+      options: [{ name: 'Calm', hidden: false }, saved],
+      default: ['Calm', 'abc'],
+      perLanguage: false,
+    },
+    { id: 'kept', key: 'on', name: 'On', kind: 'toggle', perLanguage: false },
+    { name: 'In', kind: 'toggle', running: true, perLanguage: false },
   ])
+})
+
+test('the language of a type is sent only when it has one', () => {
+  expect(toSend(draft([]))).not.toHaveProperty('language')
+  expect(toSend({ ...draft([]), languages: true, language: 'fr' })).toMatchObject({ languages: true, language: 'fr' })
 })
 
 test('a field can become another kind before it is saved', () => {

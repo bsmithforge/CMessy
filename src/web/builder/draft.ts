@@ -1,7 +1,15 @@
 // A type while someone is working on it, before anything is saved.
 
 import { number } from '../../shared/fields/number.ts'
-import { canRun, type EntryType, type Field, type Kind, type Option, settingsOf } from '../../shared/types.ts'
+import {
+  canRun,
+  type EntryType,
+  type Field,
+  type Kind,
+  type Option,
+  settingsOf,
+  variesFirst,
+} from '../../shared/types.ts'
 
 /** Like a type, but what was just added has a temporary ID, and an empty key means "make one". */
 export interface Draft {
@@ -12,6 +20,9 @@ export interface Draft {
   color: string
   private: boolean
   guidance: string
+  languages: boolean
+  /** Empty for a new type, which starts in the default language. */
+  language: string
   fields: Field[]
 }
 
@@ -39,6 +50,7 @@ export const newField = (kind: Kind, more: Partial<Field> = {}): Field => ({
   required: false,
   inList: false,
   hidden: false,
+  perLanguage: variesFirst(kind),
   ...startOf(kind),
   ...more,
 })
@@ -52,13 +64,14 @@ export const withKind = (
   return {
     ...field,
     kind,
+    perLanguage: field.title || variesFirst(kind),
     ...start,
     ...(start.options && options ? { options } : {}),
     ...(running && canRun(kind) ? { running } : {}),
   }
 }
 
-export const draftOf = ({ key, name, plural, icon, color, private: closed, guidance, fields }: EntryType): Draft => ({
+export const draftOf = ({
   key,
   name,
   plural,
@@ -66,14 +79,17 @@ export const draftOf = ({ key, name, plural, icon, color, private: closed, guida
   color,
   private: closed,
   guidance,
+  languages,
+  language,
   fields,
-})
+}: EntryType): Draft => ({ key, name, plural, icon, color, private: closed, guidance, languages, language, fields })
 
 /** The form the API expects. Temporary IDs stay here, and options without a name were never meant. */
-export function toSend({ key, fields, ...draft }: Draft) {
+export function toSend({ key, language, fields, ...draft }: Draft) {
   return {
     ...draft,
     ...(key.trim() ? { key: key.trim() } : {}),
+    ...(language ? { language } : {}),
     fields: fields.map(field => {
       const { id, key, kind, options, default: start, unit, running, ...rest } = field
       const value = defaultToSend(field, start)

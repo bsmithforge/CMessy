@@ -1,5 +1,6 @@
 // Accounts, and who belongs to which brand.
 
+import { sql } from 'kysely'
 import { type Access, tidyAccess } from '../../shared/access.ts'
 import type { Member, User } from '../../shared/people.ts'
 import { isPostgres } from './column-types.ts'
@@ -49,18 +50,28 @@ export interface Brand {
   logo: string | null
   versions: number
   marker: number
+  /** The code of the language that is shown first, and that new types start in. */
+  language: string
+  /** The codes of every language it writes in, in order. */
+  languages: string[]
 }
 
 /** The brands someone belongs to, oldest first. */
 export async function brandsOf(db: Database, user: string): Promise<Brand[]> {
-  return db
+  const brands = await db
     .selectFrom('members')
     .innerJoin('brands', 'brands.id', 'members.brand_id')
     .select(['brands.id', 'brands.name', 'brands.time_zone as timeZone', 'brands.color', 'brands.logo'])
-    .select(['brands.versions', 'brands.marker'])
+    .select(['brands.versions', 'brands.marker', 'brands.default_language as language'])
+    // In the same query, because every request needs them. A code never has a comma.
+    .select(
+      sql<string | null>`(select string_agg(code, ',' order by place) from languages
+        where languages.brand_id = brands.id and languages.removed_at is null)`.as('codes'),
+    )
     .where('members.user_id', '=', user)
     .orderBy('brands.id')
     .execute()
+  return brands.map(({ codes, ...each }) => ({ ...each, languages: codes ? codes.split(',') : [each.language] }))
 }
 
 const members = (db: Database, brand: string) =>
@@ -122,6 +133,7 @@ export async function addBrand(db: Database, { name, timeZone }: { name: string;
     .insertInto('brands')
     .values({ id, name, time_zone: timeZone, default_language: 'en', created_at: new Date().toISOString() })
     .execute()
+  await db.insertInto('languages').values({ brand_id: id, code: 'en', place: 0, removed_at: null }).execute()
   return id
 }
 

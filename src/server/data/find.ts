@@ -46,6 +46,8 @@ export interface Around {
   today: string
   /** The types whose entries may be mentioned. */
   seen: string[]
+  /** The codes of the languages that are written in. */
+  languages: string[]
 }
 
 type Piece<T = unknown> = RawBuilder<T>
@@ -71,7 +73,7 @@ const words = (text: string) => plain(text).split(/\s+/).filter(Boolean)
 const listOf = (values: unknown[]) => sql.join(values.map(each => sql`${each}`))
 
 /** The pieces that every question is put together from. */
-function pieces(db: Database, { brand, zone, today, seen }: Around) {
+function pieces(db: Database, { brand, zone, today, seen, languages }: Around) {
   const onPostgres = isPostgres(db)
   const exact = (text: Piece) => (onPostgres ? sql<string>`(${text}) collate "C"` : sql<string>`${text}`)
   const has = (text: Piece, part: string) =>
@@ -200,9 +202,16 @@ function pieces(db: Database, { brand, zone, today, seen }: Around) {
   }
 
   /** Every word has to be somewhere, in any language, also in what the options of a choice are called. */
-  const says = (text: string, types: Pick<StoredType, 'fields'>[]): Piece<SqlBool>[] => {
+  const says = (text: string, types: Pick<StoredType, 'fields' | 'languages'>[]): Piece<SqlBool>[] => {
     const fields = types.flatMap(type => type.fields)
     const hidden = fields.filter(field => field.hidden).map(field => field.id)
+    // Other languages are only looked through while they are shown. What they had before is kept for later.
+    const varies = types.filter(type => type.languages).flatMap(type => type.fields.filter(field => field.perLanguage))
+    const shown =
+      varies.length && languages.length
+        ? sql<SqlBool>`(words.language = ${mainLanguage} or (words.field_id in (${listOf(varies.map(field => field.id))})
+            and words.language in (${listOf(languages)})))`
+        : sql<SqlBool>`words.language = ${mainLanguage}`
     return words(text).map(word => {
       const named = fields.flatMap(field => optionsWith(field, word).map(option => ({ field, option })))
       const inOptions = named.map(({ field, option }) => {
@@ -219,7 +228,7 @@ function pieces(db: Database, { brand, zone, today, seen }: Around) {
           and log.field_id = ${field.id} and log.removed_at is null and log.value is not null and ${before}))`
       })
       const written = sql<SqlBool>`exists (
-        select 1 from words where words.entry_id = entries.id and ${has(sql.ref('words.text'), word)}
+        select 1 from words where words.entry_id = entries.id and ${shown} and ${has(sql.ref('words.text'), word)}
         ${hidden.length ? sql`and words.field_id not in (${listOf(hidden)})` : sql``}
       )`
       const logged = sql<SqlBool>`exists (

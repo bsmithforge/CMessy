@@ -89,7 +89,7 @@ test('a colour is shown at once, and goes back when leaving without saving', asy
 
 test('a colour can be chosen with the keyboard', async ({ page }) => {
   await page.goto('/settings')
-  await page.getByRole('radio', { name: 'The usual one' }).focus()
+  await page.getByRole('radio', { name: 'Default' }).focus()
   await page.keyboard.press('ArrowRight')
   await expect(page.getByRole('radio', { name: 'Teal' })).toBeChecked()
   await expect(page.getByRole('radiogroup', { name: 'Colour' })).toBeVisible()
@@ -118,8 +118,8 @@ test('a logo is drawn again, shown on the sign-in page and in the tab, and taken
   expect(second.headers()['content-type']).toBe('image/png')
   expect((await second.body()).includes('script')).toBe(false)
 
-  await page.getByRole('button', { name: 'Use the usual one' }).click()
-  await expect(page.getByRole('button', { name: 'Use the usual one' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Use the default' }).click()
+  await expect(page.getByRole('button', { name: 'Use the default' })).toHaveCount(0)
   expect((await brand(page)).logo).toBeNull()
   await expect(page.locator('link[rel=icon]')).toHaveAttribute('href', '/icon.svg')
 })

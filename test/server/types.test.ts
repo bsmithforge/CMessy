@@ -108,7 +108,10 @@ onBothEngines('types', db => {
     expect(made).toMatchObject({ ...song, key: 'song', guidance: '', marker: 1, level: 'edit', entries: 0 })
     expect(made.fields.map(each => each.key)).toEqual(['name', 'elan_vital', 'elan_vital_2', 'id_2', 'field', 'covers'])
     expect(made.fields[0]).toMatchObject({ title: true, required: true, inList: true, hidden: false, help: '' })
-    expect(made.fields[0]).not.toHaveProperty('perLanguage')
+    // The title is the one field that always has its own text in each language.
+    expect(made.fields[0]).toMatchObject({ perLanguage: true })
+    expect(made).toMatchObject({ languages: false, language: 'en' })
+    expect(made.fields[1]).toMatchObject({ perLanguage: false })
     expect(made.fields[1]).toMatchObject({ unit: 'kg', default: 3 })
     expect(made.fields[4]!.default).toBe(made.fields[4]!.options![1]!.id)
     expect(made.fields[5]).toMatchObject({ to: [made.id], many: true })

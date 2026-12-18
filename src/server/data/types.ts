@@ -6,10 +6,8 @@ import type { Database } from './database.ts'
 import { newId } from './ids.ts'
 import { readJson } from './tables.ts'
 
-export interface StoredField extends Field {
-  /** Whether each language has its own value. Decides where values are kept, and is shown once languages are. */
-  perLanguage: boolean
-}
+/** Whether it varies by language also decides where its values are kept. See values.ts. */
+export type StoredField = Field
 
 export interface StoredType extends Omit<EntryType, 'fields' | 'level' | 'entries'> {
   fields: StoredField[]
@@ -29,12 +27,18 @@ export async function typesIn(db: Database, brand: string): Promise<Openness[]> 
 export async function listTypes(db: Database, brand: string, id?: string): Promise<StoredType[]> {
   const rows = await db
     .selectFrom('types')
-    .select(['id', 'key', 'name', 'plural', 'icon', 'color', 'private', 'fields', 'guidance', 'marker'])
+    .select(['id', 'key', 'name', 'plural', 'icon', 'color', 'private', 'fields', 'guidance', 'languages', 'language'])
+    .select('marker')
     .where('brand_id', '=', brand)
     .$if(id !== undefined, query => query.where('id', '=', id!))
     .orderBy('id')
     .execute()
-  return rows.map(each => ({ ...each, private: each.private === 1, fields: readJson(each.fields) }))
+  return rows.map(each => ({
+    ...each,
+    private: each.private === 1,
+    languages: each.languages === 1,
+    fields: readJson(each.fields),
+  }))
 }
 
 /** How many entries each type has, apart from those in the trash. */
@@ -64,6 +68,7 @@ export async function addType(db: Database, brand: string, type: Omit<StoredType
       id,
       brand_id: brand,
       private: type.private ? 1 : 0,
+      languages: type.languages ? 1 : 0,
       // A type can link to itself before it has an ID.
       fields: JSON.stringify(type.fields).replaceAll('"self"', JSON.stringify(id)),
       title_field: titleOf(type.fields),
@@ -82,6 +87,7 @@ export async function changeType(db: Database, brand: string, { id, marker, fiel
     .set({
       ...type,
       private: type.private ? 1 : 0,
+      languages: type.languages ? 1 : 0,
       fields: JSON.stringify(fields),
       title_field: titleOf(fields),
       marker: marker + 1,

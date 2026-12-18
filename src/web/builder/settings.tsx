@@ -26,12 +26,15 @@ interface Props {
 
 export function Settings({
   field,
+  languages,
   targets,
   onChange,
   onReplace,
   onUseAsTitle,
   changeKind,
 }: Props & {
+  /** Whether the type is written in several languages. */
+  languages: boolean
   targets: Target[]
   onReplace: (field: Field) => void
   onUseAsTitle: () => void
@@ -116,7 +119,16 @@ export function Settings({
               label={t('field.running')}
               hint={t('field.runningHint')}
               checked={field.running ?? false}
-              onChange={running => onChange({ running })}
+              // The log belongs to the whole entry, so such a field is the same in every language.
+              onChange={running => onChange({ running, ...(running ? { perLanguage: false } : {}) })}
+            />
+          )}
+          {languages && !field.running && (
+            <SwitchRow
+              label={t('field.perLanguage')}
+              hint={t('field.perLanguageHint')}
+              checked={field.perLanguage}
+              onChange={perLanguage => onChange({ perLanguage })}
             />
           )}
           <SwitchRow

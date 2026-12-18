@@ -158,6 +158,54 @@ async function fill(db: Database, brand: string, user: string, typeId: string, c
   return made
 }
 
+const french = 'jardin printemps lettre cuivre fenetre papier sel lanterne riviere matin'.split(' ')
+const phrase = (i: number, words: number) =>
+  Array.from({ length: words }, (_, at) => `${pick(french, i + at)}${(i * at) % 89}`).join(' ')
+
+/** Gives each of the entries a French version, stored the way `fill` stores the first language. */
+async function fillFrench(db: Database, brand: string, typeId: string, entries: string[]) {
+  const [type] = await listTypes(db, brand, typeId)
+  const id = (key: string) => type!.fields.find(each => each.key === key)!.id
+  const language = 'fr'
+  for (let start = 0; start < entries.length; start += 500) {
+    const rows = entries.slice(start, start + 500).map((entry, at) => {
+      const i = start + at
+      const own = { [id('name')]: phrase(i, 4) }
+      const texts = { [id('text')]: phrase(i, 150) }
+      const copies = copiesOf(type!.fields, { shared: {}, own, texts: {}, extra: [] })
+      Object.assign(copies.words, texts)
+      return { entry, own, texts, copies }
+    })
+    await db
+      .insertInto('versions')
+      .values(
+        rows.map(({ entry, own, copies }) => ({
+          brand_id: brand,
+          entry_id: entry,
+          language,
+          values: JSON.stringify(own),
+          sort: JSON.stringify(copies.sort.own),
+          marker: 1,
+        })),
+      )
+      .execute()
+    await db
+      .insertInto('texts')
+      .values(
+        rows.map(({ entry, texts }) => ({ entry_id: entry, language, field_id: id('text'), text: texts[id('text')]! })),
+      )
+      .execute()
+    await db
+      .insertInto('words')
+      .values(
+        rows.flatMap(({ entry, copies }) =>
+          Object.entries(copies.words).map(([field_id, text]) => ({ entry_id: entry, language, field_id, text })),
+        ),
+      )
+      .execute()
+  }
+}
+
 /** GitHub's machines can be half as fast from one run to the next, so there a slow list is only a warning. */
 const onGitHub = process.env.GITHUB_ACTIONS === 'true'
 const farTooSlow = 3
@@ -182,7 +230,17 @@ onBothEngines('with 10,000 entries', db => {
     const make = async (name: string) => (await owner.ask('POST', '/types', { name, plural: `${name}s`, ...look })).json
     const [main, other] = [await make('Song'), await make('Place')]
     const targets = await fill(db(), brand, user, other.id, 20_000, [])
-    await fill(db(), brand, user, main.id, 10_000, targets.slice(0, 200))
+    const songs = await fill(db(), brand, user, main.id, 10_000, targets.slice(0, 200))
+    // Two languages: every song is also written in French, and only the French words are searched for below.
+    expect((await owner.ask('PUT', '/languages', { languages: ['en', 'fr'], language: 'en' })).status).toBe(200)
+    const turnedOn = await owner.ask('PATCH', `/types/${main.id}`, { marker: main.marker, languages: true })
+    expect(turnedOn.status, String(turnedOn.codes)).toBe(200)
+    expect(
+      turnedOn.json.fields
+        .filter((each: { perLanguage: boolean }) => each.perLanguage)
+        .map((each: { key: string }) => each.key),
+    ).toEqual(['name', 'text'])
+    await fillFrench(db(), brand, main.id, songs)
     // PostgreSQL does this by itself after a while. Without it, it has to guess how much there is.
     await sql`analyze`.execute(db())
 
@@ -244,6 +302,8 @@ onBothEngines('with 10,000 entries', db => {
       ['grouped by the last value', shape({ group: { field: 'log:size' } }), 150],
       ['searched in one list', `${shape({})}&text=lantern42`, 600],
       ['searched everywhere', '/search?text=lantern42+spring', 600],
+      ['one entry in French', `/entries/${songs[4321]}?language=fr`, 150],
+      ['searched in French everywhere', '/search?text=lanterne42', 600],
       ['searched for nothing that is there', '/search?text=elephant', 600],
     ]
     // The files are really there, and a list shows them.
@@ -252,6 +312,15 @@ onBothEngines('with 10,000 entries', db => {
     for (const item of withFiles.items) expect(item.values.photos?.length).toBeGreaterThan(0)
     const without = (await owner.ask('GET', shape({ conditions: [{ field: 'photos', is: 'empty' }] }))).json
     expect(without.items.length).toBeGreaterThan(0)
+
+    // The French is really there: one entry reads in French, and the search finds songs by a French word.
+    const inFrench = (await owner.ask('GET', `/entries/${songs[4321]}?language=fr`)).json
+    expect(inFrench).toMatchObject({ language: 'fr', title: phrase(4321, 4) })
+    // The first language is shown, so only the finds say it is French: six words of the French text, and the song is there.
+    const six = phrase(4321, 150).split(' ').slice(100, 106).join(' ')
+    const byTitle = (await owner.ask('GET', `/search?text=${encodeURIComponent(six)}`)).json
+    expect(byTitle.items.map((each: { id: string }) => each.id)).toContain(songs[4321])
+    expect((await owner.ask('GET', '/search?text=lanterne42')).json.items.length).toBeGreaterThan(0)
 
     const slow: string[] = []
     const warnings: string[] = []

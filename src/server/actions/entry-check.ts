@@ -43,6 +43,8 @@ export async function checkValues(
   type: StoredType,
   { values, extra }: ValuesInput,
   before: StoredEntry | undefined,
+  /** Another language can do without its own name for now, and goes on using that of the first. */
+  needsTitle = true,
 ): Promise<{ change: Change; problems: Problem[] }> {
   const problems: Problem[] = []
   const wrong: Wrong = (code, field, message) => problems.push({ code, field, message })
@@ -85,14 +87,14 @@ export async function checkValues(
       files[field.id] = ids
       continue
     }
-    const had = before?.shared[field.id] ?? before?.own[field.id]
+    const place = placeOf(field)
+    const had = (place === 'versions' ? before?.own : before?.shared)?.[field.id]
     const value = isEmpty(given) ? undefined : checkOne(field, given, zone, had)
     if (!isEmpty(given) && value === undefined)
       wrong('invalid_value', at, `"${field.name}" must be ${rules[field.kind].expected}.`)
-    else if (field.title && isEmpty(value)) wrong('required', at, `"${title.name}" can't be empty.`)
+    else if (field.title && needsTitle && isEmpty(value)) wrong('required', at, `"${title.name}" can't be empty.`)
     else if (field.running && before && !same(isEmpty(value) ? undefined : value, had))
       wrong('is_running', at, isRunning(field.name))
-    const place = placeOf(field)
     if (place === 'texts') {
       texts[field.id] = (value as string | undefined) ?? ''
       links[field.id] = await linksInText(db, person, texts[field.id]!, {

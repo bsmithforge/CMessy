@@ -23,8 +23,10 @@ import {
 } from '../data/entries.ts'
 import { describeFiles } from '../data/files.ts'
 import { addRevision, contentOf, filesWritten, goOnWith, lastRevision } from '../data/history.ts'
+import { type InLanguage, inMain, mainLanguage } from '../data/languages.ts'
 import { addItems, clearRecords, lastOf, newestOf, nothing } from '../data/log.ts'
 import { listTypes, type StoredType } from '../data/types.ts'
+import { placeOf } from '../data/values.ts'
 import type { Tools } from '../tools.ts'
 import { type Aside, putAside } from './aside.ts'
 import { checkValues, type ValuesInput } from './entry-check.ts'
@@ -36,26 +38,54 @@ export interface EntryInput extends ValuesInput {
   key?: string | undefined
 }
 
-export async function oneEntry({ db }: Pick<Tools, 'db'>, person: Person, id: string): Promise<Entry> {
-  const { entry, type } = await openEntry(db, person, id, 'view')
+/** The code of a language, as someone asks for it. Without one, the language the type was first written in. */
+export type Asked = string | undefined
+
+export async function oneEntry({ db }: Pick<Tools, 'db'>, person: Person, id: string, asked?: Asked): Promise<Entry> {
+  const { entry, type, at } = await openEntry(db, person, id, 'view', asked)
   const lasts = await lastOf(db, person.brand.id, [id], seenTypes(person))
   const targets = await nameEntries(db, person.brand.id, linksOf(type, entry))
   const files = await describeFiles(db, filesOf(type, entry))
-  return show(person, type, entry, { targets, files }, lasts.get(id))
+  const entryShown = show(person, type, entry, { targets, files }, lasts.get(id))
+  return type.languages ? { ...entryShown, language: codeOf(type, at) } : entryShown
 }
 
 /**
- * Finds an entry this person can see. What is in the trash is only for those who can bring it back.
- * Anyone else gets the same answer as for an entry that doesn't exist.
+ * Finds an entry this person can see, in the language they asked for. What is in the trash is only for
+ * those who can bring it back. Anyone else gets the same answer as for an entry that doesn't exist.
  */
-export async function openEntry(db: Db, person: Person, id: string, needed: Level) {
-  const entry = await findEntry(db, person.brand.id, id)
-  const level = entry ? levelFor(person, entry.type) : 'none'
-  if (!entry || level === 'none' || (entry.trashed && level !== 'edit')) throw notFound()
+export async function openEntry(db: Db, person: Person, id: string, needed: Level, asked?: Asked) {
+  const first = await findEntry(db, person.brand.id, id)
+  const level = first ? levelFor(person, first.type) : 'none'
+  if (!first || level === 'none' || (first.trashed && level !== 'edit')) throw notFound()
   if (!atLeast(level, needed))
     throw new Refused({ code: 'not_allowed', message: 'You can look at this, but not change it.' })
-  const [type] = await listTypes(db, person.brand.id, entry.type)
-  return { entry, type: type! }
+  const [type] = await listTypes(db, person.brand.id, first.type)
+  const at = languageIn(person, type!, asked)
+  const entry = at.key === mainLanguage ? first : (await findEntry(db, person.brand.id, id, at))!
+  return { entry, type: type!, at }
+}
+
+/** Where a type keeps the language someone asked for. */
+export function languageIn(person: Person, type: StoredType, asked: Asked): InLanguage {
+  if (asked === undefined || asked === type.language) return inMain
+  const wrong = (message: string) => new Refused({ code: 'invalid_value', field: 'language', message })
+  if (!person.brand.languages.includes(asked)) throw wrong(`There is no language "${asked}" here.`)
+  if (!type.languages) throw wrong(`"${type.plural}" are written in one language.`)
+  return { key: asked, varies: type.fields.filter(each => each.perLanguage).map(each => each.id) }
+}
+
+const codeOf = (type: StoredType, at: InLanguage) => (at.key === mainLanguage ? type.language : at.key)
+
+/** What a language has of its own: the fields that vary, and nothing that all languages share. */
+export function partIn(type: StoredType, entry: StoredEntry, at: InLanguage): [StoredType, StoredEntry] {
+  if (at.key === mainLanguage) return [type, entry]
+  const own = <T>(record: Record<string, T>) =>
+    Object.fromEntries(Object.entries(record).filter(([field]) => at.varies.includes(field)))
+  return [
+    { ...type, fields: type.fields.filter(each => at.varies.includes(each.id)) },
+    { ...entry, shared: {}, extra: [], texts: own(entry.texts), links: own(entry.links), files: own(entry.files) },
+  ]
 }
 
 /** Leaves out fields that were removed, and texts that weren't read. */
@@ -89,13 +119,17 @@ export function show(
   const values: Values = {}
   const last: Entry['last'] = {}
   const note = lasts.get('')
-  for (const { id, key, kind, hidden, running } of type.fields) {
+  for (const { id, key, kind, hidden, running, perLanguage } of type.fields) {
+    // Another language keeps what a field said there when it stopped varying, which isn't shown meanwhile.
+    const place = placeOf({ kind, perLanguage })
     const value =
       kind === 'link'
         ? linkValue(entry.links[id], seen)
         : kind === 'file'
           ? entry.files[id]
-          : (entry.shared[id] ?? entry.own[id] ?? entry.texts[id])
+          : place === 'texts'
+            ? entry.texts[id]
+            : (place === 'versions' ? entry.own : entry.shared)[id]
     if (hidden) continue
     if (value !== undefined) values[key] = value
     if (running && lasts.has(id)) last[key] = lasts.get(id)!
@@ -189,33 +223,36 @@ export async function editEntry(
   { db }: Tools,
   person: Person,
   id: string,
-  { marker, asides = [], ...input }: EntryInput & { marker: string; asides?: Aside[] },
+  { marker, asides = [], language, ...input }: EntryInput & { marker: string; asides?: Aside[]; language?: Asked },
 ): Promise<Entry> {
   return save(db, async db => {
-    const { entry, type } = await openToChange(db, person, id, marker)
-    const { change, problems } = await checkValues(db, person, type, input, entry)
+    const { entry, type, at } = await openToChange(db, person, id, marker, language)
+    const isFirst = at.key === mainLanguage
+    const { change, problems } = await checkValues(db, person, type, input, entry, isFirst)
     const newSession = startsSession(entry, person)
     const follows = entry.keyFollows && !newSession && input.key === undefined
     const title = titleOf(type, change)
-    const renamed = follows && title !== entry.title
+    // The key is made from what it is called in the language it was first written in.
+    const renamed = isFirst && follows && title !== entry.title
     const key =
       renamed || input.key !== undefined ? await chooseKey(db, type, input.key, title, entry, problems) : entry.key
     refuse(problems)
 
-    const isChanged = await saveChange(db, person, type, entry, { ...change, key, keyFollows: follows })
-    await putAside(db, person, type, entry, asides)
+    const keyFollows = isFirst ? follows : entry.keyFollows && input.key === undefined
+    const isChanged = await saveChange(db, person, type, entry, { ...change, key, keyFollows }, { at })
+    await putAside(db, person, type, entry, asides, at)
     // Writing is saved every few seconds, so it is only recorded once for each session.
     const about = { brand: person.brand.id, user: person.id, subject: id, details: { type: type.id } }
     if (isChanged && newSession) await record(db, { action: 'entry_changed', ...about })
-    return oneEntry({ db }, person, id)
+    return oneEntry({ db }, person, id, language)
   })
 }
 
 const changed = () => new Refused({ code: 'changed', message: 'This has changed since you opened it.' })
 
 /** Opens an entry, if it is still what this person has in front of them. */
-export async function openToChange(db: Db, person: Person, id: string, marker: string) {
-  const opened = await openEntry(db, person, id, 'edit')
+export async function openToChange(db: Db, person: Person, id: string, marker: string, asked?: Asked) {
+  const opened = await openEntry(db, person, id, 'edit', asked)
   if (opened.entry.trashed) throw new Refused({ code: 'in_trash', message: 'This is in the trash. Restore it first.' })
   if (marker !== markerOf(opened.entry)) throw changed()
   return opened
@@ -228,41 +265,65 @@ export async function saveChange(
   type: StoredType,
   entry: StoredEntry,
   writing: Writing,
-  /** The end of the version that this brings back. */
-  from?: string,
+  {
+    at = inMain,
+    from,
+  }: {
+    at?: InLanguage
+    /** The end of the version that this brings back. */
+    from?: string
+  } = {},
 ): Promise<boolean> {
   const isRenamed = writing.key !== entry.key
+  const varies = new Set(type.fields.filter(each => each.perLanguage).map(each => each.id))
+  const changedFields = [
+    ...Object.entries(writing.texts).filter(([field, text]) => text !== (entry.texts[field] ?? '')),
+    // What a text links to, and the files in it, only change along with the text.
+    ...(['links', 'files'] as const).flatMap(each =>
+      Object.entries(writing[each]).filter(
+        ([field, ids]) => !(field in writing.texts) && !same(ids, entry[each][field] ?? []),
+      ),
+    ),
+  ].map(([field]) => field)
   const isWritten = {
     shared:
       !same([writing.shared, writing.extra], [entry.shared, entry.extra]) ||
-      // What a text links to, and the files in it, only change along with the text.
-      (['links', 'files'] as const).some(each =>
-        Object.entries(writing[each]).some(
-          ([field, ids]) => !(field in writing.texts) && !same(ids, entry[each][field] ?? []),
-        ),
-      ),
-    own:
-      !same(writing.own, entry.own) ||
-      Object.entries(writing.texts).some(([field, text]) => text !== (entry.texts[field] ?? '')),
+      changedFields.some(each => !varies.has(each)),
+    own: !same(writing.own, entry.own) || changedFields.some(each => varies.has(each)),
   }
   const raises = { shared: isRenamed || isWritten.shared, own: isWritten.own }
   if (!raises.shared && !raises.own) return false
-  const saved = await changeEntry(db, person.brand.id, type.fields, entry, writing, { by: person.id, raises })
+  // What all languages share is kept in the history of the first one, together with what that one says.
+  const isFirst = at.key === mainLanguage
+  const first = !isFirst && isWritten.shared ? await findEntry(db, person.brand.id, entry.id) : undefined
+  const saved = await changeEntry(db, person.brand.id, type.fields, entry, writing, { by: person.id, raises, at })
   if (!saved) throw changed()
   await followExtra(db, person, entry, writing)
 
   // The key is an address, and not part of what someone wrote.
   if (!isWritten.shared && !isWritten.own) return true
-  // What it said before this person started, kept once for all they write now.
-  const last = await lastRevision(db, entry.id)
-  const goesOn = last && last.kind !== 'restored' && !from && !isOver(person, last.made_by, last.ended_at)
-  if (goesOn) await goOnWith(db, last.id)
-  else
-    await addRevision(db, person.brand.id, {
-      ...{ entry: entry.id, number: (last?.number ?? 0) + 1, kind: from ? 'restored' : 'changed', by: person.id },
-      ...{ before: contentOf(entry, type.fields), files: filesWritten(entry, type.fields) },
-      ...(from ? { from } : {}),
-    })
+  const sides: [string, StoredType, StoredEntry][] = isFirst
+    ? [[mainLanguage, type, entry]]
+    : [
+        ...(isWritten.own ? [[at.key, ...partIn(type, entry, at)] as [string, StoredType, StoredEntry]] : []),
+        ...(first ? [[mainLanguage, type, first] as [string, StoredType, StoredEntry]] : []),
+      ]
+  for (const [language, { fields }, before] of sides) {
+    // What it said before this person started, kept once for all they write now.
+    const last = await lastRevision(db, entry.id, language)
+    const goesOn = last && last.kind !== 'restored' && !from && !isOver(person, last.made_by, last.ended_at)
+    if (goesOn) await goOnWith(db, last.id)
+    else
+      await addRevision(db, person.brand.id, {
+        ...{ entry: entry.id, language, number: (last?.number ?? 0) + 1, by: person.id },
+        ...{
+          kind: from ? 'restored' : 'changed',
+          before: contentOf(before, fields),
+          files: filesWritten(before, fields),
+        },
+        ...(from ? { from } : {}),
+      })
+  }
   return true
 }
 

@@ -9,12 +9,13 @@
 
 You define the kinds of things that exist and what to record about each, whether that's contacts, events, blog posts, songs or craft projects. Small, self-hosted and open source.
 
-**Status: early development.** You can set it up, invite people, define what you want to keep track of, and add entries that link to each other. Text is written in an editor with formatting, and can link to other entries. Any entry can have running notes, and fields that remember every past value. Pictures, sound, video and other files can be added to fields, texts and notes. Lists can be filtered, sorted, grouped, searched and saved as views to share. Every entry keeps its earlier versions, which say what changed and can be brought back. The home screen shows what each person puts on it, and the name, logo and colour are yours to choose. That is everything planned for the first phase. Sending, calendars, and import and export come next. The full design is in [SPEC.md](SPEC.md), and it is built in the order set out in [docs/phase-1.md](docs/phase-1.md) and [docs/phase-2.md](docs/phase-2.md).
+**Status: early development.** You can set it up, invite people, define what you want to keep track of, and add entries that link to each other. Text is written in an editor with formatting, and can link to other entries. Any entry can have running notes, and fields that remember every past value. Pictures, sound, video and other files can be added to fields, texts and notes. Lists can be filtered, sorted, grouped, searched and saved as views to share. Every entry keeps its earlier versions, which say what changed and can be brought back. The home screen shows what each person puts on it, and the name, logo and colour are yours to choose. That is everything planned for the first phase. Entries can now also be written in several languages. Sending, calendars, and import and export come next. The full design is in [SPEC.md](SPEC.md), and it is built in the order set out in [docs/phase-1.md](docs/phase-1.md) and [docs/phase-2.md](docs/phase-2.md).
 
 ## What it will do
 
 - Let you define any kind of thing, from scratch, from a template or from your existing Markdown files
 - Keep running notes on anything, and running fields that remember every past value
+- Write entries in several languages, field by field, each with its own history
 - Let any single entry have extra fields of its own
 - Filter, sort and group by anything, and save the result as a view
 - Feed dates to Google, Apple or Outlook calendars

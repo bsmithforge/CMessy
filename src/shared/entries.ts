@@ -91,6 +91,8 @@ export interface Entry {
   last: Record<string, Last>
   /** The same for its notes, also those written elsewhere that link here. */
   lastNote?: Last
+  /** The code of the language it is shown in. Only for types with languages. */
+  language?: string
 }
 
 /** An entry in a list. Formatted text is left out. In groups by tag, it is there once for each of its tags. */

@@ -2,6 +2,7 @@
 
 import type { Access } from './access.ts'
 import type { Look } from './brand.ts'
+import type { Languages } from './languages.ts'
 import type { Theme } from './themes.ts'
 
 export const leastPassword = 10
@@ -42,7 +43,7 @@ export interface NewLink {
 export type Session =
   | { state: 'setup' }
   | { state: 'signed_out'; place: string; look: Look; themes: Theme[] }
-  | {
+  | ({
       state: 'signed_in'
       place: string
       look: Look
@@ -54,7 +55,7 @@ export type Session =
       access: Access
       /** The most that one file can have, in bytes. */
       mostUpload: number
-    }
+    } & Languages)
 
 /** What a link is for. Looking at it never uses it up. */
 export type LinkPurpose =

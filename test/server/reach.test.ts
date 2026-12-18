@@ -67,6 +67,8 @@ const addresses: Record<string, object | null> = {
   'PUT /brand/logo': null,
   'DELETE /brand/logo': null,
   'GET /logo/:id': null,
+  'GET /languages': null,
+  'PUT /languages': { languages: ['en', 'fr'], language: 'en' },
   'POST /views': { type: ':type', name: 'Theirs' },
   'PATCH /views/:id': { marker: 1, name: 'Other' },
   'DELETE /views/:id': null,

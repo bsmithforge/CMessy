@@ -103,6 +103,13 @@ const valuesQuery = z.strictObject({
   text,
 })
 const restoreShape = z.strictObject({ marker: entryMarker })
+const languageQuery = z.strictObject({
+  language: z
+    .string()
+    .max(40)
+    .optional()
+    .describe('The code of a language, such as "fr". The one the type is first written in if left out'),
+})
 
 export function entryRoutes(tools: Tools) {
   return new Hono<SignedIn>()
@@ -152,16 +159,21 @@ export function entryRoutes(tools: Tools) {
       }),
       async c => c.json(await makeEntry(tools, c.get('person'), await readBody(c, newShape)), 201),
     )
-    .get('/entries/:id', about('own', 'One entry.', { gives: entry }), async c =>
-      c.json(await oneEntry(tools, c.get('person'), c.req.param('id'))),
+    .get('/entries/:id', about('own', 'One entry, in one language.', { query: languageQuery, gives: entry }), async c =>
+      c.json(await oneEntry(tools, c.get('person'), c.req.param('id'), readQuery(c, languageQuery).language)),
     )
     .patch(
       '/entries/:id',
-      about('edit', 'Changes an entry. Only send the values that change, and null to empty one.', {
+      about('edit', 'Changes an entry in one language. Only send the values that change, and null to empty one.', {
+        query: languageQuery,
         body: changeShape,
         gives: entry,
       }),
-      async c => c.json(await editEntry(tools, c.get('person'), c.req.param('id'), await readBody(c, changeShape))),
+      async c => {
+        const { language } = readQuery(c, languageQuery)
+        const body = await readBody(c, changeShape)
+        return c.json(await editEntry(tools, c.get('person'), c.req.param('id'), { ...body, language }))
+      },
     )
     .delete('/entries/:id', about('edit', 'Puts an entry in the trash, where it stays for 30 days.'), async c => {
       await trash(tools, c.get('person'), c.req.param('id'))
@@ -182,32 +194,41 @@ export function entryRoutes(tools: Tools) {
     .post(
       '/entries/:id/open',
       about('own', 'Says that you have an entry open, and gives who else does. Ask again every 20 seconds.', {
+        query: languageQuery,
         gives: opening,
       }),
-      async c => c.json(await stayIn(tools, c.get('person'), c.req.param('id'))),
+      async c => c.json(await stayIn(tools, c.get('person'), c.req.param('id'), readQuery(c, languageQuery).language)),
     )
     .delete('/entries/:id/open', about('own', "Says that you don't have it open any more."), c => {
       leave(tools, c.get('person'), c.req.param('id'))
       return c.body(null, 204)
     })
-    .get('/entries/:id/history', about('own', 'Its earlier versions, the newest first.', { gives: history }), async c =>
-      c.json(await historyOf(tools, c.get('person'), c.req.param('id'))),
+    .get(
+      '/entries/:id/history',
+      about('own', 'Its earlier versions in one language, the newest first.', { query: languageQuery, gives: history }),
+      async c =>
+        c.json(await historyOf(tools, c.get('person'), c.req.param('id'), readQuery(c, languageQuery).language)),
     )
     .get(
       '/entries/:id/history/:version',
-      about('own', 'One version, with what it said before.', { gives: version }),
-      async c => c.json(await oneVersion(tools, c.get('person'), c.req.param('id'), c.req.param('version'))),
+      about('own', 'One version, with what it said before.', { query: languageQuery, gives: version }),
+      async c => {
+        const { id, version } = c.req.param()
+        return c.json(await oneVersion(tools, c.get('person'), id, version, readQuery(c, languageQuery).language))
+      },
     )
     .post(
       '/entries/:id/history/:version/restore',
       about('edit', 'Goes back to a version. What it says now becomes a version as well.', {
+        query: languageQuery,
         body: restoreShape,
         gives: entry,
       }),
       async c => {
         const { id, version } = c.req.param()
         const { marker } = await readBody(c, restoreShape)
-        return c.json(await restoreVersion(tools, c.get('person'), id, version, marker))
+        const { language } = readQuery(c, languageQuery)
+        return c.json(await restoreVersion(tools, c.get('person'), id, version, marker, language))
       },
     )
     .get(

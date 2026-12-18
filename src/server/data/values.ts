@@ -19,6 +19,10 @@ export interface FieldValue {
 }
 
 type Place = 'entries' | 'versions' | 'texts' | 'links' | 'files'
+/**
+ * Where a field keeps the values of the language a type was first written in. Every other language keeps
+ * its values in its own version, also those of a field that stopped varying, which come back if it varies again.
+ */
 export const placeOf = ({ kind, perLanguage }: Pick<StoredField, 'kind' | 'perLanguage'>): Place =>
   kind === 'link'
     ? 'links'
@@ -31,6 +35,8 @@ export const placeOf = ({ kind, perLanguage }: Pick<StoredField, 'kind' | 'perLa
           : 'entries'
 
 const entriesOf = (db: Database, type: string) => db.selectFrom('entries').select('id').where('type_id', '=', type)
+const placeIn = (field: StoredField, language: string) =>
+  language !== mainLanguage && placeOf(field) === 'entries' ? 'versions' : placeOf(field)
 
 /**
  * Reads every value of a field in every language, apart from links and files, also from entries in the trash.
@@ -60,39 +66,57 @@ export async function readField(db: Database, type: string, field: StoredField):
   }
   // As text, because one of the databases would otherwise give back text without its quotes.
   const value = sql<string | null>`cast(${sql.ref('values')} -> ${sql.lit(field.id)} as text)`.as('value')
-  const rows =
-    place === 'versions'
+  const versions = await db
+    .selectFrom('versions')
+    .select(['entry_id as entry', 'language', value])
+    .where('entry_id', 'in', entriesOf(db, type))
+    .orderBy('entry_id')
+    .execute()
+  const shared =
+    place === 'entries'
       ? await db
-          .selectFrom('versions')
-          .select(['entry_id as entry', 'language', value])
-          .where('entry_id', 'in', entriesOf(db, type))
-          .orderBy('entry_id')
+          .selectFrom('entries')
+          .select(['id as entry', value])
+          .where('type_id', '=', type)
+          .orderBy('id')
           .execute()
-      : (
-          await db
-            .selectFrom('entries')
-            .select(['id as entry', value])
-            .where('type_id', '=', type)
-            .orderBy('id')
-            .execute()
-        ).map(each => ({ ...each, language: mainLanguage }))
+      : []
+  const rows = [...shared.map(each => ({ ...each, language: mainLanguage })), ...versions]
   return rows.filter(each => each.value !== null).map(each => ({ ...each, value: JSON.parse(each.value!) }))
 }
 
-/** Removes every value of a field, in every language. "how" is about the files in it. */
-export async function clearField(db: Database, type: string, field: StoredField, how: LetGo) {
+/** Removes every value of a field, in every language unless one is named. "how" is about the files in it. */
+export async function clearField(db: Database, type: string, field: StoredField, how: LetGo, only?: string) {
   const place = placeOf(field)
-  await db.deleteFrom('words').where('field_id', '=', field.id).where('entry_id', 'in', entriesOf(db, type)).execute()
+  const isNamed = only !== undefined
+  const named = only ?? mainLanguage
+  await db
+    .deleteFrom('words')
+    .where('field_id', '=', field.id)
+    .where('entry_id', 'in', entriesOf(db, type))
+    .$if(isNamed, query => query.where('language', '=', named))
+    .execute()
   if (place === 'texts')
-    await db.deleteFrom('texts').where('field_id', '=', field.id).where('entry_id', 'in', entriesOf(db, type)).execute()
+    await db
+      .deleteFrom('texts')
+      .where('field_id', '=', field.id)
+      .where('entry_id', 'in', entriesOf(db, type))
+      .$if(isNamed, query => query.where('language', '=', named))
+      .execute()
   // Formatted text can have links and files too.
   if (place === 'links' || place === 'texts')
-    await db.deleteFrom('links').where('field_id', '=', field.id).where('from_id', 'in', entriesOf(db, type)).execute()
+    await db
+      .deleteFrom('links')
+      .where('field_id', '=', field.id)
+      .where('from_id', 'in', entriesOf(db, type))
+      .$if(isNamed, query => query.where('language', '=', named))
+      .execute()
   if (place === 'files' || place === 'texts') {
     const removed = await db
       .deleteFrom('file_uses')
       .where('field_id', '=', field.id)
       .where('entry_id', 'in', entriesOf(db, type))
+      .$if(isNamed, query => query.where('language', '=', named))
       .returning('file_id')
       .execute()
     const files = removed.map(each => each.file_id)
@@ -104,15 +128,22 @@ export async function clearField(db: Database, type: string, field: StoredField,
       ? sql`${sql.ref(column)} - ${sql.lit(field.id)}`
       : sql`json_remove(${sql.ref(column)}, ${sql.lit(`$."${field.id}"`)})`
   const change = { values: without('values'), sort: without('sort') }
-  if (place === 'versions')
-    await db.updateTable('versions').set(change).where('entry_id', 'in', entriesOf(db, type)).execute()
-  else await db.updateTable('entries').set(change).where('type_id', '=', type).execute()
+  // Other languages keep their values in their own versions, whatever the field does.
+  if (place === 'versions' || !isNamed || named !== mainLanguage)
+    await db
+      .updateTable('versions')
+      .set(change)
+      .where('entry_id', 'in', entriesOf(db, type))
+      .$if(isNamed, query => query.where('language', '=', named))
+      .execute()
+  if (place === 'entries' && named === mainLanguage)
+    await db.updateTable('entries').set(change).where('type_id', '=', type).execute()
 }
 
 /** Stores values for a field that has none yet. Raises each marker, so that nobody saves over them unseen. */
 export async function writeField(db: Database, field: StoredField, values: FieldValue[]) {
-  const place = placeOf(field)
   for (const { entry, language, value, files = [] } of values) {
+    const place = placeIn(field, language)
     const words = wordsIn(field.kind, value)
     const row = { entry_id: entry, language, field_id: field.id, text: words }
     if (words) await db.insertInto('words').values(row).execute()
@@ -199,10 +230,10 @@ async function linkText(
   if (links.length) await db.insertInto('links').values(links).execute()
 }
 
-/** Keeps the values of a field when they have to be stored elsewhere from now on. */
+/** Moves the values of the first language when a field starts or stops varying by language. */
 export async function moveField(db: Database, type: string, from: StoredField, to: StoredField) {
-  const values = await readField(db, type, from)
-  await clearField(db, type, from, { by: undefined })
+  const values = (await readField(db, type, from)).filter(each => each.language === mainLanguage)
+  await clearField(db, type, from, { by: undefined }, mainLanguage)
   await writeField(db, to, values)
 }
 

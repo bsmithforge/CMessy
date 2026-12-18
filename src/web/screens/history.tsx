@@ -1,7 +1,7 @@
 // The earlier versions of an entry: a list of them, and one by itself.
 
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Link, useNavigate, useParams } from '@tanstack/react-router'
+import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type Entry, sessionMinutes } from '../../shared/entries.ts'
@@ -9,6 +9,7 @@ import { isEmpty } from '../../shared/fields/index.ts'
 import type { History, Version, VersionItem } from '../../shared/history.ts'
 import type { EntryType } from '../../shared/types.ts'
 import { ask, isAbout, queries, send, useTypes } from '../api.ts'
+import { LanguageTabs } from '../entry/languages.tsx'
 import { refreshLists } from '../entry/trash.tsx'
 import { Value } from '../entry/value.tsx'
 import type { Kindly } from '../entry/words.ts'
@@ -22,10 +23,14 @@ import { SwitchRow } from '../parts/switch-row.tsx'
 import { formatTime } from '../text/format.ts'
 import { Back, NotFound, Page } from './shell.tsx'
 
-const useHistory = (id: string) =>
+/** Each language has a history of its own. Without one, it is that of the first language. */
+const inLanguage = (language: string | undefined) => (language ? `?language=${encodeURIComponent(language)}` : '')
+const searchOf = (language: string | undefined) => (language ? { language } : {})
+
+const useHistory = (id: string, language: string | undefined) =>
   useQuery({
-    queryKey: ['history', id],
-    queryFn: () => ask<History>(`/entries/${id}/history`),
+    queryKey: ['history', id, language],
+    queryFn: () => ask<History>(`/entries/${id}/history${inLanguage(language)}`),
     // An old list would move under someone's finger once the new one arrives.
     gcTime: 0,
   })
@@ -44,7 +49,8 @@ function Kind({ item: { kind, from }, items = [] }: { item: VersionItem; items: 
 export function HistoryScreen() {
   const { t } = useTranslation()
   const { id } = useParams({ from: '/inside/entries/$id/history' })
-  const { data: history, error } = useHistory(id)
+  const { language } = useSearch({ from: '/inside/entries/$id/history' })
+  const { data: history, error } = useHistory(id, language)
   const type = useTypeOf(history)
   if (error && !history) return isAbout(error, 'not_found') ? <NotFound /> : <ProblemText error={error} />
   if (!history || !type) return null
@@ -55,11 +61,12 @@ export function HistoryScreen() {
     <Page
       title={t('history.title')}
       before={
-        <Back to="/entries/$id" params={{ id }}>
+        <Back to="/entries/$id" params={{ id }} search={searchOf(language)}>
           {name}
         </Back>
       }
     >
+      <LanguageTabs id={id} type={type} to="/entries/$id/history" />
       <div className="flex flex-col gap-3">
         <ol aria-label={t('history.of', { name })} {...panel('list')}>
           {items.map(item => (
@@ -68,6 +75,7 @@ export function HistoryScreen() {
                 <Link
                   to="/entries/$id/history/$version"
                   params={{ id, version: item.id }}
+                  search={searchOf(language)}
                   className="font-medium text-link hover:underline"
                 >
                   {formatTime(item.at)}
@@ -97,12 +105,13 @@ export function HistoryScreen() {
 export function VersionScreen() {
   const { t } = useTranslation()
   const { id, version } = useParams({ from: '/inside/entries/$id/history/$version' })
+  const { language } = useSearch({ from: '/inside/entries/$id/history/$version' })
   const { data, error } = useQuery({
-    queryKey: ['history', id, version],
-    queryFn: () => ask<Version>(`/entries/${id}/history/${version}`),
+    queryKey: ['history', id, language, version],
+    queryFn: () => ask<Version>(`/entries/${id}/history/${version}${inLanguage(language)}`),
     gcTime: 0,
   })
-  const { data: history } = useHistory(id)
+  const { data: history } = useHistory(id, language)
   const type = useTypeOf(data)
   const [isMarking, setMarking] = useState(true)
   if (error && !data) return isAbout(error, 'not_found') ? <NotFound /> : <ProblemText error={error} />
@@ -115,7 +124,7 @@ export function VersionScreen() {
     <Page
       title={data.title || t('entry.untitled')}
       before={
-        <Back to="/entries/$id/history" params={{ id }}>
+        <Back to="/entries/$id/history" params={{ id }} search={searchOf(language)}>
           {t('history.title')}
         </Back>
       }
@@ -128,11 +137,11 @@ export function VersionScreen() {
             {data.isNow && <p>{t('history.isNow')}</p>}
           </div>
           <nav aria-label={t('history.title')} className="flex gap-2">
-            <Step id={id} to={older} text={t('history.older')} />
-            <Step id={id} to={newer} text={t('history.newer')} />
+            <Step id={id} language={language} to={older} text={t('history.older')} />
+            <Step id={id} language={language} to={newer} text={t('history.newer')} />
           </nav>
         </div>
-        {data.mayRestore && <Restore id={id} version={data} />}
+        {data.mayRestore && <Restore id={id} language={language} version={data} />}
         {data.was && <SwitchRow label={t('history.mark')} checked={isMarking} onChange={setMarking} />}
       </section>
       <Fields version={data} type={type} isMarking={isMarking} />
@@ -140,7 +149,17 @@ export function VersionScreen() {
   )
 }
 
-function Step({ id, to, text }: { id: string; to: VersionItem | undefined; text: string }) {
+function Step({
+  id,
+  language,
+  to,
+  text,
+}: {
+  id: string
+  language: string | undefined
+  to: VersionItem | undefined
+  text: string
+}) {
   if (!to)
     return (
       <Button variant="outline" size="sm" disabled>
@@ -152,20 +171,23 @@ function Step({ id, to, text }: { id: string; to: VersionItem | undefined; text:
       variant="outline"
       size="sm"
       nativeButton={false}
-      render={<Link to="/entries/$id/history/$version" params={{ id, version: to.id }} />}
+      render={<Link to="/entries/$id/history/$version" params={{ id, version: to.id }} search={searchOf(language)} />}
     >
       {text}
     </Button>
   )
 }
 
-function Restore({ id, version }: { id: string; version: Version }) {
+function Restore({ id, language, version }: { id: string; language: string | undefined; version: Version }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { mutate, isPending, error } = useMutation({
-    mutationFn: () => send<Entry>('POST', `/entries/${id}/history/${version.id}/restore`, { marker: version.marker }),
+    mutationFn: () =>
+      send<Entry>('POST', `/entries/${id}/history/${version.id}/restore${inLanguage(language)}`, {
+        marker: version.marker,
+      }),
     onSuccess: async () => {
-      await navigate({ to: '/entries/$id', params: { id }, search: {} })
+      await navigate({ to: '/entries/$id', params: { id }, search: searchOf(language) })
       await Promise.all([queries.invalidateQueries({ queryKey: ['history', id] }), refreshLists()])
     },
     // Someone was faster. Loading it again brings the marker that the next try needs.

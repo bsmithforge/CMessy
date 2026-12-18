@@ -3,7 +3,7 @@
 import type { Opening } from '../../shared/entries.ts'
 import type { Person } from '../access.ts'
 import type { Tools } from '../tools.ts'
-import { markerOf, openEntry } from './entries.ts'
+import { type Asked, markerOf, openEntry } from './entries.ts'
 
 /** Two visits can be missed before someone counts as gone. Screens ask every 20 seconds. */
 const lasts = 50_000
@@ -16,8 +16,8 @@ interface Visitor {
 export type Openings = Map<string, Visitor[]>
 
 /** Says that this person still has an entry open. Returns who else does, and whether it is still the same. */
-export async function stayIn({ db, openings }: Tools, person: Person, id: string): Promise<Opening> {
-  const { entry } = await openEntry(db, person, id, 'view')
+export async function stayIn({ db, openings }: Tools, person: Person, id: string, asked?: Asked): Promise<Opening> {
+  const { entry } = await openEntry(db, person, id, 'view', asked)
   const now = Date.now()
   for (const [each, visitors] of openings) {
     const left = visitors.filter(({ until }) => until > now)

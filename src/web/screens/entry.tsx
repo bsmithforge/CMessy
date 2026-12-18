@@ -1,7 +1,7 @@
 // One entry: writing it, or only reading it.
 
 import { useQuery } from '@tanstack/react-query'
-import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
+import { Link, Navigate, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { can } from '../../shared/access.ts'
@@ -13,6 +13,7 @@ import type { EntryType } from '../../shared/types.ts'
 import { ask, findType, isAbout, onFileDeleted, onRefused, queries, send, useTypes } from '../api.ts'
 import { current, type ExtraPart, type Parts, partsOf, unsaved } from '../entry/draft.ts'
 import { EntryField, Extras, type FormState } from '../entry/fields.tsx'
+import { LanguageTabs } from '../entry/languages.tsx'
 import { Others } from '../entry/others.tsx'
 import { createSaver, isSaved, type Server, type State } from '../entry/saver.ts'
 import { Delete, DeleteForGood, daysLeft, Restore, refreshLists } from '../entry/trash.tsx'
@@ -33,12 +34,13 @@ import { Back, NotFound, Page, useMe } from './shell.tsx'
 /** "new" instead of an ID is for one that isn't saved yet. */
 export function EntryScreen() {
   const { id } = useParams({ from: '/inside/entries/$id' })
-  const { type: key } = useSearch({ from: '/inside/entries/$id' })
+  const { type: key, language } = useSearch({ from: '/inside/entries/$id' })
   const navigate = useNavigate()
   const { data: types, error: noTypes } = useTypes()
 
   // A new entry gets its own address once it is saved. Its form stays, so nobody loses their place in it.
-  const address = id === 'new' ? `new ${key}` : id
+  // Each language has a form of its own.
+  const address = id === 'new' ? `new ${key}` : language ? `${id} ${language}` : id
   const form = useRef<{ address: string; number: number; made?: string; type?: EntryType; open?: true }>({
     address,
     number: 0,
@@ -48,8 +50,8 @@ export function EntryScreen() {
   const isHere = id === 'new' || made === id
 
   const { data, error } = useQuery({
-    queryKey: ['entry', id],
-    queryFn: () => ask<Entry>(`/entries/${id}`),
+    queryKey: ['entry', id, language],
+    queryFn: () => ask<Entry>(entryAt(id, language)),
     enabled: !isHere,
     gcTime: 0,
     // While someone writes, only what they write in looks for changes, because it can merge them.
@@ -64,6 +66,9 @@ export function EntryScreen() {
   if (canWrite) form.current = { ...form.current, type: found, open: true }
   const { open, type = found } = form.current
 
+  // A language that was removed, or a type that is written in one language now.
+  if (language && isAbout(error, 'invalid_value'))
+    return <Navigate to="/entries/$id" params={{ id }} search={{}} replace />
   if (noTypes || (error && !entry))
     return isAbout(error, 'not_found') ? <NotFound /> : <ProblemText error={noTypes ?? error} />
   if (!types || (!isHere && !entry)) return null
@@ -74,6 +79,7 @@ export function EntryScreen() {
       key={number}
       type={type}
       entry={entry}
+      language={language}
       onAdded={({ id }) => {
         form.current = { ...form.current, address: id, made: id }
         navigate({ to: '/entries/$id', params: { id }, search: {}, replace: true, ignoreBlocker: true })
@@ -110,23 +116,30 @@ function useLog() {
   return { log: { only, onOnly: setOnly, place }, show }
 }
 
-const serverFor = (type: string): Server => {
+/** Without a language, the one the type is written in first. */
+const entryAt = (id: string, language: string | undefined) =>
+  `/entries/${id}${language ? `?language=${encodeURIComponent(language)}` : ''}`
+
+/** A new entry is always written in the first language. */
+const serverFor = (type: string, language: string | undefined): Server => {
   const signal = () => AbortSignal.timeout(longestWait)
   const request = (work: Promise<Entry>) => work.then(withFields).catch(onRefused)
   return {
     add: body => request(send('POST', '/entries', { type, ...body }, signal())),
-    change: (id, body) => request(send('PATCH', `/entries/${id}`, body, signal())),
-    read: id => request(ask(`/entries/${id}`, { signal: signal() })),
+    change: (id, body) => request(send('PATCH', entryAt(id, language), body, signal())),
+    read: id => request(ask(entryAt(id, language), { signal: signal() })),
   }
 }
 
 function Writing({
   type,
   entry,
+  language,
   onAdded,
 }: {
   type: EntryType
   entry: Entry | undefined
+  language: string | undefined
   onAdded: (entry: Entry) => void
 }) {
   const { t } = useTranslation()
@@ -141,7 +154,7 @@ function Writing({
       entry,
       start,
       title: title.id,
-      server: serverFor(type.id),
+      server: serverFor(type.id, language),
       partsOf: entry => partsOf(entry, findType(type.id)?.fields ?? fields),
       onSaved: saved => {
         if (!isNew) return
@@ -221,7 +234,9 @@ function Writing({
     onAdd: add,
     ...(state.entry ? { onShowLog: show } : {}),
   }
-  const name = String(current(draft, title.id) ?? '')
+  // Another language has the first one's title until it gets its own.
+  const name = String(current(draft, title.id) ?? '') || (state.entry?.title ?? '')
+  const isFirst = !language || language === type.language
   return (
     <Page
       quiet
@@ -232,7 +247,7 @@ function Writing({
             {type.plural}
           </Back>
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-            {state.entry && <Others entry={state.entry} onChanged={saver.refresh} />}
+            {state.entry && <Others entry={state.entry} language={language} onChanged={saver.refresh} />}
             <Progress state={state} />
             {state.entry && (
               <Delete
@@ -262,9 +277,16 @@ function Writing({
             <p className="mt-2 max-w-prose whitespace-pre-wrap text-muted-foreground">{type.guidance}</p>
           </details>
         )}
+        {state.entry && <LanguageTabs id={state.entry.id} type={type} to="/entries/$id" />}
         <div className="flex flex-col gap-6">
           {fields.map(field => (
-            <EntryField key={field.id} field={field} form={form} autoFocus={field.title && !entry} />
+            <EntryField
+              key={field.id}
+              field={field}
+              form={form}
+              autoFocus={field.title && !entry}
+              isShared={!isFirst && !field.perLanguage}
+            />
           ))}
         </div>
         <Leftovers state={state} type={type} />
@@ -273,7 +295,7 @@ function Writing({
           <>
             <Log type={type} entry={state.entry} form={form} onChanged={saver.refresh} {...log} />
             <LinkedFrom id={state.entry.id} />
-            <Details entry={state.entry}>
+            <Details entry={state.entry} language={language}>
               <KeyField form={form} />
             </Details>
           </>
@@ -362,7 +384,15 @@ function LinkedFrom({ id }: { id: string }) {
   )
 }
 
-function Details({ entry: { id, added, changed }, children }: { entry: Entry; children?: ReactNode }) {
+function Details({
+  entry: { id, added, changed },
+  language,
+  children,
+}: {
+  entry: Entry
+  language?: string | undefined
+  children?: ReactNode
+}) {
   const { t } = useTranslation()
   const [more, setMore] = useState(false)
   return (
@@ -376,7 +406,12 @@ function Details({ entry: { id, added, changed }, children }: { entry: Entry; ch
           </>
         )}
         <br />
-        <Link to="/entries/$id/history" params={{ id }} className="text-link hover:underline">
+        <Link
+          to="/entries/$id/history"
+          params={{ id }}
+          search={language ? { language } : {}}
+          className="text-link hover:underline"
+        >
           {t('history.open')}
         </Link>
       </p>
@@ -420,6 +455,7 @@ function KeyField({ form: { draft, onChange } }: { form: FormState }) {
 
 /** For those who can only look, and for what is in the trash. */
 function Reading({ type, entry }: { type: EntryType; entry: Entry }) {
+  const language = entry.language === type.language ? undefined : entry.language
   const { t } = useTranslation()
   const { access } = useMe()
   const navigate = useNavigate()
@@ -467,8 +503,13 @@ function Reading({ type, entry }: { type: EntryType; entry: Entry }) {
         </div>
       )}
       {!trashed && (
-        <Others entry={entry} onChanged={() => queries.invalidateQueries({ queryKey: ['entry', entry.id] })} />
+        <Others
+          entry={entry}
+          language={language}
+          onChanged={() => queries.invalidateQueries({ queryKey: ['entry', entry.id] })}
+        />
       )}
+      {!trashed && <LanguageTabs id={entry.id} type={type} to="/entries/$id" />}
       {filled.length > 0 && (
         <dl className="flex flex-col gap-5">
           {filled.map(field => (
@@ -484,7 +525,7 @@ function Reading({ type, entry }: { type: EntryType; entry: Entry }) {
       )}
       <Log type={type} entry={entry} {...log} />
       <LinkedFrom id={entry.id} />
-      <Details entry={entry} />
+      <Details entry={entry} language={language} />
     </Page>
   )
 }

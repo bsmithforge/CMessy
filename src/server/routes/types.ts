@@ -28,6 +28,12 @@ const field = z
     inList: z.boolean().default(false).describe('A starting column in lists'),
     hidden: z.boolean().default(false).describe('Takes it off entries, with its values kept'),
     running: z.boolean().default(false).describe('Each new value is added with its date'),
+    perLanguage: z
+      .boolean()
+      .optional()
+      .describe(
+        'Whether each language has its own value. Long text does unless you say otherwise. Always for the title, and never for a field that keeps every value',
+      ),
     default: z.unknown().optional().describe('What a new entry starts with. "now" for the day or moment it is added'),
     options: z
       .array(z.strictObject({ id: z.string().optional(), name, hidden: z.boolean().default(false) }))
@@ -47,6 +53,11 @@ const typeShape = z.strictObject({
   color: z.enum(colors),
   private: z.boolean().describe('Only for Owners and the people who were picked'),
   guidance: line(most.guidance).default('').describe('Advice for whoever writes the entries'),
+  languages: z.boolean().optional().describe('Whether its entries are written in several languages'),
+  language: z
+    .string()
+    .optional()
+    .describe('The code of the language it is written in first. The default language if left out'),
   fields: z.array(field).min(1).max(most.fields),
 })
 const changeShape = typeShape

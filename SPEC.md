@@ -192,7 +192,7 @@ A slug is an ordinary field on blog posts that varies by language, because the F
 
 These are the templates' starting points. Any type can use any mix, and switches can change at any time:
 
-- **Turning one on** applies to new entries, with an offer to apply it to existing ones. Existing text becomes the version in your default language.
+- **Turning one on** applies to new entries, with an offer to apply it to existing ones. Languages need no offer: existing text already is the version in the language the type was first written in, which is your default language unless you say otherwise, and the other languages start empty.
 - **Turning one off** hides the feature and keeps its data. While Sending is off, nothing of that type is announced as due or given to a website.
 
 ### Who can see a type
@@ -415,7 +415,7 @@ A channel can be marked **A website reads this from PocketOrganizer**. Then:
 
 - A channel can be limited to some languages, such as a French-only Facebook page.
 - A cell exists before its text does, so a missing French version shows as work to do.
-- Adding a channel or language later affects new entries only, with an offer to apply it to existing ones.
+- Adding a channel later affects new entries only, with an offer to apply it to existing ones. A language that is added is there for every entry at once, with its text still to be written.
 - **Copy for posting** copies the channel's text, as formatted or plain text depending on the channel.
 - Times are stored in UTC and shown in your time zone.
 
@@ -645,7 +645,6 @@ Tokens are shown once, stored only as a hash, and can be revoked at any time. Cr
 | `/search` | Search across types |
 | `/entries/{id}/log` | Read and add to the log: all of it, only notes, or one field |
 | `/entries/{id}/log/{item}` | Correct or remove something in it, put it back, or delete it for good |
-| `/entries/{id}/versions/{language}` | Read or write one language |
 | `/entries/{id}/releases/{language}/{channel}` | Plan, hold, or set the channel's text |
 | `/entries/{id}/releases/{language}/{channel}/sends` | Record a send, or read the history |
 | `/views` | List, save, change and delete views, and read the entries in one |
@@ -657,7 +656,7 @@ Tokens are shown once, stored only as a hash, and can be revoked at any time. Cr
 | `/languages`, `/channels` | Read and change the lists |
 | `/import`, `/export` | Markdown in and out, including the import preview |
 
-For types without Languages, `main` takes the place of the language.
+Reading or changing an entry can name a language, as in `/entries/{id}?language=fr`. Without one, it is the language the type was first written in.
 
 ### Rules every request follows
 

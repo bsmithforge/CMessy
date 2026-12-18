@@ -49,7 +49,18 @@ export interface FormState {
   onShowLog?: (field: string) => void
 }
 
-export function EntryField({ field, form, autoFocus }: { field: Field; form: FormState; autoFocus?: boolean }) {
+export function EntryField({
+  field,
+  form,
+  autoFocus,
+  isShared,
+}: {
+  field: Field
+  form: FormState
+  autoFocus?: boolean
+  /** Written in another language than the first, where it is the same in all of them. */
+  isShared?: boolean
+}) {
   const { t } = useTranslation()
   const id = useId()
   if (field.running) return <RunningField field={field} form={form} />
@@ -61,6 +72,7 @@ export function EntryField({ field, form, autoFocus }: { field: Field; form: For
       {field.required && isEmpty(value) && (
         <span className="font-normal text-muted-foreground">{t('entry.needed')}</span>
       )}
+      {isShared && <span className="font-normal text-muted-foreground">{t('entry.everywhere')}</span>}
     </FieldLabel>
   )
   const input = (

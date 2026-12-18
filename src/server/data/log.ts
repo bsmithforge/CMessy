@@ -402,7 +402,11 @@ async function readNow(db: Database, type: string, field: StoredField): Promise<
     return new Map([...by].map(([entry, files]) => [entry, { ...nothing, files: files.map(each => each.file_id) }]))
   }
   if (place !== 'links')
-    return new Map((await readField(db, type, field)).map(each => [each.entry, { ...nothing, value: each.value }]))
+    return new Map(
+      (await readField(db, type, field))
+        .filter(each => each.language === mainLanguage)
+        .map(each => [each.entry, { ...nothing, value: each.value }]),
+    )
   const links = await db
     .selectFrom('links')
     .select(['from_id', 'to_id'])

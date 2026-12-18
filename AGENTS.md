@@ -9,8 +9,8 @@ PocketOrganizer keeps track of **any kind of thing its users define**. It is sel
 | Question | Read |
 |---|---|
 | What should it do, and why? | [SPEC.md](SPEC.md) |
-| What is built, what comes next, what was decided on the way? | [docs/phase-1.md](docs/phase-1.md). Finished steps are marked "(done)" |
-| What comes after that? | [docs/phase-2.md](docs/phase-2.md), a draft |
+| What was built first, and what was decided on the way? | [docs/phase-1.md](docs/phase-1.md) |
+| What is being built now? | [docs/phase-2.md](docs/phase-2.md). Finished steps are marked "(done)", and the later ones may still change |
 | How is it run, set up and backed up? | [docs/running.md](docs/running.md) |
 | How is it used? | [docs/guide.md](docs/guide.md) |
 | What does each address of the API take and give? | [docs/api.md](docs/api.md), made from the code |
@@ -41,7 +41,7 @@ Read the step you are working on, and the "left for later" lists of the steps be
 - An action takes `tools`, then the `person` who asks. Queries take the brand, and whatever says what that person can see.
 - Each save is one transaction, with its links, files, search text and activity. Never call the sign-in library inside one, because that freezes the app.
 - Queries have to work on **both SQLite and PostgreSQL**. Version 1 only offers SQLite, but the tests run on both.
-- A query on a table with a `language` names one, unless it is about all of them, as when deleting. Phase 2 depends on this.
+- A query on a table with a `language` names one, unless it is about all of them, as when deleting. The language a type is written in first is kept as `main`, together with what all languages share, and every other one under its code. Go through `keyFor` and `bySide` in `data/languages.ts` rather than writing a code into a query.
 - Never run a query for each item of a list. `test/server/queries.test.ts` counts them.
 
 ## Rules that are easy to break

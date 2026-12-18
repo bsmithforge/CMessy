@@ -52,6 +52,15 @@ export const formatClock = (at: string) =>
 /** Such as "Jo, Kim and Sam". */
 export const formatList = (words: string[]) => new Intl.ListFormat(locale()).format(words)
 
+/** A language by its code, such as "French" for "fr". A browser that doesn't know it gets the code. */
+export function languageName(code: string) {
+  try {
+    return new Intl.DisplayNames(locale(), { type: 'language' }).of(code) ?? code
+  } catch {
+    return code
+  }
+}
+
 /** A month such as 2026-12. */
 export const formatMonth = (month: string) =>
   new Intl.DateTimeFormat(locale(), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(

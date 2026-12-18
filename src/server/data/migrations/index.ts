@@ -12,6 +12,7 @@ import * as files from './0008-files.ts'
 import * as history from './0009-history.ts'
 import * as home from './0010-home.ts'
 import * as settings from './0011-settings.ts'
+import * as languages from './0012-languages.ts'
 
 export const migrations: Record<string, Migration> = {
   '0001-start': start,
@@ -25,4 +26,5 @@ export const migrations: Record<string, Migration> = {
   '0009-history': history,
   '0010-home': home,
   '0011-settings': settings,
+  '0012-languages': languages,
 }

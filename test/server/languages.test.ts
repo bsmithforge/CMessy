@@ -225,7 +225,7 @@ onBothEngines('languages', db => {
 
   test('are searched, and are named as those that link, in every language', async () => {
     const world = await setUp(db())
-    const { owner, b, c } = world
+    const { owner, type, b, c } = world
     const search = async (text: string) => names((await owner.ask('GET', `/search?text=${text}`)).json.items as Entry[])
     const linkedFrom = async (entry: Entry) =>
       (await owner.ask('GET', `/entries/${entry.id}/linked-from`)).json.items.map(
@@ -234,9 +234,28 @@ onBothEngines('languages', db => {
     expect(await search('bonjour')).toBe('')
     expect(await linkedFrom(c)).toEqual(['Bravo Friends'])
     await addFrench(world)
+    // French is only searched while the type shows languages and the place has French.
+    expect(await search('bonjour')).toBe('')
+    const on = async (value: boolean) =>
+      expect(
+        (await owner.ask('PATCH', `/types/${type.id}`, { marker: (await current()).marker, languages: value })).status,
+      ).toBe(200)
+    const current = async () => (await owner.ask('GET', `/types/${type.id}`)).json as EntryType
+    const place = async (languages: string[]) =>
+      expect((await owner.ask('PUT', '/languages', { languages, language: 'en' })).status).toBe(200)
+    await place(['en', 'fr'])
+    expect(await search('bonjour')).toBe('')
+    await on(true)
     expect(await search('bonjour')).toBe('Alpha')
     expect(await search('deuxieme')).toBe('Bravo')
     expect(await search('hello')).toBe('Alpha')
+    await on(false)
+    expect(await search('bonjour')).toBe('')
+    await on(true)
+    await place(['en'])
+    expect(await search('bonjour')).toBe('')
+    await place(['en', 'fr'])
+    expect(await search('bonjour')).toBe('Alpha')
     // One for each entry, whatever the language or the field.
     expect((await linkedFrom(c)).toSorted()).toEqual(['Alpha Friends+Mate', 'Bravo Friends'])
     expect((await linkedFrom(b)).toSorted()).toEqual(['Alpha Body+Friends+Mate', 'Charlie Friends'])

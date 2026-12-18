@@ -252,6 +252,8 @@ Adds a type.
   - `color`: one of `"gray"`, `"red"`, `"orange"`, `"yellow"`, `"green"`, `"teal"`, `"blue"`, `"indigo"`, `"purple"`, `"pink"`.
   - `private`: true or false. Only for Owners and the people who were picked.
   - `guidance`: text of up to 10,000 characters, optional. Advice for whoever writes the entries.
+  - `languages`: true or false, optional. Whether its entries are written in several languages.
+  - `language`: text, optional. The code of the language it is written in first. The default language if left out.
   - `fields`: a list of [FieldInput](#fieldinput).
 - **Gives:** [Type](#type) (201)
 
@@ -275,6 +277,8 @@ Changes a type. Send every field it should have, because one that is left out is
   - `color`: one of `"gray"`, `"red"`, `"orange"`, `"yellow"`, `"green"`, `"teal"`, `"blue"`, `"indigo"`, `"purple"`, `"pink"`, optional.
   - `private`: true or false, optional. Only for Owners and the people who were picked.
   - `guidance`: text of up to 10,000 characters, optional.
+  - `languages`: true or false, optional. Whether its entries are written in several languages.
+  - `language`: text, optional. The code of the language it is written in first. The default language if left out.
   - `fields`: a list of [FieldInput](#fieldinput), optional.
   - `marker`: a whole number. From your copy of it. Refused if someone changed it since.
 - **Gives:** [Type](#type) (200)
@@ -394,16 +398,20 @@ Adds an entry. Sending the same "once" again doesn't add another.
 
 #### `GET /entries/{id}`
 
-One entry.
+One entry, in one language.
 
 - **For:** Anyone who is signed in, about what they can see.
+- **After the question mark:**
+  - `language`: text of up to 40 characters, optional. The code of a language, such as "fr". The one the type is first written in if left out.
 - **Gives:** [Entry](#entry) (200)
 
 #### `PATCH /entries/{id}`
 
-Changes an entry. Only send the values that change, and null to empty one.
+Changes an entry in one language. Only send the values that change, and null to empty one.
 
 - **For:** Those who may change entries of that type.
+- **After the question mark:**
+  - `language`: text of up to 40 characters, optional. The code of a language, such as "fr". The one the type is first written in if left out.
 - **Takes:** an object
   - `marker`: text. From your copy of it. Refused if someone changed it since.
   - `key`: text of up to 60 characters, optional. Its short name. Made from the title if left out.
@@ -441,6 +449,8 @@ Deletes an entry from the trash, with everything that belongs to it.
 Says that you have an entry open, and gives who else does. Ask again every 20 seconds.
 
 - **For:** Anyone who is signed in, about what they can see.
+- **After the question mark:**
+  - `language`: text of up to 40 characters, optional. The code of a language, such as "fr". The one the type is first written in if left out.
 - **Gives:** [Opening](#opening) (200)
 
 #### `DELETE /entries/{id}/open`
@@ -452,9 +462,11 @@ Says that you don't have it open any more.
 
 #### `GET /entries/{id}/history`
 
-Its earlier versions, the newest first.
+Its earlier versions in one language, the newest first.
 
 - **For:** Anyone who is signed in, about what they can see.
+- **After the question mark:**
+  - `language`: text of up to 40 characters, optional. The code of a language, such as "fr". The one the type is first written in if left out.
 - **Gives:** [History](#history) (200)
 
 #### `GET /entries/{id}/history/{version}`
@@ -462,6 +474,8 @@ Its earlier versions, the newest first.
 One version, with what it said before.
 
 - **For:** Anyone who is signed in, about what they can see.
+- **After the question mark:**
+  - `language`: text of up to 40 characters, optional. The code of a language, such as "fr". The one the type is first written in if left out.
 - **Gives:** [Version](#version) (200)
 
 #### `POST /entries/{id}/history/{version}/restore`
@@ -469,6 +483,8 @@ One version, with what it said before.
 Goes back to a version. What it says now becomes a version as well.
 
 - **For:** Those who may change entries of that type.
+- **After the question mark:**
+  - `language`: text of up to 40 characters, optional. The code of a language, such as "fr". The one the type is first written in if left out.
 - **Takes:** an object
   - `marker`: text. From your copy of it. Refused if someone changed it since.
 - **Gives:** [Entry](#entry) (200)
@@ -700,7 +716,7 @@ Changes them. Anything left out stays as it is.
   - `marker`: a whole number. From your copy of it. Refused if someone changed it since.
   - `name`: text of up to 100 characters, optional.
   - `timeZone`: text, optional.
-  - `color`: text or null, optional. Null for the usual one.
+  - `color`: text or null, optional. Null for the default colour.
   - `versions`: a whole number from 10 to 200, optional. How many to keep of each entry.
 - **Gives:** [Settings](#settings) (200)
 
@@ -714,10 +730,29 @@ Replaces the logo.
 
 #### `DELETE /brand/logo`
 
-Goes back to the usual logo.
+Goes back to the default logo.
 
 - **For:** Those with the permission "settings".
 - **Gives:** nothing (204)
+
+### At /languages
+
+#### `GET /languages`
+
+The languages entries can be written in.
+
+- **For:** Anyone who is signed in, about what they can see.
+- **Gives:** [Languages](#languages) (200)
+
+#### `PUT /languages`
+
+Sets the languages in order.
+
+- **For:** Those with the permission "types".
+- **Takes:** an object
+  - `languages`: a list of text of up to 40 characters. Their codes, such as "fr" or "pt-BR", in order. One that is left out keeps its text, hidden.
+  - `language`: text of up to 40 characters. The default: shown first, and new types start in it.
+- **Gives:** [Languages](#languages) (200)
 
 ### At /activity
 
@@ -793,6 +828,7 @@ Who did what, the newest first. Only about what you can see.
 - `extra`: a list of [ExtraField](#extrafield). Fields that only this one has.
 - `last`: an object with [Last](#last) under each name. When each running field last got a value.
 - `lastNote`: [Last](#last), optional.
+- `language`: text, optional. The code of the language it is shown in. Only for types with languages.
 
 ### EntryList
 
@@ -849,6 +885,7 @@ It is one of `"invalid_json"`, `"invalid_value"`, `"required"`, `"too_short"`, `
 - `inList`: true or false. A starting column in lists.
 - `hidden`: true or false. Removed from entries, with its values kept.
 - `running`: true or false, optional. Each new value is added with its date.
+- `perLanguage`: true or false. Whether each language has its own value.
 - `default`: anything, optional. What a new entry starts with.
 - `options`: a list of objects, optional.
   - `id`: text.
@@ -870,6 +907,7 @@ It is one of `"invalid_json"`, `"invalid_value"`, `"required"`, `"too_short"`, `
 - `inList`: true or false, optional, usually `false`. A starting column in lists.
 - `hidden`: true or false, optional, usually `false`. Takes it off entries, with its values kept.
 - `running`: true or false, optional, usually `false`. Each new value is added with its date.
+- `perLanguage`: true or false, optional. Whether each language has its own value. Long text does unless you say otherwise. Always for the title, and never for a field that keeps every value.
 - `default`: anything, optional. What a new entry starts with. "now" for the day or moment it is added.
 - `options`: a list of objects, optional.
   - `id`: text, optional.
@@ -950,6 +988,11 @@ It is one of `"invalid_json"`, `"invalid_value"`, `"required"`, `"too_short"`, `
 
 It is one of `"text"`, `"long_text"`, `"rich_text"`, `"number"`, `"toggle"`, `"date"`, `"date_time"`, `"choice"`, `"choices"`, `"tags"`, `"link"`, `"file"`, `"url"`, `"email"`, `"phone"`.
 
+### Languages
+
+- `languages`: a list of text. Their codes, such as "en" or "pt-BR", in order.
+- `language`: text. The default: shown first, and new types start in it.
+
 ### Last
 
 - `at`: text. A moment, or only a day such as 2026-12-15.
@@ -1001,6 +1044,7 @@ It is one of `"text"`, `"long_text"`, `"rich_text"`, `"number"`, `"toggle"`, `"d
 - `extra`: a list of [ExtraField](#extrafield). Fields that only this one has.
 - `last`: an object with [Last](#last) under each name. When each running field last got a value.
 - `lastNote`: [Last](#last), optional.
+- `language`: text, optional. The code of the language it is shown in. Only for types with languages.
 - `group`: text or a number or true or false or null, optional.
 
 ### Log
@@ -1100,6 +1144,8 @@ It is one of `"text"`, `"long_text"`, `"rich_text"`, `"number"`, `"toggle"`, `"d
     - `email`: text.
   - `access`: [Access](#access).
   - `mostUpload`: a whole number. The most that one file can have, in bytes.
+  - `languages`: a list of text. Their codes, such as "en" or "pt-BR", in order.
+  - `language`: text. The default: shown first, and new types start in it.
 
 ### Settings
 
@@ -1168,6 +1214,8 @@ It is one of `"contains"`, `"is"`, `"starts_with"`, `"equals"`, `"above"`, `"bel
 - `private`: true or false.
 - `fields`: a list of [Field](#field).
 - `guidance`: text.
+- `languages`: true or false. Whether its entries are written in several languages.
+- `language`: text. The code of the language it is written in first.
 - `marker`: a whole number. Goes up with each change. Send it back when changing this.
 - `level`: one of `"none"`, `"view"`, `"edit"`. What you may do with its entries.
 - `entries`: a whole number. Apart from those in the trash.

@@ -10,6 +10,7 @@ import { Field, FieldDescription, FieldLabel } from '../parts/field.tsx'
 import { Form, ProblemText, TextField } from '../parts/form.tsx'
 import { Select } from '../parts/select.tsx'
 import { ColorPicker } from '../settings/color.tsx'
+import { LanguageList, useHasLanguages } from '../settings/languages.tsx'
 import { Logo } from '../settings/logo.tsx'
 import { showColor } from '../settings/look.ts'
 import { Page, useMe } from './shell.tsx'
@@ -18,6 +19,8 @@ export function SettingsScreen() {
   const { t } = useTranslation()
   const { access } = useMe()
   const may = can(access, 'settings')
+  // Languages belong to those who may change types, so they may be all someone sees here.
+  const hasLanguages = useHasLanguages()
   const [saved, setSaved] = useState(false)
   const { data, error } = useQuery({
     queryKey: ['brand'],
@@ -27,7 +30,7 @@ export function SettingsScreen() {
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 0,
   })
-  if (!may)
+  if (!may && !hasLanguages)
     return (
       <Page title={t('settings.title')}>
         <p>{t('settings.notAllowed')}</p>
@@ -48,6 +51,7 @@ export function SettingsScreen() {
           </section>
         </>
       )}
+      {hasLanguages && <LanguageList />}
     </Page>
   )
 }

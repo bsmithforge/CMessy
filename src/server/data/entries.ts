@@ -8,7 +8,7 @@ import { copiesOf, writeWords } from './copies.ts'
 import type { Database } from './database.ts'
 import { filesOf, settle, writeFiles } from './files.ts'
 import { newId } from './ids.ts'
-import { mainLanguage } from './languages.ts'
+import { bySide, type InLanguage, inMain, keyFor, mainLanguage } from './languages.ts'
 import { readJson, type Tables } from './tables.ts'
 import type { StoredField, StoredType } from './types.ts'
 import { placeOf } from './values.ts'
@@ -34,7 +34,10 @@ export interface StoredEntry {
   /** The files in each field, in order. */
   files: Record<string, string[]>
   extra: StoredExtra[]
-  /** One for what is shared, and one for this language. Each goes up when its part changes. */
+  /**
+   * One for what is shared, and one for this language. Each goes up when its part changes. A language
+   * that nothing was written in yet has no version, so its marker is 0.
+   */
   markers: [shared: number, own: number]
   added: Trace
   changed: Trace
@@ -54,42 +57,53 @@ const entries = (db: Database, brand: string) =>
     )
     .where('entries.brand_id', '=', brand)
 
-const whole = (db: Database, brand: string) =>
+const whole = (db: Database, brand: string, key = mainLanguage) =>
   entries(db, brand)
+    .leftJoin('versions as own', join => join.onRef('own.entry_id', '=', 'entries.id').on('own.language', '=', key))
     .innerJoin('users as adder', 'adder.id', 'entries.created_by')
     .innerJoin('users as changer', 'changer.id', 'entries.changed_by')
     .select(['entries.id', 'entries.type_id', 'entries.key', 'entries.key_follows', 'entries.values', 'entries.extra'])
     .select(['entries.marker', 'entries.created_at', 'entries.changed_at', 'entries.trashed_at'])
-    .select(['main.values as own', 'main.marker as own_marker'])
+    .select(['own.values as own', 'own.marker as own_marker'])
     .select(['adder.id as adder_id', 'adder.name as adder_name', 'changer.id as changer_id'])
     .select(['changer.name as changer_name'])
-    .select(from => titleIn(from as unknown as From, 'main.values').as('title'))
+    // What it is called in this language, until it has a name there.
+    .select(from =>
+      sql<
+        string | null
+      >`coalesce(${from.ref('own.values')} ->> ${from.ref('types.title_field')}, ${titleIn(from as unknown as From, 'main.values')})`.as(
+        'title',
+      ),
+    )
 
 type Row = ReturnType<typeof whole> extends SelectQueryBuilder<infer _, infer __, infer Output> ? Output : never
 
-async function readEntries(db: Database, rows: Row[], withTexts: boolean): Promise<StoredEntry[]> {
+async function readEntries(db: Database, rows: Row[], withTexts: boolean, at = inMain): Promise<StoredEntry[]> {
   if (!rows.length) return []
   const ids = rows.map(each => each.id)
+  const keys = [...new Set([mainLanguage, at.key])]
+  // Fields that vary by language have their own in this one, and the others share those of the first.
+  const isHere = ({ field_id, language }: { field_id: string; language: string }) => language === keyFor(at, field_id)
   const links = await db
     .selectFrom('links')
-    .select(['from_id', 'field_id', 'to_id'])
+    .select(['from_id', 'field_id', 'to_id', 'language'])
     .where('from_id', 'in', ids)
-    .where('language', '=', mainLanguage)
+    .where('language', 'in', keys)
     .orderBy('place')
     .execute()
   const files = await db
     .selectFrom('file_uses')
-    .select(['entry_id', 'field_id', 'file_id'])
+    .select(['entry_id', 'field_id', 'file_id', 'language'])
     .where('entry_id', 'in', ids)
-    .where('language', '=', mainLanguage)
+    .where('language', 'in', keys)
     .orderBy('place')
     .execute()
   const texts = withTexts
     ? await db
         .selectFrom('texts')
-        .select(['entry_id', 'field_id', 'text'])
+        .select(['entry_id', 'field_id', 'text', 'language'])
         .where('entry_id', 'in', ids)
-        .where('language', '=', mainLanguage)
+        .where('language', 'in', keys)
         .execute()
     : []
   return rows.map(row => {
@@ -100,27 +114,37 @@ async function readEntries(db: Database, rows: Row[], withTexts: boolean): Promi
       keyFollows: row.key_follows === 1,
       title: row.title ?? '',
       shared: readJson(row.values),
-      own: readJson(row.own),
-      texts: Object.fromEntries(texts.filter(each => each.entry_id === row.id).map(each => [each.field_id, each.text])),
+      own: row.own === null ? {} : readJson(row.own),
+      texts: Object.fromEntries(
+        texts.filter(each => each.entry_id === row.id && isHere(each)).map(each => [each.field_id, each.text]),
+      ),
       links: {},
       files: {},
       extra: readJson(row.extra),
-      markers: [row.marker, row.own_marker],
+      markers: [row.marker, row.own_marker ?? 0],
       added: { at: row.created_at, by: { id: row.adder_id, name: row.adder_name } },
       changed: { at: row.changed_at, by: { id: row.changer_id, name: row.changer_name } },
       trashed: row.trashed_at,
     }
-    for (const { from_id, field_id, to_id } of links)
-      if (from_id === row.id) entry.links[field_id] = [...(entry.links[field_id] ?? []), to_id]
-    for (const { entry_id, field_id, file_id } of files)
-      if (entry_id === row.id) entry.files[field_id] = [...(entry.files[field_id] ?? []), file_id]
+    for (const { from_id, field_id, to_id, language } of links)
+      if (from_id === row.id && isHere({ field_id, language }))
+        entry.links[field_id] = [...(entry.links[field_id] ?? []), to_id]
+    for (const { entry_id, field_id, file_id, language } of files)
+      if (entry_id === row.id && isHere({ field_id, language }))
+        entry.files[field_id] = [...(entry.files[field_id] ?? []), file_id]
     return entry
   })
 }
 
-export async function findEntry(db: Database, brand: string, id: string): Promise<StoredEntry | undefined> {
-  const row = await whole(db, brand).where('entries.id', '=', id).executeTakeFirst()
-  return row && (await readEntries(db, [row], true))[0]
+/** An entry as it is in one language. */
+export async function findEntry(
+  db: Database,
+  brand: string,
+  id: string,
+  at = inMain,
+): Promise<StoredEntry | undefined> {
+  const row = await whole(db, brand, at.key).where('entries.id', '=', id).executeTakeFirst()
+  return row && (await readEntries(db, [row], true, at))[0]
 }
 
 /** Entries in the order of these IDs. Formatted text can be left out, which keeps lists fast. */
@@ -209,10 +233,10 @@ export async function addEntry(
       marker: 1,
     })
     .execute()
-  await writeTexts(db, id, writing.texts)
+  await writeTexts(db, id, mainLanguage, writing.texts)
   await writeWords(db, id, mainLanguage, copies.words)
-  await writeLinks(db, brand, id, writing.links)
-  await writeFiles(db, brand, id, writing.files, by)
+  await writeLinks(db, brand, id, mainLanguage, writing.links)
+  await writeFiles(db, brand, id, writing.files, by, mainLanguage)
   return id
 }
 
@@ -224,9 +248,17 @@ export async function changeEntry(
   { id, markers: [shared, own] }: StoredEntry,
   writing: Writing,
   // Without a name, it doesn't count as a change to the entry itself.
-  { by, raises }: { by?: string; raises: { shared: boolean; own: boolean } },
+  { by, raises, at = inMain }: { by?: string; raises: { shared: boolean; own: boolean }; at?: InLanguage },
 ): Promise<boolean> {
-  const copies = copiesOf(fields, writing)
+  // Another language has its own copies, made from its own values and those it keeps for fields that stopped varying.
+  const isMain = at.key === mainLanguage
+  const isOwn = (field: string) => at.varies.includes(field)
+  const textsOf = (own: boolean) =>
+    Object.fromEntries(Object.entries(writing.texts).filter(([field]) => isOwn(field) === own))
+  const copies = isMain ? copiesOf(fields, writing) : copiesOf(fields, { ...writing, own: {}, texts: textsOf(false) })
+  const ownCopies = isMain
+    ? copies
+    : copiesOf(fields, { shared: {}, own: writing.own, extra: [], texts: textsOf(true) })
   const entry = await db
     .updateTable('entries')
     .set({
@@ -243,24 +275,40 @@ export async function changeEntry(
     .where('id', '=', id)
     .where('marker', '=', shared)
     .executeTakeFirst()
-  const version = await db
-    .updateTable('versions')
-    .set({
-      values: JSON.stringify(writing.own),
-      sort: JSON.stringify(copies.sort.own),
-      marker: own + (raises.own ? 1 : 0),
-    })
-    .where('entry_id', '=', id)
-    .where('language', '=', mainLanguage)
-    .where('marker', '=', own)
-    .executeTakeFirst()
-  if (!entry.numUpdatedRows || !version.numUpdatedRows) return false
-  await writeTexts(db, id, writing.texts)
-  const untouched = fields.filter(each => placeOf(each) === 'texts' && !(each.id in writing.texts))
-  const keep = untouched.map(each => each.id)
-  await writeWords(db, id, mainLanguage, copies.words, keep)
-  await writeLinks(db, brand, id, writing.links)
-  await writeFiles(db, brand, id, writing.files, by)
+  const version = { values: JSON.stringify(writing.own), sort: JSON.stringify(ownCopies.sort.own) }
+  // A language that nothing was written in yet gets its version with the first thing that is.
+  const isFirst = own === 0
+  const isSaved = isFirst
+    ? !raises.own ||
+      (
+        await db
+          .insertInto('versions')
+          .values({ ...version, brand_id: brand, entry_id: id, language: at.key, marker: 1 })
+          .onConflict(conflict => conflict.columns(['entry_id', 'language']).doNothing())
+          .executeTakeFirst()
+      ).numInsertedOrUpdatedRows! > 0n
+    : (
+        await db
+          .updateTable('versions')
+          .set({ ...version, marker: own + (raises.own ? 1 : 0) })
+          .where('entry_id', '=', id)
+          .where('language', '=', at.key)
+          .where('marker', '=', own)
+          .executeTakeFirst()
+      ).numUpdatedRows > 0n
+  if (!entry.numUpdatedRows || !isSaved) return false
+  for (const [key, texts] of bySide(at, writing.texts)) await writeTexts(db, id, key, texts)
+  const texts = fields.filter(each => placeOf(each) === 'texts').map(each => each.id)
+  const untouched = texts.filter(each => !(each in writing.texts))
+  if (isMain) await writeWords(db, id, mainLanguage, copies.words, untouched)
+  else {
+    await writeWords(db, id, mainLanguage, copies.words, [...untouched, ...at.varies])
+    // What it keeps for a field that stopped varying keeps its words too. Search leaves those out meanwhile.
+    const kept = texts.filter(each => !isOwn(each) || !(each in writing.texts))
+    await writeWords(db, id, at.key, ownCopies.words, kept)
+  }
+  for (const [key, links] of bySide(at, writing.links)) await writeLinks(db, brand, id, key, links)
+  for (const [key, files] of bySide(at, writing.files)) await writeFiles(db, brand, id, files, by, key)
   return true
 }
 
@@ -276,9 +324,9 @@ export const touchEntry = (db: Database, brand: string, id: string, by: string, 
     .where('id', '=', id)
     .execute()
 
-async function writeTexts(db: Database, entry: string, texts: Record<string, string>) {
+async function writeTexts(db: Database, entry: string, language: string, texts: Record<string, string>) {
   for (const [field, text] of Object.entries(texts)) {
-    const key = { entry_id: entry, language: mainLanguage, field_id: field }
+    const key = { entry_id: entry, language, field_id: field }
     if (text)
       await db
         .insertInto('texts')
@@ -289,22 +337,28 @@ async function writeTexts(db: Database, entry: string, texts: Record<string, str
       await db
         .deleteFrom('texts')
         .where('entry_id', '=', entry)
-        .where('language', '=', mainLanguage)
+        .where('language', '=', language)
         .where('field_id', '=', field)
         .execute()
   }
 }
 
-async function writeLinks(db: Database, brand: string, from: string, links: Record<string, string[]>) {
+async function writeLinks(
+  db: Database,
+  brand: string,
+  from: string,
+  language: string,
+  links: Record<string, string[]>,
+) {
   for (const [field, ids] of Object.entries(links)) {
     await db
       .deleteFrom('links')
       .where('from_id', '=', from)
       .where('field_id', '=', field)
-      .where('language', '=', mainLanguage)
+      .where('language', '=', language)
       .execute()
     if (!ids.length) continue
-    const same = { brand_id: brand, from_id: from, field_id: field, language: mainLanguage }
+    const same = { brand_id: brand, from_id: from, field_id: field, language }
     await db
       .insertInto('links')
       .values(ids.map((to_id, place) => ({ ...same, to_id, place })))

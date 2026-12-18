@@ -9,11 +9,21 @@ import { ask, send } from '../api.ts'
 import { formatList } from '../text/format.ts'
 
 /** Only asks while the page is in view, so a forgotten tab doesn't count as someone being here. */
-export function Others({ entry: { id, marker }, onChanged }: { entry: Entry; onChanged: () => void }) {
+export function Others({
+  entry: { id, marker },
+  language,
+  onChanged,
+}: {
+  entry: Entry
+  /** Each language has a marker of its own. */
+  language?: string | undefined
+  onChanged: () => void
+}) {
   const { t } = useTranslation()
   const { data } = useQuery({
-    queryKey: ['open', id],
-    queryFn: () => send<Opening>('POST', `/entries/${id}/open`),
+    queryKey: ['open', id, language],
+    queryFn: () =>
+      send<Opening>('POST', `/entries/${id}/open${language ? `?language=${encodeURIComponent(language)}` : ''}`),
     refetchInterval: 20_000,
     gcTime: 0,
     retry: false,
