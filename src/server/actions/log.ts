@@ -31,6 +31,7 @@ import {
 import { namesOf } from '../data/parts.ts'
 import type { StoredType } from '../data/types.ts'
 import type { Tools } from '../tools.ts'
+import { reprint } from './copy.ts'
 import { linkValue, openEntry, seenTypes, startsSession } from './entries.ts'
 import { checkLinks, checkOne, linksInText } from './entry-check.ts'
 import { checkFiles, filesInText, removeUnused } from './files.ts'
@@ -400,4 +401,5 @@ async function showNewest(db: Db, person: Person, type: StoredType, entry: Store
   const writing = { key, keyFollows, shared, own, extra, texts: {}, ...only }
   const raises = { shared: true, own: false }
   if (!(await changeEntry(db, person.brand.id, type.fields, entry, writing, { raises }))) throw changed()
+  await reprint(db, type, { entries: [entry.id] })
 }

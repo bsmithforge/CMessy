@@ -55,7 +55,7 @@ onBothEngines('an install from before channels', db => {
     await db()
       .withTables<{ kysely_migration: { name: string } }>()
       .deleteFrom('kysely_migration')
-      .where('name', 'in', ['0014-sending', '0015-sends'])
+      .where('name', 'in', ['0014-sending', '0015-sends', '0016-sent-cells'])
       .execute()
     expect(await checkVersion(db())).toBe('old')
     await update(db())

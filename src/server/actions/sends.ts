@@ -159,7 +159,7 @@ export async function correctSend(
       note: note ?? send.note,
       marker,
     }
-    if (!(await sends.changeSend(db, id, after, person.id))) throw changed()
+    if (!(await sends.changeSend(db, send, after, person.id))) throw changed()
     await noted(db, person, 'send_changed', grid, language, send.channel)
     return shown(person, grid, (await sends.findSend(db, person.brand.id, id))!)
   })

@@ -16,6 +16,7 @@ import * as languages from './0012-languages.ts'
 import * as translations from './0013-translations.ts'
 import * as sending from './0014-sending.ts'
 import * as sends from './0015-sends.ts'
+import * as sentCells from './0016-sent-cells.ts'
 
 export const migrations: Record<string, Migration> = {
   '0001-start': start,
@@ -33,4 +34,5 @@ export const migrations: Record<string, Migration> = {
   '0013-translations': translations,
   '0014-sending': sending,
   '0015-sends': sends,
+  '0016-sent-cells': sentCells,
 }

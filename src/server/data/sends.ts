@@ -1,5 +1,6 @@
 // Each time a release went out, with an exact copy of what went.
 
+import { sql } from 'kysely'
 import type { Copy, Missing, Plan, Send } from '../../shared/sending.ts'
 import type { Database } from './database.ts'
 import { settle } from './files.ts'
@@ -69,28 +70,6 @@ export async function findSend(db: Database, brand: string, id: string): Promise
   return (await readAll(db, rows))[0]
 }
 
-/** How many times each cell of an entry was sent, and the fingerprint of the last. */
-export async function sentFrom(db: Database, entry: string) {
-  const rows = await db
-    .selectFrom('sends')
-    .select(['language', 'channel_id', 'at', 'fingerprint'])
-    .where('entry_id', '=', entry)
-    .orderBy('at', 'desc')
-    .orderBy('id', 'desc')
-    .execute()
-  const cells = new Map<
-    string,
-    { language: string; channel: string; times: number; last: string; fingerprint: string }
-  >()
-  for (const { language, channel_id, at, fingerprint } of rows) {
-    const key = `${language} ${channel_id}`
-    const cell = cells.get(key)
-    if (cell) cell.times++
-    else cells.set(key, { language, channel: channel_id, times: 1, last: at, fingerprint })
-  }
-  return [...cells.values()]
-}
-
 export interface NewSend {
   entry: string
   language: string
@@ -137,27 +116,53 @@ export async function addSend(db: Database, brand: string, send: NewSend, by: st
       .insertInto('send_files')
       .values(send.files.map(file => ({ brand_id: brand, send_id: id, file_id: file })))
       .execute()
+  await recount(db, send, send.fingerprint)
   return id
+}
+
+type Cell = Pick<StoredSend, 'entry' | 'language' | 'channel'>
+
+/** What the sends of a cell come to, stored with it. A new send also says what the cell sends now. */
+async function recount(db: Database, { entry, language, channel }: Cell, print?: string) {
+  const same = sql<boolean>`sends.entry_id = releases.entry_id and sends.language = releases.language
+    and sends.channel_id = releases.channel_id`
+  const last = (column: 'at' | 'fingerprint') =>
+    sql<string>`(select ${sql.ref(`sends.${column}`)} from sends where ${same} order by sends.at desc, sends.id desc limit 1)`
+  await db
+    .updateTable('releases')
+    .set({
+      sent_times: sql<number>`(select count(*) from sends where ${same})`,
+      sent_last: last('at'),
+      sent_print: last('fingerprint'),
+      ...(print ? { print } : {}),
+    })
+    .where('entry_id', '=', entry)
+    .where('language', '=', language)
+    .where('channel_id', '=', channel)
+    .execute()
 }
 
 /** Returns false when someone else changed it first. */
 export async function changeSend(
   db: Database,
-  id: string,
+  send: StoredSend,
   { at, link, note, marker }: Pick<Send, 'at' | 'link' | 'note' | 'marker'>,
   by: string,
 ) {
   const { numUpdatedRows } = await db
     .updateTable('sends')
     .set({ at, link, note, marker: marker + 1, changed_by: by, changed_at: new Date().toISOString() })
-    .where('id', '=', id)
+    .where('id', '=', send.id)
     .where('marker', '=', marker)
     .executeTakeFirst()
+  // Another time can make another send the last.
+  await recount(db, send)
   return numUpdatedRows > 0n
 }
 
 /** Its files are let go of, unless something else keeps them. */
-export async function deleteSend(db: Database, { id, kept }: StoredSend, by: string) {
-  await db.deleteFrom('sends').where('id', '=', id).execute()
-  await settle(db, kept, { by })
+export async function deleteSend(db: Database, send: StoredSend, by: string) {
+  await db.deleteFrom('sends').where('id', '=', send.id).execute()
+  await recount(db, send)
+  await settle(db, send.kept, { by })
 }

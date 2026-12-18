@@ -64,7 +64,15 @@ async function dropLanguages(db: Database) {
   for (const column of ofLanguages) await db.schema.alterTable('types').dropColumn(column).execute()
 }
 const ofSettings = ['color', 'logo', 'versions', 'marker'] as const
-const ofHome = ['0010-home', '0011-settings', '0012-languages', '0013-translations', '0014-sending', '0015-sends']
+const ofHome = [
+  '0010-home',
+  '0011-settings',
+  '0012-languages',
+  '0013-translations',
+  '0014-sending',
+  '0015-sends',
+  '0016-sent-cells',
+]
 /** Sets up an install on a database from before the settings, which the code of today can't read without their columns. */
 async function setUpOld(db: Database) {
   const brands = () => db.schema.alterTable('brands')

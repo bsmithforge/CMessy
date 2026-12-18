@@ -65,26 +65,80 @@ export interface StoredRelease extends Omit<Release, 'changed'> {
 }
 
 /** The releases of an entry that someone changed, with their language as it is stored. */
-export async function readReleases(db: Database, entry: string): Promise<StoredRelease[]> {
+export const readReleases = async (db: Database, entry: string): Promise<StoredRelease[]> =>
+  (await releasesOf(db, [entry])).get(entry) ?? []
+
+/** The same for many entries at once. */
+export async function releasesOf(db: Database, entries: string[]): Promise<Map<string, StoredRelease[]>> {
+  const found = new Map<string, StoredRelease[]>()
+  if (!entries.length) return found
   const rows = await db
     .selectFrom('releases')
     .innerJoin('users', 'users.id', 'releases.changed_by')
-    .select(['language', 'channel_id', 'going', 'planned_on', 'planned_at', 'hold', 'text', 'marker'])
-    .select(['changed_at', 'changed_by', 'users.name as by'])
-    .where('entry_id', '=', entry)
+    .select(['entry_id', 'language', 'channel_id', 'going', 'planned_on', 'planned_at', 'hold', 'text', 'marker'])
+    .select(['changed_at', 'changed_by', 'users.name as by', 'sent_times', 'sent_last', 'sent_print', 'print'])
+    .where('entry_id', 'in', entries)
+    .orderBy('entry_id')
     .orderBy('channel_id')
     .orderBy('language')
     .execute()
+  for (const each of rows) {
+    const release: StoredRelease = {
+      language: each.language,
+      channel: each.channel_id,
+      going: each.going === 1,
+      planned: each.planned_on ? { day: each.planned_on, ...(each.planned_at ? { at: each.planned_at } : {}) } : null,
+      hold: each.hold === 1,
+      text: each.text,
+      marker: each.marker,
+      changed: { at: each.changed_at, by: { id: each.changed_by, name: each.by } },
+      ...(each.sent_times > 0
+        ? { sent: { times: each.sent_times, last: each.sent_last!, changed: each.print !== each.sent_print } }
+        : {}),
+    }
+    found.set(each.entry_id, [...(found.get(each.entry_id) ?? []), release])
+  }
+  return found
+}
+
+/** A cell that went out, to work out again what it would send now. */
+export interface SentCell {
+  entry: string
+  /** As it is stored. */
+  language: string
+  channel: string
+  text: string | null
+}
+
+/** The cells that went out, of these entries or of every entry of a type. */
+export async function sentCells(db: Database, of: { entries: string[] } | { type: string }): Promise<SentCell[]> {
+  if ('entries' in of && !of.entries.length) return []
+  const rows = await db
+    .selectFrom('releases')
+    .innerJoin('entries', 'entries.id', 'releases.entry_id')
+    .select(['releases.entry_id', 'releases.language', 'releases.channel_id', 'releases.text'])
+    .where('releases.sent_times', '>', 0)
+    .$if('entries' in of, query => query.where('releases.entry_id', 'in', (of as { entries: string[] }).entries))
+    .$if('type' in of, query => query.where('entries.type_id', '=', (of as { type: string }).type))
+    .execute()
   return rows.map(each => ({
+    entry: each.entry_id,
     language: each.language,
     channel: each.channel_id,
-    going: each.going === 1,
-    planned: each.planned_on ? { day: each.planned_on, ...(each.planned_at ? { at: each.planned_at } : {}) } : null,
-    hold: each.hold === 1,
     text: each.text,
-    marker: each.marker,
-    changed: { at: each.changed_at, by: { id: each.changed_by, name: each.by } },
   }))
+}
+
+/** Stores what cells would send now, a few hundred at a time. */
+export async function writePrints(db: Database, cells: (SentCell & { print: string })[]) {
+  for (let i = 0; i < cells.length; i += 500) {
+    const rows = cells
+      .slice(i, i + 500)
+      .map(({ entry, language, channel, print }) => sql`(${entry}, ${language}, ${channel}, ${print})`)
+    await sql`update releases set print = cells.column4 from (values ${sql.join(rows)}) as cells
+      where releases.entry_id = cells.column1 and releases.language = cells.column2
+      and releases.channel_id = cells.column3`.execute(db)
+  }
 }
 
 /**

@@ -156,6 +156,12 @@ export interface Tables {
     marker: number
     changed_by: string
     changed_at: string
+    /** How many times it went out, when it last did, and the fingerprint of that last send. */
+    sent_times: Generated<number>
+    sent_last: string | null
+    sent_print: string | null
+    /** The fingerprint of what it would send now. Only kept up to date once it was sent. */
+    print: string | null
   }
   /** Each time a release went out. */
   sends: {

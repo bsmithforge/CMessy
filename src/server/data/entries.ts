@@ -151,51 +151,67 @@ export async function findEntry(
 export type Held = Pick<StoredEntry, 'shared' | 'own' | 'texts' | 'links' | 'files'>
 
 /** What an entry holds in each of these languages, by key, in as many queries for many as for one. */
-export async function heldIn(db: Database, id: string, ats: InLanguage[]): Promise<Map<string, Held>> {
+export const heldIn = async (db: Database, id: string, ats: InLanguage[]): Promise<Map<string, Held>> =>
+  (await heldBy(db, [id], ats)).get(id) ?? new Map()
+
+/** The same for several entries, by their ID. */
+export async function heldBy(db: Database, ids: string[], ats: InLanguage[]): Promise<Map<string, Map<string, Held>>> {
   const keys = [...new Set([mainLanguage, ...ats.map(each => each.key)])]
-  const entry = await db.selectFrom('entries').select('values').where('id', '=', id).executeTakeFirst()
+  const entries = await db.selectFrom('entries').select(['id', 'values']).where('id', 'in', ids).execute()
   const versions = await db
     .selectFrom('versions')
-    .select(['language', 'values'])
-    .where('entry_id', '=', id)
+    .select(['entry_id', 'language', 'values'])
+    .where('entry_id', 'in', ids)
     .where('language', 'in', keys)
     .execute()
   const texts = await db
     .selectFrom('texts')
-    .select(['field_id', 'text', 'language'])
-    .where('entry_id', '=', id)
+    .select(['entry_id', 'field_id', 'text', 'language'])
+    .where('entry_id', 'in', ids)
     .where('language', 'in', keys)
     .execute()
   const links = await db
     .selectFrom('links')
-    .select(['field_id', 'to_id', 'language'])
-    .where('from_id', '=', id)
+    .select(['from_id as entry_id', 'field_id', 'to_id', 'language'])
+    .where('from_id', 'in', ids)
     .where('language', 'in', keys)
     .orderBy('place')
     .execute()
   const files = await db
     .selectFrom('file_uses')
-    .select(['field_id', 'file_id', 'language'])
-    .where('entry_id', '=', id)
+    .select(['entry_id', 'field_id', 'file_id', 'language'])
+    .where('entry_id', 'in', ids)
     .where('language', 'in', keys)
     .orderBy('place')
     .execute()
-  const held = new Map<string, Held>()
-  for (const at of ats) {
-    const isHere = ({ field_id, language }: { field_id: string; language: string }) => language === keyFor(at, field_id)
-    const own = versions.find(each => each.language === at.key)
-    const all = <T>(rows: (T & { field_id: string; language: string })[], value: (row: T) => string) => {
-      const found: Record<string, string[]> = {}
-      for (const row of rows.filter(isHere)) found[row.field_id] = [...(found[row.field_id] ?? []), value(row)]
-      return found
+  const held = new Map<string, Map<string, Held>>()
+  const grouped = <T extends { entry_id: string }>(rows: T[]) => Map.groupBy(rows, each => each.entry_id)
+  const [versionsBy, textsBy, linksBy, filesBy] = [grouped(versions), grouped(texts), grouped(links), grouped(files)]
+  for (const entry of entries) {
+    const of = <T>(rows: Map<string, T[]>) => rows.get(entry.id) ?? []
+    const byKey = new Map<string, Held>()
+    for (const at of ats) {
+      const isHere = ({ field_id, language }: { field_id: string; language: string }) =>
+        language === keyFor(at, field_id)
+      const own = of(versionsBy).find(each => each.language === at.key)
+      const all = <T>(rows: (T & { field_id: string; language: string })[], value: (row: T) => string) => {
+        const found: Record<string, string[]> = {}
+        for (const row of rows.filter(isHere)) found[row.field_id] = [...(found[row.field_id] ?? []), value(row)]
+        return found
+      }
+      byKey.set(at.key, {
+        shared: readJson(entry.values),
+        own: own ? readJson(own.values) : {},
+        texts: Object.fromEntries(
+          of(textsBy)
+            .filter(isHere)
+            .map(each => [each.field_id, each.text]),
+        ),
+        links: all(of(linksBy), each => each.to_id),
+        files: all(of(filesBy), each => each.file_id),
+      })
     }
-    held.set(at.key, {
-      shared: entry ? readJson(entry.values) : {},
-      own: own ? readJson(own.values) : {},
-      texts: Object.fromEntries(texts.filter(isHere).map(each => [each.field_id, each.text])),
-      links: all(links, each => each.to_id),
-      files: all(files, each => each.file_id),
-    })
+    held.set(entry.id, byKey)
   }
   return held
 }
