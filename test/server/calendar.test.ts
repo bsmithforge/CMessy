@@ -124,6 +124,19 @@ onBothEngines('the calendar', db => {
     ])
     expect(said(await calendar(owner, '2026-12-03', '2026-12-31'))).toEqual([['Talk', '2026-12-10']])
     expect(said(await calendar(owner, '2026-11-01', '2026-11-29'))).toEqual([])
+
+    // Without its place or its end, it is still there, on the day it starts.
+    const hide = async (names: string[]) => {
+      const now = (await owner.ask('GET', `/types/${event.id}`)).json
+      const fields = now.fields.map((each: { name: string }) => ({ ...each, hidden: names.includes(each.name) }))
+      const { status, json } = await owner.ask('PATCH', `/types/${event.id}`, { marker: now.marker, fields })
+      expect(status).toBe(200)
+      return json.dates
+    }
+    expect(await hide(['Venue'])).toEqual([{ field: event.dates[0]!.field, end: event.dates[0]!.end, yearly: false }])
+    expect(said(await calendar(owner, '2026-12-01', '2026-12-31'))[0]).toEqual(['Fair', '2026-11-30', '2026-12-02'])
+    expect(await hide(['Venue', 'Ends'])).toEqual([{ field: event.dates[0]!.field, yearly: false }])
+    expect(said(await calendar(owner, '2026-11-30', '2026-12-31'))[0]).toEqual(['Fair', '2026-11-30'])
   })
 
   test('something every year with an end is there while it goes on, also across the end of a year', async () => {

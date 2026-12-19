@@ -33,16 +33,21 @@ export interface DateInput {
 const hasDate = (field: StoredField | undefined) =>
   field !== undefined && !field.hidden && (field.kind === 'date' || field.kind === 'date_time')
 
-/** Whether a date can still be on the calendar, after its fields changed. */
-export const stillFits = ({ field, end, place }: CalendarDate, fields: StoredField[]) => {
+/**
+ * A date as it can still be on the calendar, after its fields changed: without an end or a place that no longer fits,
+ * and not at all when its own field doesn't.
+ */
+export function fitted({ field, end, place, yearly }: CalendarDate, fields: StoredField[]): CalendarDate | undefined {
   const start = fields.find(each => each.id === field)
+  if (!hasDate(start)) return
   const last = end ? fields.find(each => each.id === end) : undefined
   const where = place ? fields.find(each => each.id === place) : undefined
-  return (
-    hasDate(start) &&
-    (!end || (hasDate(last) && last!.kind === start!.kind && end !== field)) &&
-    (!place || (where !== undefined && !where.hidden && where.kind === 'text'))
-  )
+  return {
+    field,
+    ...(hasDate(last) && last!.kind === start!.kind && end !== field ? { end } : {}),
+    ...(where && !where.hidden && where.kind === 'text' ? { place } : {}),
+    yearly,
+  }
 }
 
 /**
@@ -55,7 +60,7 @@ export function checkDates(
   fields: StoredField[],
   had: CalendarDate[] = [],
 ): { dates: CalendarDate[]; problems: Problem[] } {
-  if (given === undefined) return { dates: had.filter(each => stillFits(each, fields)), problems: [] }
+  if (given === undefined) return { dates: had.flatMap(each => fitted(each, fields) ?? []), problems: [] }
   const problems: Problem[] = []
   const find = (ref: string) => {
     const i = fields.findIndex(each => each.id === ref || each.key === ref)
@@ -104,7 +109,7 @@ export async function calendarOf({ db }: Tools, person: Person, from: string, to
     .filter(type => type.calendar)
     .flatMap(type =>
       type.dates
-        .filter(each => stillFits(each, type.fields))
+        .flatMap(each => fitted(each, type.fields) ?? [])
         .map(each => ({
           type: type.id,
           field: each.field,
