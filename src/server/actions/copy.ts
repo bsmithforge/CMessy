@@ -35,6 +35,8 @@ export const fingerprintOf = (type: StoredType, entry: Held, text: string | null
  * entry, the channel's own text, or which fields of the type are shared. Lists compare it with the last send.
  */
 export async function reprint(db: Database, type: StoredType, of: { entries: string[] } | { type: string }) {
+  // Nothing of a type that doesn't send is shown. Turning it on again works out every cell.
+  if (!type.sending) return
   const cells = await sentCells(db, of)
   const varies = type.fields.filter(each => each.perLanguage).map(each => each.id)
   const keys = [...new Set(cells.map(each => each.language))]

@@ -33,6 +33,20 @@ onBothEngines('what a cell keeps about its sends', db => {
     expect((await cell(entry.id, 'en', blog.id))!.sent!.changed).toBe(false)
   })
 
+  test('is worked out again when its type sends again, after a change while it did not', async () => {
+    const { owner, make, write, blog, mark, cell, article } = await setUp(db())
+    const entry = await make({ name: 'Hi', code: 'C' })
+    await mark(entry.id, 'en', blog.id)
+    const turn = async (sending: boolean) => {
+      const { marker } = (await owner.ask('GET', `/types/${article.id}`)).json
+      expect((await owner.ask('PATCH', `/types/${article.id}`, { marker, sending })).status).toBe(200)
+    }
+    await turn(false)
+    await write(entry.id, { name: 'Hello' })
+    await turn(true)
+    expect((await cell(entry.id, 'en', blog.id))!.sent!.changed).toBe(true)
+  })
+
   test("changes with a running field's newest value", async () => {
     const { owner, make, blog, mark, cell, retype, article } = await setUp(db())
     await retype(article, fields => [...fields, { name: 'Status', kind: 'text', running: true }])

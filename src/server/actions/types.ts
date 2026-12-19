@@ -264,9 +264,12 @@ export async function saveType(db: Db, person: Person, type: StoredType) {
   if (before && whatGoesOut(before) !== whatGoesOut(type)) await reprint(db, type, { type: type.id })
 }
 
-/** What sends of a type are made of: which fields are shared, and where each keeps its values. */
-const whatGoesOut = ({ fields }: StoredType) =>
-  JSON.stringify(fields.map(each => [each.id, each.kind, each.shared, each.hidden, Boolean(each.perLanguage)]))
+/** What sends of a type are made of: which fields are shared, and where each keeps its values. And whether it sends. */
+const whatGoesOut = ({ sending, fields }: StoredType) =>
+  JSON.stringify([
+    sending,
+    fields.map(each => [each.id, each.kind, each.shared, each.hidden, Boolean(each.perLanguage)]),
+  ])
 
 /** Whoever makes a type, or makes one private, can still use it afterwards. */
 async function keepAccess(db: Db, person: Person, type: { id: string; private: boolean }): Promise<Person> {
