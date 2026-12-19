@@ -740,6 +740,17 @@ Takes back a send that was a mistake. If it was the last, the plan it cleared co
 - **For:** Those who may see entries of that type, with the permission "send".
 - **Gives:** [Release](#release) (200)
 
+### At /to-send
+
+#### `GET /to-send`
+
+What is planned to go out and has not yet, for types you can see: what is due first, then the rest by when.
+
+- **For:** Anyone who is signed in, about what they can see.
+- **After the question mark:**
+  - `limit`: a whole number from 1 to 50, optional, usually `8`. The most to give.
+- **Gives:** [ToSend](#tosend) (200)
+
 ### At /calendar
 
 #### `GET /calendar`
@@ -824,6 +835,14 @@ Arranges your home screen.
       - `id`: text of up to 100 characters.
       - `wide`: true or false, optional.
       - `kind`: `"recent"`.
+    - Or:
+      - `id`: text of up to 100 characters.
+      - `wide`: true or false, optional.
+      - `kind`: `"calendar"`.
+    - Or:
+      - `id`: text of up to 100 characters.
+      - `wide`: true or false, optional.
+      - `kind`: `"to_send"`.
 - **Gives:** [Home](#home) (200)
 
 #### `DELETE /home`
@@ -1495,6 +1514,21 @@ It is one of `"contains"`, `"is"`, `"starts_with"`, `"equals"`, `"above"`, `"bel
 - `stylesheet`: text.
 - `sounds`: an object with text under each name.
 
+### ToSend
+
+- `items`: a list of objects. What is due first, then the rest by when it is planned.
+  - `kind`: `"planned"`.
+  - `entry`: text.
+  - `type`: text.
+  - `title`: text. The entry's name, in the language its type was written in first.
+  - `channel`: text.
+  - `language`: text. The code of a language.
+  - `day`: text. The day, in the place's time zone.
+  - `at`: text, optional. When it has a time.
+  - `due`: `true`, optional. Its time has come, and it is not on hold.
+  - `hold`: `true`, optional. On hold.
+- `more`: a whole number. How many more there are.
+
 ### Trace
 
 - `at`: text. A moment, such as 2026-12-15T19:30:12.000Z.
@@ -1588,3 +1622,11 @@ It is an object with an object with text under each name under each name.
   - `id`: text.
   - `wide`: true or false, optional.
   - `kind`: `"recent"`.
+- Or:
+  - `id`: text.
+  - `wide`: true or false, optional.
+  - `kind`: `"calendar"`.
+- Or:
+  - `id`: text.
+  - `wide`: true or false, optional.
+  - `kind`: `"to_send"`.

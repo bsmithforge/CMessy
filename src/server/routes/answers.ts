@@ -6,7 +6,7 @@ import { levels } from '../../shared/access.ts'
 import type { ActivityItem } from '../../shared/activity.ts'
 import { subjects, told } from '../../shared/activity.ts'
 import type { Look, Settings } from '../../shared/brand.ts'
-import type { CalendarItem, CalendarPage } from '../../shared/calendar.ts'
+import type { CalendarItem, CalendarPage, ToSend } from '../../shared/calendar.ts'
 import type { Entry, Last, LinkBack, Linked, ListedEntry, Opening, SearchResult, Trace } from '../../shared/entries.ts'
 import { errorCodes } from '../../shared/errors.ts'
 import type { FileDetails, FileInfo } from '../../shared/files.ts'
@@ -580,6 +580,8 @@ const widget = named<Widget>()(
   z.discriminatedUnion('kind', [
     z.strictObject({ ...widgetParts, kind: z.literal('list'), type: id, view: id.optional() }),
     z.strictObject({ ...widgetParts, kind: z.literal('recent') }),
+    z.strictObject({ ...widgetParts, kind: z.literal('calendar') }),
+    z.strictObject({ ...widgetParts, kind: z.literal('to_send') }),
   ]),
 )
 export const home = named<Home>()(
@@ -609,6 +611,16 @@ const about = {
   type: id,
   title: text.describe("The entry's name, in the language its type was written in first"),
 }
+const planItem = z.strictObject({
+  kind: z.literal('planned'),
+  ...about,
+  channel: id,
+  language: text.describe('The code of a language'),
+  day: text.describe("The day, in the place's time zone"),
+  at: time.optional().describe('When it has a time'),
+  due: z.literal(true).optional().describe('Its time has come, and it is not on hold'),
+  hold: z.literal(true).optional().describe('On hold'),
+})
 const calendarItem = named<CalendarItem>()(
   'CalendarItem',
   z.discriminatedUnion('kind', [
@@ -622,16 +634,7 @@ const calendarItem = named<CalendarItem>()(
       place: text.optional(),
       yearly: z.literal(true).optional().describe('Every year on the same day'),
     }),
-    z.strictObject({
-      kind: z.literal('planned'),
-      ...about,
-      channel: id,
-      language: text.describe('The code of a language'),
-      day: text.describe("The day, in the place's time zone"),
-      at: time.optional().describe('When it has a time'),
-      due: z.literal(true).optional().describe('Its time has come, and it is not on hold'),
-      hold: z.literal(true).optional().describe('On hold'),
-    }),
+    planItem,
     z.strictObject({
       kind: z.literal('sent'),
       ...about,
@@ -641,6 +644,13 @@ const calendarItem = named<CalendarItem>()(
       send: id,
     }),
   ]),
+)
+export const toSend = named<ToSend>()(
+  'ToSend',
+  z.strictObject({
+    items: z.array(planItem).describe('What is due first, then the rest by when it is planned'),
+    more: z.number().int().describe('How many more there are'),
+  }),
 )
 export const calendarPage = named<CalendarPage>()(
   'Calendar',

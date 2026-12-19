@@ -56,6 +56,12 @@ export interface CalendarPage {
   until?: string
 }
 
+/** What is planned to go out, due first, and how many more there are. */
+export interface ToSend {
+  items: PlanItem[]
+  more: number
+}
+
 export const addDays = (day: string, days: number) =>
   new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
 export const daysFrom = (from: string, to: string) =>

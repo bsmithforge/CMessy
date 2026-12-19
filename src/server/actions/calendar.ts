@@ -9,6 +9,8 @@ import {
   mostDays,
   mostItems,
   occurrences,
+  type PlanItem,
+  type ToSend,
 } from '../../shared/calendar.ts'
 import { type Problem, Refused } from '../../shared/errors.ts'
 import { isDay, type Moment } from '../../shared/fields/date.ts'
@@ -16,7 +18,7 @@ import { isDue, takes } from '../../shared/sending.ts'
 import { levelFor, type Person } from '../access.ts'
 import { datesIn, plansIn, sendsIn } from '../data/calendar.ts'
 import { listChannels } from '../data/sending.ts'
-import { listTypes, type StoredField } from '../data/types.ts'
+import { listTypes, type StoredField, type StoredType } from '../data/types.ts'
 import type { Tools } from '../tools.ts'
 import type { FieldInput } from './field-check.ts'
 import { codeOf, rowsOf } from './sending.ts'
@@ -96,7 +98,6 @@ export async function calendarOf({ db }: Tools, person: Person, from: string, to
     })
   const brand = person.brand.id
   const types = (await listTypes(db, brand)).filter(each => levelFor(person, each.id) !== 'none')
-  const byId = new Map(types.map(each => [each.id, each]))
   const items: CalendarItem[] = []
 
   const rules = types
@@ -133,34 +134,14 @@ export async function calendarOf({ db }: Tools, person: Person, from: string, to
       })
   }
 
-  const sending = types.filter(each => each.sending).map(each => each.id)
-  const channels = sending.length ? await listChannels(db, brand) : []
-  // Only the cells that the grid of its entry shows.
-  const shown = ({ type, language, channel }: { type: string; language: string; channel: string }) => {
-    const code = codeOf(byId.get(type)!, language)
-    const where = channels.find(each => each.id === channel)
-    return rowsOf(person, byId.get(type)!).includes(code) && where !== undefined && takes(where, code)
-      ? code
-      : undefined
-  }
-  for (const plan of await plansIn(db, brand, sending, addDays(from, -2), addDays(to, 2))) {
-    const language = shown(plan)
-    if (!language || (!plan.planned_at && (plan.planned_on! < from || plan.planned_on! > to))) continue
-    const planned = { day: plan.planned_on!, ...(plan.planned_at ? { at: plan.planned_at } : {}) }
-    items.push({
-      kind: 'planned',
-      entry: plan.entry,
-      type: plan.type,
-      title: plan.title,
-      channel: plan.channel,
-      language,
-      ...planned,
-      ...(plan.hold ? { hold: true as const } : isDue(planned, person.brand.timeZone) ? { due: true as const } : {}),
-    })
+  const cells = await cellsOf(db, person, types)
+  for (const plan of await plansIn(db, brand, cells.sending, addDays(from, -2), addDays(to, 2))) {
+    const item = cells.planned(plan)
+    if (item && (item.at || (item.day >= from && item.day <= to))) items.push(item)
   }
   const [after, before] = [`${addDays(from, -1)}T00:00:00.000Z`, `${addDays(to, 2)}T00:00:00.000Z`]
-  for (const sent of await sendsIn(db, brand, sending, after, before)) {
-    const language = shown(sent)
+  for (const sent of await sendsIn(db, brand, cells.sending, after, before)) {
+    const language = cells.shown(sent)
     if (language)
       items.push({
         kind: 'sent',
@@ -174,6 +155,53 @@ export async function calendarOf({ db }: Tools, person: Person, from: string, to
       })
   }
   return cut(items.toSorted((a, b) => whenOf(a).localeCompare(whenOf(b)) || a.title.localeCompare(b.title)))
+}
+
+/**
+ * What is planned to go out and hasn't yet, for the types this person can see: what is due first, then the rest by
+ * when it is planned.
+ */
+export async function toSendOf({ db }: Tools, person: Person, limit: number): Promise<ToSend> {
+  const types = (await listTypes(db, person.brand.id)).filter(each => levelFor(person, each.id) !== 'none')
+  const cells = await cellsOf(db, person, types)
+  const plans = await plansIn(db, person.brand.id, cells.sending, '0000-01-01', '9999-12-31', mostItems)
+  const items = plans
+    .flatMap(each => cells.planned(each) ?? [])
+    .toSorted(
+      (a, b) => Number(!a.due) - Number(!b.due) || whenOf(a).localeCompare(whenOf(b)) || a.title.localeCompare(b.title),
+    )
+  return { items: items.slice(0, limit), more: Math.max(items.length - limit, 0) }
+}
+
+/** The cells of entries that the grid of each shows, for the types that send. */
+async function cellsOf(db: Tools['db'], person: Person, types: StoredType[]) {
+  const byId = new Map(types.map(each => [each.id, each]))
+  const sending = types.filter(each => each.sending).map(each => each.id)
+  const channels = sending.length ? await listChannels(db, person.brand.id) : []
+  /** The code of the cell's language, if its grid shows it. */
+  const shown = ({ type, language, channel }: { type: string; language: string; channel: string }) => {
+    const code = codeOf(byId.get(type)!, language)
+    const where = channels.find(each => each.id === channel)
+    return rowsOf(person, byId.get(type)!).includes(code) && where !== undefined && takes(where, code)
+      ? code
+      : undefined
+  }
+  const planned = (plan: Awaited<ReturnType<typeof plansIn>>[number]): PlanItem | undefined => {
+    const language = shown(plan)
+    if (!language) return
+    const when = { day: plan.planned_on!, ...(plan.planned_at ? { at: plan.planned_at } : {}) }
+    return {
+      kind: 'planned',
+      entry: plan.entry,
+      type: plan.type,
+      title: plan.title,
+      channel: plan.channel,
+      language,
+      ...when,
+      ...(plan.hold ? { hold: true as const } : isDue(when, person.brand.timeZone) ? { due: true as const } : {}),
+    }
+  }
+  return { sending, shown, planned }
 }
 
 const whenOf = (item: CalendarItem) =>

@@ -105,7 +105,8 @@ export async function datesIn(db: Database, brand: string, rules: DateRule[], fr
 }
 
 /** What is planned on these days, in the place's time zone, and not on hold or not. Removed channels are left out. */
-export async function plansIn(db: Database, brand: string, types: string[], from: string, to: string) {
+/** Up to "most", when it is given, the first by day. */
+export async function plansIn(db: Database, brand: string, types: string[], from: string, to: string, most?: number) {
   if (types.length === 0) return []
   return db
     .selectFrom('releases')
@@ -125,6 +126,7 @@ export async function plansIn(db: Database, brand: string, types: string[], from
     .where('releases.going', '=', 1)
     .where('releases.planned_on', '>=', from)
     .where('releases.planned_on', '<=', to)
+    .$if(most !== undefined, query => query.orderBy('releases.planned_on').limit(most!))
     .execute()
 }
 

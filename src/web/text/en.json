@@ -85,6 +85,7 @@
     "signOut": "Sign out",
     "addType": "Add a type",
     "search": "Search",
+    "calendar": "Calendar",
     "settings": "Settings",
     "activity": "Activity"
   },
@@ -118,6 +119,35 @@
     },
     "makeItYours": "Choose a logo and colour",
     "allActivity": "See everything that happened"
+  },
+  "calendar": {
+    "title": "Calendar",
+    "open": "Open",
+    "previous": "Month before",
+    "next": "Month after",
+    "today": "Today",
+    "todayIs": "Today, {{day}}",
+    "dayWith_one": "{{day}}, 1 thing",
+    "dayWith_other": "{{day}}, {{count}} things",
+    "nothing": "Nothing on this day.",
+    "nothingMonth": "Nothing this month.",
+    "comingUp": "Coming up",
+    "nothingComing": "Nothing more in the next few weeks.",
+    "more": "+{{count}} more",
+    "show": "What to show",
+    "planned": "Planned to send",
+    "sent": "Sent",
+    "sentTo": "Sent to {{where}}",
+    "due": "Due",
+    "until": "until {{day}}",
+    "inZone": "{{time}} ({{there}} in {{zone}})",
+    "tooMuch": "There is too much to show at once. This shows up to {{day}}."
+  },
+  "toSend": {
+    "title": "To send",
+    "nothing": "Nothing is planned to go out.",
+    "more_one": "1 more is planned",
+    "more_other": "{{count}} more are planned"
   },
   "notFound": {
     "title": "Nothing here",

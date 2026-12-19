@@ -243,4 +243,53 @@ onBothEngines('the calendar', db => {
     const outsider = await add('Out', { role: 'viewer', usual: 'none', permissions: [], types: {} })
     expect(await calendar(outsider, addDays(day, -20), addDays(day, 20))).toEqual([])
   })
+
+  test('says what is still to send: what is due first, then the rest by when, and not what went out', async () => {
+    const { owner, add, blog, social, make, plan } = await setUpChannels(db())
+    const day = today((await owner.ask('GET', '/brand')).json.timeZone)
+    const [tide, moon, star] = [
+      await make({ name: 'Tide' }),
+      await make({ name: 'Moon' }),
+      await make({ name: 'Star' }),
+    ]
+    const planned = async (entry: string, language: string, channel: string, more: object) =>
+      expect((await plan(owner, entry, language, channel, more)).status).toBe(200)
+    await planned(tide.id, 'en', blog.id, { planned: addDays(day, 30) })
+    await planned(tide.id, 'en', social.id, { planned: addDays(day, -1), hold: true })
+    await planned(moon.id, 'en', blog.id, { planned: addDays(day, -40) })
+    await planned(moon.id, 'fr', blog.id, { planned: addDays(day, 2) })
+    await planned(star.id, 'en', blog.id, { planned: day })
+    await planned(star.id, 'en', social.id, { planned: addDays(day, -3) })
+    const sent = await owner.ask('POST', `/entries/${star.id}/releases/en/${social.id}/sends`, {
+      // Planning it changed it once.
+      marker: 1,
+      anyway: true,
+    })
+    expect(sent.status).toBe(201)
+
+    const toSend = async (who = owner, limit = 8) => {
+      const { status, json } = await who.ask('GET', `/to-send?limit=${limit}`)
+      expect(status).toBe(200)
+      return json as { items: CalendarItem[]; more: number }
+    }
+    const said = ({ items, more }: { items: CalendarItem[]; more: number }) => [
+      ...items.map(each => (each.kind === 'planned' ? `${each.title} ${each.language} ${each.day}` : each.kind)),
+      more,
+    ]
+    expect(said(await toSend())).toEqual([
+      `Moon en ${addDays(day, -40)}`,
+      `Star en ${day}`,
+      `Tide en ${addDays(day, -1)}`,
+      `Moon fr ${addDays(day, 2)}`,
+      `Tide en ${addDays(day, 30)}`,
+      0,
+    ])
+    expect(said(await toSend(owner, 2))).toEqual([`Moon en ${addDays(day, -40)}`, `Star en ${day}`, 3])
+
+    // Nothing that is in the trash, and nothing for someone who can't see the type.
+    expect((await owner.ask('DELETE', `/entries/${moon.id}`)).status).toBe(204)
+    expect(said(await toSend()).slice(0, 1)).toEqual([`Star en ${day}`])
+    const outsider = await add('Out', { role: 'viewer', usual: 'none', permissions: [], types: {} })
+    expect(await toSend(outsider)).toEqual({ items: [], more: 0 })
+  })
 })
