@@ -429,10 +429,10 @@ onBothEngines('an install from before there was a history', db => {
           .selectFrom(name as 'entries')
           .selectAll()
           .execute()
-        // The settings, the languages, the translations and sending are only there after the update.
+        // The settings, the languages, the translations, sending and the calendar are only there after the update.
         const later: Record<string, readonly string[]> = {
           brands: ofSettings,
-          types: [...ofLanguages, 'translations', 'sending', 'channels'],
+          types: [...ofLanguages, 'translations', 'sending', 'channels', 'calendar', 'dates'],
           views: ['translations'],
           files: ['translations'],
           log: ['translations'],
