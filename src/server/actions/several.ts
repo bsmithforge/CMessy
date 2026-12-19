@@ -57,7 +57,7 @@ export const trashSeveral = (
 export const restoreSeveral = (
   tools: Tools,
   person: Person,
-  { entries, language }: { entries: Chosen; language?: Asked },
+  { entries, language }: { entries: { id: string; marker?: string | undefined }[]; language?: Asked },
 ) =>
   eachOf(
     entries,

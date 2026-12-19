@@ -244,6 +244,9 @@ onBothEngines('the trash for several entries', db => {
     expect(back.json.done.sort()).toEqual([a.id, b.id].sort())
     expect(failures(back.json)).toEqual({ [c.id]: ['not_in_trash'] })
     expect((await look(owner, a.id)).trashed).toBeUndefined()
+    // Right after, without knowing what it became.
+    await owner.ask('POST', '/several/trash', { entries: chosen(await look(owner, a.id)) })
+    expect((await owner.ask('POST', '/several/restore', { entries: [{ id: a.id }] })).json.done).toEqual([a.id])
   })
 
   test('takes the marker of the language the list is shown in', async () => {

@@ -15,17 +15,15 @@ import { at, note } from './sending.ts'
 const isEachOnce = (ids: string[]) => new Set(ids).size === ids.length
 const twice = 'has an entry twice'
 
-const entries = z
-  .array(
-    z.strictObject({
-      id: z.string().describe('The ID of an entry'),
-      marker: z.string().describe('From your copy of it. It stays as it is if someone changed it since'),
-    }),
-  )
-  .min(1)
-  .max(mostAtOnce)
-  .refine(all => isEachOnce(all.map(each => each.id)), twice)
-  .describe(`Up to ${mostAtOnce} entries`)
+const marker = z.string().describe('From your copy of it. It stays as it is if someone changed it since')
+const chosen = <S extends z.ZodType>(marker: S) =>
+  z
+    .array(z.strictObject({ id: z.string().describe('The ID of an entry'), marker }))
+    .min(1)
+    .max(mostAtOnce)
+    .refine(all => isEachOnce(all.map(each => each.id)), twice)
+    .describe(`Up to ${mostAtOnce} entries`)
+const entries = chosen(marker)
 const words = z.array(z.string().max(200)).max(100)
 const changeShape = z
   .strictObject({
@@ -48,6 +46,8 @@ const changeShape = z
     'has to change something',
   )
 const trashShape = z.strictObject({ entries, language })
+// Nobody can change what is in the trash, so there is less to miss.
+const restoreShape = z.strictObject({ entries: chosen(marker.optional()), language })
 const sentShape = z.strictObject({
   language: z.string().max(40).describe('The code of the language of the cells'),
   channel: z.string().describe('The ID of a channel'),
@@ -89,10 +89,10 @@ export function severalRoutes(tools: Tools) {
     .post(
       '/several/restore',
       about('edit', 'Takes several entries out of the trash, and says which stayed in and why.', {
-        body: trashShape,
+        body: restoreShape,
         gives: outcome,
       }),
-      async c => c.json(await restoreSeveral(tools, c.get('person'), await readBody(c, trashShape))),
+      async c => c.json(await restoreSeveral(tools, c.get('person'), await readBody(c, restoreShape))),
     )
     .post(
       '/several/sent',

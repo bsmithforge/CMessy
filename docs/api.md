@@ -809,7 +809,7 @@ Takes several entries out of the trash, and says which stayed in and why.
 - **Takes:** an object
   - `entries`: a list of objects. Up to 100 entries.
     - `id`: text. The ID of an entry.
-    - `marker`: text. From your copy of it. It stays as it is if someone changed it since.
+    - `marker`: text, optional. From your copy of it. It stays as it is if someone changed it since.
   - `language`: text of up to 40 characters, optional. The code of a language, such as "fr". The one the type is first written in if left out.
 - **Gives:** [Outcome](#outcome) (200)
 

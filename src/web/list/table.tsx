@@ -6,14 +6,17 @@ import { Link } from '@tanstack/react-router'
 import { ArrowDownIcon, ArrowUpIcon } from 'lucide-react'
 import { Fragment, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ListedEntry } from '../../shared/entries.ts'
+import { type ListedEntry, mostAtOnce } from '../../shared/entries.ts'
 import type { EntryType } from '../../shared/types.ts'
 import type { Group, GroupValue, Order, Shape } from '../../shared/views.ts'
 import { panel } from '../parts/panel.tsx'
 import { formatMonth, languageName } from '../text/format.ts'
 import { findPart, type Named, startingColumns, useCell } from './parts.ts'
+import type { Choice } from './several.tsx'
 
 interface Props {
+  /** Lets entries be chosen, to do the same to all of them. */
+  choice?: Choice | undefined
   type: EntryType
   parts: Named[]
   shape: Shape
@@ -25,7 +28,7 @@ interface Props {
   language?: string | undefined
 }
 
-export function Table({ type, parts, shape, onSort, items, groups, label, language }: Props) {
+export function Table({ choice, type, parts, shape, onSort, items, groups, label, language }: Props) {
   const { t } = useTranslation()
   const cell = useCell(type)
   const groupName = useGroupName(parts, shape, cell)
@@ -44,6 +47,7 @@ export function Table({ type, parts, shape, onSort, items, groups, label, langua
       <table data-slot="table" role="table" aria-label={label} className="w-full text-sm max-sm:block">
         <thead role="rowgroup" className="max-sm:sr-only">
           <tr role="row" className="border-b">
+            {choice && <ChooseAll choice={choice} items={items} />}
             {all.map(part => (
               <Heading key={part.ref} part={part} sort={shape.sort} onSort={onSort} />
             ))}
@@ -56,7 +60,7 @@ export function Table({ type, parts, shape, onSort, items, groups, label, langua
                 <th
                   role="rowheader"
                   scope="rowgroup"
-                  colSpan={all.length}
+                  colSpan={all.length + (choice ? 1 : 0)}
                   className="px-4 py-2 text-start font-medium max-sm:block"
                 >
                   {groupName(value, items[0]!)}{' '}
@@ -70,9 +74,26 @@ export function Table({ type, parts, shape, onSort, items, groups, label, langua
               <tr
                 key={entry.id}
                 data-slot="line"
+                data-chosen={choice?.chosen.has(entry.id) || undefined}
                 role="row"
-                className="relative border-b last:border-b-0 focus-within:bg-muted/60 hover:bg-muted/60 max-sm:flex max-sm:flex-wrap max-sm:gap-x-4 max-sm:gap-y-1 max-sm:px-4 max-sm:py-3 in-[tbody:not(:last-child)]:last:border-b"
+                className={`relative border-b last:border-b-0 focus-within:bg-muted/60 hover:bg-muted/60 data-chosen:bg-primary/5 max-sm:flex max-sm:flex-wrap max-sm:gap-x-4 max-sm:gap-y-1 max-sm:px-4 max-sm:py-3 in-[tbody:not(:last-child)]:last:border-b ${choice ? 'max-sm:pe-12' : ''}`}
               >
+                {choice && (
+                  <td
+                    role="cell"
+                    className="w-px py-2.5 ps-4 pe-0 max-sm:absolute max-sm:end-4 max-sm:top-3 max-sm:p-0"
+                  >
+                    <input
+                      type="checkbox"
+                      // Above the link that covers the row.
+                      className="relative z-10 block size-4 accent-primary"
+                      aria-label={t('several.choose', { name: entry.title || t('entry.untitled') })}
+                      checked={choice.chosen.has(entry.id)}
+                      readOnly
+                      onClick={event => choice.onToggle(entry.id, event.shiftKey)}
+                    />
+                  </td>
+                )}
                 <td role="cell" className="min-w-40 px-4 py-2.5 font-medium max-sm:basis-full max-sm:p-0 sm:max-w-sm">
                   <Link
                     to="/entries/$id"
@@ -120,6 +141,28 @@ export function Table({ type, parts, shape, onSort, items, groups, label, langua
         ))}
       </table>
     </div>
+  )
+}
+
+/** Chooses every entry that is shown, up to as many as can be changed at once, or none. */
+function ChooseAll({ choice, items }: { choice: Choice; items: ListedEntry[] }) {
+  const { t } = useTranslation()
+  const shown = new Set(items.map(each => each.id)).size
+  const { size } = choice.chosen
+  const isAll = size > 0 && size === Math.min(shown, mostAtOnce)
+  return (
+    <th role="columnheader" scope="col" className="w-px py-2.5 ps-4 pe-0">
+      <input
+        type="checkbox"
+        className="block size-4 accent-primary"
+        aria-label={t('several.chooseAll')}
+        checked={isAll}
+        ref={node => {
+          if (node) node.indeterminate = size > 0 && !isAll
+        }}
+        onChange={() => choice.onAll(!isAll)}
+      />
+    </th>
   )
 }
 

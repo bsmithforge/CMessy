@@ -2,7 +2,7 @@
 
 import { useMutation } from '@tanstack/react-query'
 import { Trash2Icon } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, type RefObject, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { daysInTrash, type LinkBack } from '../../shared/entries.ts'
 import { queries, send } from '../api.ts'
@@ -38,6 +38,7 @@ export function Sure({
   work,
   onDone,
   onOpen,
+  finalFocus,
 }: {
   trigger: ReactNode
   title: string
@@ -46,6 +47,8 @@ export function Sure({
   work: () => Promise<unknown>
   onDone: () => unknown
   onOpen?: () => void
+  /** Where the focus goes afterwards, when the button that opened it may be gone. */
+  finalFocus?: RefObject<HTMLElement | null>
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
@@ -65,7 +68,7 @@ export function Sure({
       }}
     >
       {trigger}
-      <DialogContent>
+      <DialogContent {...(finalFocus ? { finalFocus } : {})}>
         <DialogHeader>
           <DialogTitle className="pe-8 leading-snug break-words">{title}</DialogTitle>
           <DialogDescription render={<div className="flex flex-col gap-2" />}>{hint}</DialogDescription>
