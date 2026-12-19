@@ -151,7 +151,8 @@ function ChooseAll({ choice, items }: { choice: Choice; items: ListedEntry[] }) 
   const { size } = choice.chosen
   const isAll = size > 0 && size === Math.min(shown, mostAtOnce)
   return (
-    <th role="columnheader" scope="col" className="w-px py-2.5 ps-4 pe-0">
+    // A phone has "Choose all shown" in the bar instead.
+    <th role="columnheader" scope="col" className="w-px py-2.5 ps-4 pe-0 max-sm:hidden">
       <input
         type="checkbox"
         className="block size-4 accent-primary"

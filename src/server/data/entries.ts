@@ -368,6 +368,7 @@ export async function copyEntry(
           ...(['language', 'values', 'sort'] as const).map(each => ref(each).as(each)),
           one.as('marker'),
         ])
+        .where('brand_id', '=', brand)
         .where('entry_id', '=', from),
     )
     .execute()
@@ -396,6 +397,7 @@ export async function copyEntry(
           val(id).as('from_id'),
           ...(['field_id', 'language', 'to_id', 'place'] as const).map(each => ref(each).as(each)),
         ])
+        .where('brand_id', '=', brand)
         .where('from_id', '=', from),
     )
     .execute()
@@ -410,6 +412,7 @@ export async function copyEntry(
           val(id).as('entry_id'),
           ...(['field_id', 'language', 'file_id', 'place'] as const).map(each => ref(each).as(each)),
         ])
+        .where('brand_id', '=', brand)
         .where('entry_id', '=', from),
     )
     .returning('file_id')

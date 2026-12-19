@@ -254,6 +254,10 @@ function Reason({ type, problems }: { type: EntryType; problems: Problem[] }) {
   return reason ? t(`several.reasons.${reason}`, { names }) : problems.map(each => problemText(t, each)).join(' ')
 }
 
+/** Once the work is done, the focus goes to what says how it went. Closed without it, back where it was. */
+const focusAfter = (worked: RefObject<unknown>, to: RefObject<HTMLElement | null>) => (): HTMLElement | true =>
+  worked.current && to.current ? to.current : true
+
 /** Fields that can be changed for several at once: not their names, nor what they write at length. */
 const canChange = (field: Field) =>
   !field.hidden && !field.title && !field.running && !['rich_text', 'file'].includes(field.kind)
@@ -283,6 +287,7 @@ function ChangeDialog({
   const [way, setWay] = useState<Way>('set')
   const [value, setValue] = useState<unknown>()
   const [picked, setPicked] = useState<Linked[]>([])
+  const worked = useRef(false)
   const fields = type.fields.filter(canChange)
   const field = fields.find(each => each.id === fieldId)
   const ways: Way[] = field && holdsList(field) ? ['add', 'remove', 'set', 'empty'] : ['set', 'empty']
@@ -297,6 +302,7 @@ function ChangeDialog({
             : ({ [way]: { [field!.key]: given } } as Change),
       ),
     onSuccess: async outcome => {
+      worked.current = true
       setOpen(false)
       await onDone(outcome)
     },
@@ -315,10 +321,11 @@ function ChangeDialog({
       onOpenChange={open => {
         setOpen(open)
         change.reset()
+        if (open) worked.current = false
       }}
     >
       <DialogTrigger render={<Button variant="outline" />}>{t('several.change')}</DialogTrigger>
-      <DialogContent finalFocus={finalFocus}>
+      <DialogContent finalFocus={focusAfter(worked, finalFocus)}>
         <DialogHeader>
           <DialogTitle>{t('several.changeTitle', { count: chosen.length })}</DialogTitle>
           <DialogDescription>{t('several.changeHint')}</DialogDescription>
@@ -418,6 +425,7 @@ function SentDialog({
   const [where, setWhere] = useState(() => (cells.find(each => cellOf(each.ref)!.language === here) ?? cells[0])?.ref)
   const [when, setWhen] = useState('')
   const [note, setNote] = useState('')
+  const worked = useRef(false)
   const cell = where ? cellOf(where) : undefined
   const markerIn = (entry: ListedEntry) =>
     entry.grid?.releases.find(each => each.channel === cell!.channel && each.language === cell!.language)?.marker ?? 0
@@ -432,6 +440,7 @@ function SentDialog({
   const mark = useMutation({
     mutationFn: () => send<Outcome>('POST', '/several/sent', body(chosen, false)),
     onSuccess: async outcome => {
+      worked.current = true
       setOpen(false)
       // Those with empty required fields can still be recorded, which each record remembers.
       const missing = outcome.failed.filter(each => each.problems.every(one => one.code === 'required'))
@@ -451,10 +460,11 @@ function SentDialog({
       onOpenChange={open => {
         setOpen(open)
         mark.reset()
+        if (open) worked.current = false
       }}
     >
       <DialogTrigger render={<Button variant="outline" />}>{t('several.markSent')}</DialogTrigger>
-      <DialogContent finalFocus={finalFocus}>
+      <DialogContent finalFocus={focusAfter(worked, finalFocus)}>
         <DialogHeader>
           <DialogTitle>{t('several.sentTitle', { count: chosen.length })}</DialogTitle>
           <DialogDescription>{t('several.sentHint')}</DialogDescription>
@@ -531,7 +541,10 @@ function DeleteSeveral({
       title={t('several.deleteSure', { count: chosen.length })}
       hint={<p>{t('several.deleteHint', { days: daysInTrash })}</p>}
       action={t('several.delete')}
-      finalFocus={finalFocus}
+      finalFocus={focusAfter(result, finalFocus)}
+      onOpen={() => {
+        result.current = undefined
+      }}
       work={async () => {
         result.current = await work()
       }}

@@ -114,20 +114,20 @@ test('a list has a column for each channel, in the language it is shown in', asy
   await expect(table.getByRole('columnheader', { name: 'LinkedIn, English' })).toBeVisible()
   await expect(table.getByRole('columnheader', { name: 'Blog, English' })).toBeVisible()
   await expect(table.getByRole('columnheader', { name: 'LinkedIn, French' })).toHaveCount(0)
-  await expect(row(page, 'Tide').getByRole('cell').nth(1)).toHaveText(/^LinkedIn, English: Planned \w+ \d+$/)
-  await expect(row(page, 'Tide').getByRole('cell').nth(2)).toHaveText('Blog, English: To do')
-  await expect(row(page, 'Sent').getByRole('cell').nth(1)).toHaveText(/^LinkedIn, English: Sent \w+ \d+$/)
-  await expect(row(page, 'Plain').getByRole('cell').nth(1)).toHaveText('LinkedIn, English: To do')
+  await expect(row(page, 'Tide').getByRole('cell').nth(2)).toHaveText(/^LinkedIn, English: Planned \w+ \d+$/)
+  await expect(row(page, 'Tide').getByRole('cell').nth(3)).toHaveText('Blog, English: To do')
+  await expect(row(page, 'Sent').getByRole('cell').nth(2)).toHaveText(/^LinkedIn, English: Sent \w+ \d+$/)
+  await expect(row(page, 'Plain').getByRole('cell').nth(2)).toHaveText('LinkedIn, English: To do')
 
   await tabs(page).getByRole('link', { name: 'French' }).click()
   await expect(table.getByRole('columnheader', { name: 'LinkedIn, French' })).toBeVisible()
   await expect(table.getByRole('columnheader', { name: 'Blog, French' })).toBeVisible()
   await expect(table.getByRole('columnheader', { name: 'LinkedIn, English' })).toHaveCount(0)
-  await expect(row(page, 'Marée').getByRole('cell').nth(1)).toHaveText(/^LinkedIn, French: Planned \w+ \d+$/)
-  await expect(row(page, 'Ancien').getByRole('cell').nth(1)).toHaveText(/^LinkedIn, French: Due since \w+ \d+$/)
-  await expect(row(page, 'Simple').getByRole('cell').nth(1)).toHaveText('LinkedIn, French: To do')
+  await expect(row(page, 'Marée').getByRole('cell').nth(2)).toHaveText(/^LinkedIn, French: Planned \w+ \d+$/)
+  await expect(row(page, 'Ancien').getByRole('cell').nth(2)).toHaveText(/^LinkedIn, French: Due since \w+ \d+$/)
+  await expect(row(page, 'Simple').getByRole('cell').nth(2)).toHaveText('LinkedIn, French: To do')
   // Written in English only, so there is nothing to send in French yet.
-  await expect(row(page, 'Sent').getByRole('cell').nth(1)).toHaveText('LinkedIn, French: No text yet')
+  await expect(row(page, 'Sent').getByRole('cell').nth(2)).toHaveText('LinkedIn, French: No text yet')
 
   // On a phone there are no column heads, so each state says which channel it is about.
   await page.setViewportSize({ width: 390, height: 844 })

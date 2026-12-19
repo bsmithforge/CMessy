@@ -172,13 +172,13 @@ test('a list is sorted, grouped, and shows the columns that were chosen', async 
   await button(page, 'Columns').click()
   await page.getByLabel('Dedicated to').check()
   await page.getByLabel('Last changed').uncheck()
-  await expect(page.getByRole('columnheader')).toHaveText(['Name', 'Stage', 'Tempo', 'Dedicated to'])
+  await expect(page.getByRole('columnheader')).toHaveText(['', 'Name', 'Stage', 'Tempo', 'Dedicated to'])
   await expect(page.getByRole('row', { name: 'Moon' })).toContainText('Aunt Rosa')
 
   // Back to the way it was in one go.
   await button(page, 'Undo changes').click()
   await expect(groups(page)).toHaveCount(0)
-  await expect(page.getByRole('columnheader')).toHaveText(['Name', 'Stage', 'Tempo', 'Last changed'])
+  await expect(page.getByRole('columnheader')).toHaveText(['', 'Name', 'Stage', 'Tempo', 'Last changed'])
 })
 
 test('a filter follows links, tags, and fields that only one entry has', async ({ page }) => {

@@ -2,7 +2,7 @@
 
 import { useMutation } from '@tanstack/react-query'
 import { Trash2Icon } from 'lucide-react'
-import { type ReactNode, type RefObject, useState } from 'react'
+import { type ComponentProps, type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { daysInTrash, type LinkBack } from '../../shared/entries.ts'
 import { queries, send } from '../api.ts'
@@ -48,7 +48,7 @@ export function Sure({
   onDone: () => unknown
   onOpen?: () => void
   /** Where the focus goes afterwards, when the button that opened it may be gone. */
-  finalFocus?: RefObject<HTMLElement | null>
+  finalFocus?: ComponentProps<typeof DialogContent>['finalFocus']
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
