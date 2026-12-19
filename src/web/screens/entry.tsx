@@ -13,6 +13,7 @@ import { translated } from '../../shared/translations.ts'
 import type { EntryType } from '../../shared/types.ts'
 import { ask, findType, isAbout, onFileDeleted, onRefused, queries, send, useTypes } from '../api.ts'
 import { current, type ExtraPart, type Parts, partsOf, unsaved } from '../entry/draft.ts'
+import { CopyNote, Duplicate } from '../entry/duplicate.tsx'
 import { EntryField, Extras, type FormState } from '../entry/fields.tsx'
 import { fieldIn, LanguageTabs, useEntryIn } from '../entry/languages.tsx'
 import { Others } from '../entry/others.tsx'
@@ -277,6 +278,9 @@ function Writing({
             {state.entry && <Others entry={state.entry} language={language} onChanged={saver.refresh} />}
             <Progress state={state} />
             {state.entry && (
+              <Duplicate entry={{ id: state.entry.id, title: name }} language={language} before={saver.finish} />
+            )}
+            {state.entry && (
               <Delete
                 entry={{ id: state.entry.id, title: name }}
                 before={saver.finish}
@@ -290,6 +294,7 @@ function Writing({
         </div>
       }
     >
+      <CopyNote />
       <form
         noValidate
         className="flex flex-col gap-8"

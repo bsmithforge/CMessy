@@ -1,10 +1,22 @@
 // What the API says about entries, for the server and the interface alike.
 
+import type { Problem } from './errors.ts'
 import type { FileInfo } from './files.ts'
 import type { Grid } from './sending.ts'
 import type { Translations } from './translations.ts'
 import type { Kind } from './types.ts'
 import type { GroupValue } from './views.ts'
+
+/** How many entries can be changed at once. */
+export const mostAtOnce = 100
+
+/** What became of several entries changed at once. */
+export interface Outcome {
+  /** Those that changed, or already were as asked. */
+  done: string[]
+  /** Those that stayed as they were, and why. */
+  failed: { id: string; problems: Problem[] }[]
+}
 
 /** Values by the key of their field. Empty ones are left out. */
 export type Values = Record<string, unknown>

@@ -2,7 +2,7 @@
 // deleted, and the first test of sending.spec.ts needs an install that has never had one. This file sorts after it.
 
 import { expect, type Page, test } from '@playwright/test'
-import { addEntry, addType, openAsOwner, removeTypes } from './people.ts'
+import { addChannel, addEntry, addType, openAsOwner, removeTypes } from './people.ts'
 
 test.use({ timezoneId: 'Europe/Paris', locale: 'en-US' })
 
@@ -29,22 +29,6 @@ const widget = (page: Page, title: string) =>
   page.locator('[data-widget]').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
 const listOf = (page: Page, day: string) => page.locator(`section[aria-labelledby="day-${day}"]`)
 const cellOf = (page: Page, day: string) => page.locator('td', { has: page.locator(`time[datetime="${day}"]`) })
-
-async function addChannel(page: Page, data: { name: string }) {
-  // A removed channel keeps its name, so it is brought back instead.
-  const all = (await (await page.request.get('/api/v1/channels')).json()).items
-  const old = all.find((each: { name: string }) => each.name === data.name)
-  if (old) {
-    const back = await page.request.patch(`/api/v1/channels/${old.id}`, {
-      data: { marker: old.marker, removed: false, languages: [], formatted: true },
-    })
-    expect(back.status(), await back.text()).toBe(200)
-    return back.json()
-  }
-  const answer = await page.request.post('/api/v1/channels', { data })
-  expect(answer.status(), await answer.text()).toBe(201)
-  return answer.json()
-}
 
 async function addPosts(page: Page) {
   const blog = await addChannel(page, { name: 'Blog' })

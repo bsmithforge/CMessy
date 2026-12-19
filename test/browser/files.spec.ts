@@ -445,7 +445,7 @@ test('a list is filtered by whether there is a file', async ({ page }) => {
   const first = page.getByRole('group', { name: 'Condition 1' })
   await first.getByLabel('Field').selectOption('Photo')
   await first.getByLabel('How to compare').selectOption('is empty')
-  await expect(page.getByRole('cell', { name: 'Moss' })).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'Moss', exact: true })).toBeVisible()
   await expect(page.getByText('Fern')).toHaveCount(0)
   await first.getByLabel('How to compare').selectOption('is filled in')
   await expect(page.getByText('Fern')).toBeVisible()

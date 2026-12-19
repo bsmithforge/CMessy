@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { addEntry, addType, openAsOwner, removeTypes } from './people.ts'
+import { addChannel, addEntry, addType, openAsOwner, removeTypes } from './people.ts'
 
 test.beforeEach(async ({ page }) => {
   await openAsOwner(page)
@@ -29,21 +29,6 @@ const names = (page: Page) => page.getByRole('table').getByRole('cell').getByRol
 const row = (page: Page, name: string) => page.getByRole('row').filter({ has: page.getByRole('link', { name }) })
 const day = (plus: number) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date(Date.now() + plus * 86_400_000))
-
-async function addChannel(page: Page, data: { name: string }) {
-  const all = (await (await page.request.get('/api/v1/channels')).json()).items
-  const old = all.find((each: { name: string }) => each.name === data.name)
-  if (old) {
-    const back = await page.request.patch(`/api/v1/channels/${old.id}`, {
-      data: { marker: old.marker, removed: false, languages: [] },
-    })
-    expect(back.status(), await back.text()).toBe(200)
-    return back.json()
-  }
-  const answer = await page.request.post('/api/v1/channels', { data })
-  expect(answer.status(), await answer.text()).toBe(201)
-  return answer.json()
-}
 
 /** The marker of a cell as it is now, which is 0 until someone changes it. */
 async function markerOf(page: Page, entry: string, language: string, channel: string) {
@@ -114,20 +99,20 @@ test('a list has a column for each channel, in the language it is shown in', asy
   await expect(table.getByRole('columnheader', { name: 'LinkedIn, English' })).toBeVisible()
   await expect(table.getByRole('columnheader', { name: 'Blog, English' })).toBeVisible()
   await expect(table.getByRole('columnheader', { name: 'LinkedIn, French' })).toHaveCount(0)
-  await expect(row(page, 'Tide').getByRole('cell').nth(1)).toHaveText(/^LinkedIn, English: Planned \w+ \d+$/)
-  await expect(row(page, 'Tide').getByRole('cell').nth(2)).toHaveText('Blog, English: To do')
-  await expect(row(page, 'Sent').getByRole('cell').nth(1)).toHaveText(/^LinkedIn, English: Sent \w+ \d+$/)
-  await expect(row(page, 'Plain').getByRole('cell').nth(1)).toHaveText('LinkedIn, English: To do')
+  await expect(row(page, 'Tide').getByRole('cell').nth(2)).toHaveText(/^LinkedIn, English: Planned \w+ \d+$/)
+  await expect(row(page, 'Tide').getByRole('cell').nth(3)).toHaveText('Blog, English: To do')
+  await expect(row(page, 'Sent').getByRole('cell').nth(2)).toHaveText(/^LinkedIn, English: Sent \w+ \d+$/)
+  await expect(row(page, 'Plain').getByRole('cell').nth(2)).toHaveText('LinkedIn, English: To do')
 
   await tabs(page).getByRole('link', { name: 'French' }).click()
   await expect(table.getByRole('columnheader', { name: 'LinkedIn, French' })).toBeVisible()
   await expect(table.getByRole('columnheader', { name: 'Blog, French' })).toBeVisible()
   await expect(table.getByRole('columnheader', { name: 'LinkedIn, English' })).toHaveCount(0)
-  await expect(row(page, 'Marée').getByRole('cell').nth(1)).toHaveText(/^LinkedIn, French: Planned \w+ \d+$/)
-  await expect(row(page, 'Ancien').getByRole('cell').nth(1)).toHaveText(/^LinkedIn, French: Due since \w+ \d+$/)
-  await expect(row(page, 'Simple').getByRole('cell').nth(1)).toHaveText('LinkedIn, French: To do')
+  await expect(row(page, 'Marée').getByRole('cell').nth(2)).toHaveText(/^LinkedIn, French: Planned \w+ \d+$/)
+  await expect(row(page, 'Ancien').getByRole('cell').nth(2)).toHaveText(/^LinkedIn, French: Due since \w+ \d+$/)
+  await expect(row(page, 'Simple').getByRole('cell').nth(2)).toHaveText('LinkedIn, French: To do')
   // Written in English only, so there is nothing to send in French yet.
-  await expect(row(page, 'Sent').getByRole('cell').nth(1)).toHaveText('LinkedIn, French: No text yet')
+  await expect(row(page, 'Sent').getByRole('cell').nth(2)).toHaveText('LinkedIn, French: No text yet')
 
   // On a phone there are no column heads, so each state says which channel it is about.
   await page.setViewportSize({ width: 390, height: 844 })

@@ -7,7 +7,17 @@ import type { ActivityItem } from '../../shared/activity.ts'
 import { subjects, told } from '../../shared/activity.ts'
 import type { Look, Settings } from '../../shared/brand.ts'
 import type { CalendarItem, CalendarPage, ToSend } from '../../shared/calendar.ts'
-import type { Entry, Last, LinkBack, Linked, ListedEntry, Opening, SearchResult, Trace } from '../../shared/entries.ts'
+import type {
+  Entry,
+  Last,
+  LinkBack,
+  Linked,
+  ListedEntry,
+  Opening,
+  Outcome,
+  SearchResult,
+  Trace,
+} from '../../shared/entries.ts'
 import { errorCodes } from '../../shared/errors.ts'
 import type { FileDetails, FileInfo } from '../../shared/files.ts'
 import type { History, Version, VersionItem } from '../../shared/history.ts'
@@ -49,20 +59,27 @@ export const listOf = <S extends z.ZodType>(item: S) =>
     next: text.nullable().describe('Ask again with this as "after" for the rest. Null at the end'),
   })
 
-export const problems = z
+const problem = z
   .strictObject({
-    errors: z.array(
-      z.strictObject({
-        code: z.enum(Object.keys(errorCodes) as [keyof typeof errorCodes]).meta({ id: 'ErrorCode' }),
-        message: text.describe('A plain sentence for people'),
-        field: text.optional().describe('Where the problem is, such as "fields.2.name"'),
-        least: z.number().optional(),
-        most: z.number().optional(),
-        minutes: z.number().optional().describe('How long to wait'),
-      }),
-    ),
+    code: z.enum(Object.keys(errorCodes) as [keyof typeof errorCodes]).meta({ id: 'ErrorCode' }),
+    message: text.describe('A plain sentence for people'),
+    field: text.optional().describe('Where the problem is, such as "fields.2.name"'),
+    least: z.number().optional(),
+    most: z.number().optional(),
+    minutes: z.number().optional().describe('How long to wait'),
   })
-  .meta({ id: 'Problems' })
+  .meta({ id: 'Problem' })
+export const problems = z.strictObject({ errors: z.array(problem) }).meta({ id: 'Problems' })
+
+export const outcome = named<Outcome>()(
+  'Outcome',
+  z.strictObject({
+    done: z.array(id).describe('The entries that changed, or already were as asked'),
+    failed: z
+      .array(z.strictObject({ id, problems: z.array(problem) }))
+      .describe('Those that stayed as they were, and why. Each is as it would have been for that entry alone'),
+  }),
+)
 
 export const linked = named<Linked>()(
   'Linked',

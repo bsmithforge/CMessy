@@ -10,19 +10,26 @@ import { clearPlans } from '../data/sending.ts'
 import type { Storage } from '../data/storage.ts'
 import type { JobKind } from '../jobs.ts'
 import type { Tools } from '../tools.ts'
-import { openEntry } from './entries.ts'
+import { type Asked, changed, markerOf, openEntry } from './entries.ts'
 import { removeUnused } from './files.ts'
+
+/** What someone has in front of them, when they change several at once. */
+export interface Seen {
+  marker?: string | undefined
+  language?: Asked
+}
 
 /** Runs one change to an entry that has to be in the trash, or has to be out of it. */
 async function change(
   db: Database,
   person: Person,
   id: string,
-  { action, trashed }: { action: Action; trashed: boolean },
+  { action, trashed, marker, language }: Seen & { action: Action; trashed: boolean },
   work: (db: Database) => Promise<void>,
 ) {
   await save(db, async db => {
-    const { entry } = await openEntry(db, person, id, 'edit')
+    const { entry } = await openEntry(db, person, id, 'edit', language)
+    if (marker !== undefined && marker !== markerOf(entry)) throw changed()
     if (Boolean(entry.trashed) !== trashed)
       throw new Refused(
         trashed
@@ -34,14 +41,14 @@ async function change(
   })
 }
 
-export const trash = ({ db }: Tools, person: Person, id: string) =>
-  change(db, person, id, { action: 'entry_trashed', trashed: false }, db =>
+export const trash = ({ db }: Tools, person: Person, id: string, seen: Seen = {}) =>
+  change(db, person, id, { ...seen, action: 'entry_trashed', trashed: false }, db =>
     setTrashed(db, person.brand.id, id, new Date().toISOString()),
   )
 
 /** What was planned is cleared, so that nothing goes out by surprise. */
-export const restore = ({ db }: Tools, person: Person, id: string) =>
-  change(db, person, id, { action: 'entry_restored', trashed: true }, async db => {
+export const restore = ({ db }: Tools, person: Person, id: string, seen: Seen = {}) =>
+  change(db, person, id, { ...seen, action: 'entry_restored', trashed: true }, async db => {
     await setTrashed(db, person.brand.id, id, null)
     await clearPlans(db, id)
   })

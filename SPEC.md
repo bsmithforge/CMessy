@@ -323,6 +323,18 @@ Conditions can be combined as "all of these" or "any of these". Dates can be rel
 
 Search looks through everything you can see: fields, formatted text, extra fields and the log. It finds entries that have all the words, whatever their capitals and accents, and shows where they were found. Removed fields and the trash are left out.
 
+### Several at once
+
+Up to 100 entries of a list can be chosen, and then changed together:
+
+- **A field** is set or emptied. Tags, choices and links can also have something added or taken out, which leaves the rest of each entry's list as it was.
+- **The same cell** of each is marked sent, each with an exact copy of its own.
+- **Deleting** puts them in the trash, with Undo right after.
+
+Each is changed as if on its own, with the same rules and history. One that someone changed after the list was shown stays as it is, and so does one the person may not change. Afterwards the list names every one that stayed as it was, and why.
+
+Any entry can also be duplicated, to start another like it. The copy has every language, link and file, and none of the log, history or sends.
+
 ### Saved views
 
 A view keeps the filters, sorting, grouping, columns and layout under a name, such as "Speakers we haven't contacted". The layout is a table. A photo gallery and a board with a column per stage come later.
@@ -638,6 +650,8 @@ Tokens are shown once, stored only as a hash, and can be revoked at any time. Cr
 | `/types` | List, create and change types, including a JSON Schema for each |
 | `/entries` | List, create, read, change and delete entries |
 | `/entries/{id}/restore`, `/entries/{id}/delete-for-good` | What can be done from the trash |
+| `/entries/{id}/duplicate` | Make a copy, to start another like it |
+| `/several/change`, `/several/trash`, `/several/restore`, `/several/sent` | Do the same to up to 100 entries, and learn which stayed as they were and why |
 | `/entries/{id}/linked-from` | What links to an entry |
 | `/types/{id}/extra-fields` | Fields that only some entries have |
 | `/types/{id}/extra-fields/adopt` | Give one of them to the whole type |
@@ -705,6 +719,7 @@ A webhook tells another tool the moment something happens, so it doesn't have to
 | `import.completed` | An import finishes. Replaces all the events above for that import |
 
 - `entry.updated` waits until editing pauses, so saving as you type doesn't send a stream of messages.
+- Changing several at once sends one event for each entry that changed, as if each had been changed alone.
 - Entry events say which entry and which fields changed, not the values. A tool that needs them asks the API.
 - `release.sent` waits for the undo period when someone clicks **Mark sent**.
 - Planned times are set to the minute and checked at the start of each one.

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { addEntry, addType, invite, openAsOwner, removeOthers, removeTypes } from './people.ts'
+import { addChannel, addEntry, addType, invite, openAsOwner, removeOthers, removeTypes } from './people.ts'
 
 test.beforeEach(async ({ page }) => {
   await openAsOwner(page)
@@ -24,21 +24,6 @@ const day = (plus: number) => {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(date)
 }
 
-async function addChannel(page: Page, data: { name: string }) {
-  // A removed channel keeps its name, so the next test brings it back instead.
-  const all = (await (await page.request.get('/api/v1/channels')).json()).items
-  const old = all.find((each: { name: string }) => each.name === data.name)
-  if (old) {
-    const back = await page.request.patch(`/api/v1/channels/${old.id}`, {
-      data: { marker: old.marker, removed: false, languages: [], formatted: true },
-    })
-    expect(back.status(), await back.text()).toBe(200)
-    return back.json()
-  }
-  const answer = await page.request.post('/api/v1/channels', { data })
-  expect(answer.status(), await answer.text()).toBe(201)
-  return answer.json()
-}
 async function hideChannels(page: Page) {
   const { items } = await (await page.request.get('/api/v1/channels')).json()
   for (const each of items)

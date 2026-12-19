@@ -316,6 +316,115 @@ export async function addEntry(
 }
 
 /** Returns false, with nothing to undo yet, when someone else changed the same part first. */
+/**
+ * A copy of an entry, in every language, with what it links to and its files. Its log, history and sends
+ * stay with the one it was copied from. Its key follows its title from now on.
+ */
+export async function copyEntry(
+  db: Database,
+  brand: string,
+  from: string,
+  { key, by, once }: { key: string; by: string; once: string | undefined },
+): Promise<string> {
+  const id = newId()
+  const at = new Date().toISOString()
+  const one = sql<number>`1`
+  await db
+    .insertInto('entries')
+    .columns([
+      ...(['id', 'brand_id', 'type_id', 'key', 'key_follows', 'values', 'sort', 'extra', 'extra_values'] as const),
+      ...(['once', 'marker', 'created_by', 'created_at', 'changed_by', 'changed_at'] as const),
+    ])
+    .expression(
+      db
+        .selectFrom('entries')
+        .select(({ val, ref }) => [
+          val(id).as('id'),
+          ref('brand_id').as('brand_id'),
+          ref('type_id').as('type_id'),
+          val(key).as('key'),
+          one.as('key_follows'),
+          ...(['values', 'sort', 'extra', 'extra_values'] as const).map(each => ref(each).as(each)),
+          sql<string | null>`${once ?? null}`.as('once'),
+          one.as('marker'),
+          val(by).as('created_by'),
+          val(at).as('created_at'),
+          val(by).as('changed_by'),
+          val(at).as('changed_at'),
+        ])
+        .where('brand_id', '=', brand)
+        .where('id', '=', from),
+    )
+    .execute()
+  await db
+    .insertInto('versions')
+    .columns(['brand_id', 'entry_id', 'language', 'values', 'sort', 'marker'])
+    .expression(
+      db
+        .selectFrom('versions')
+        .select(({ val, ref }) => [
+          ref('brand_id').as('brand_id'),
+          val(id).as('entry_id'),
+          ...(['language', 'values', 'sort'] as const).map(each => ref(each).as(each)),
+          one.as('marker'),
+        ])
+        .where('brand_id', '=', brand)
+        .where('entry_id', '=', from),
+    )
+    .execute()
+  for (const table of ['texts', 'words'] as const)
+    await db
+      .insertInto(table)
+      .columns(['entry_id', 'language', 'field_id', 'text'])
+      .expression(
+        db
+          .selectFrom(table)
+          .select(({ val, ref }) => [
+            val(id).as('entry_id'),
+            ...(['language', 'field_id', 'text'] as const).map(each => ref(each).as(each)),
+          ])
+          .where('entry_id', '=', from),
+      )
+      .execute()
+  await db
+    .insertInto('links')
+    .columns(['brand_id', 'from_id', 'field_id', 'language', 'to_id', 'place'])
+    .expression(
+      db
+        .selectFrom('links')
+        .select(({ val, ref }) => [
+          ref('brand_id').as('brand_id'),
+          val(id).as('from_id'),
+          ...(['field_id', 'language', 'to_id', 'place'] as const).map(each => ref(each).as(each)),
+        ])
+        .where('brand_id', '=', brand)
+        .where('from_id', '=', from),
+    )
+    .execute()
+  const files = await db
+    .insertInto('file_uses')
+    .columns(['brand_id', 'entry_id', 'field_id', 'language', 'file_id', 'place'])
+    .expression(
+      db
+        .selectFrom('file_uses')
+        .select(({ val, ref }) => [
+          ref('brand_id').as('brand_id'),
+          val(id).as('entry_id'),
+          ...(['field_id', 'language', 'file_id', 'place'] as const).map(each => ref(each).as(each)),
+        ])
+        .where('brand_id', '=', brand)
+        .where('entry_id', '=', from),
+    )
+    .returning('file_id')
+    .execute()
+  await settle(
+    db,
+    files.map(each => each.file_id),
+    { by },
+  )
+  return id
+}
+
 export async function changeEntry(
   db: Database,
   brand: string,

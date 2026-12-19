@@ -6,6 +6,7 @@ import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { can } from '../../shared/access.ts'
 import type { Entry, Linked } from '../../shared/entries.ts'
+import { canPlan } from '../../shared/sending.ts'
 import { translated } from '../../shared/translations.ts'
 import type { EntryType } from '../../shared/types.ts'
 import { emptyShape, type Shape } from '../../shared/views.ts'
@@ -19,6 +20,7 @@ import { FilterPanel } from '../list/filter.tsx'
 import { ListLanguages } from '../list/languages.tsx'
 import { isShaped, useParts } from '../list/parts.ts'
 import { SearchBox } from '../list/search-box.tsx'
+import { ChosenBar, useChoice } from '../list/several.tsx'
 import { Table } from '../list/table.tsx'
 import { useViews, ViewActions, ViewTabs } from '../list/views.tsx'
 import { asButton, Button } from '../parts/button.tsx'
@@ -73,6 +75,8 @@ function Entries({ type, language }: { type: EntryType; language: string | undef
   const list = useEntries(type.id, shape, text, isReady && (!viewId || view !== undefined), { language })
   const linked = [...picked, ...list.linked]
   const canEdit = type.level === 'edit'
+  const canChoose = canEdit || (type.sending && canPlan(access, type.level))
+  const several = useChoice(list.items, JSON.stringify([shape, text, language]))
 
   const go = (next: { shape?: Shape; text?: string }) => {
     const shape = 'shape' in next ? next.shape : changed
@@ -207,6 +211,7 @@ function Entries({ type, language }: { type: EntryType; language: string | undef
           ) : (
             list.items && (
               <Table
+                choice={canChoose ? several.choice : undefined}
                 type={type}
                 parts={parts}
                 shape={{ ...shape, group: list.group }}
@@ -219,6 +224,17 @@ function Entries({ type, language }: { type: EntryType; language: string | undef
             )
           )}
           {!list.error && <ShowMore list={list} />}
+          {canChoose && (
+            <ChosenBar
+              type={type}
+              parts={parts}
+              language={language}
+              chosen={several.chosen}
+              isAll={several.isAll}
+              onAll={() => several.choice.onAll(true)}
+              onKeep={several.keep}
+            />
+          )}
         </div>
       )}
       {canEdit && (
