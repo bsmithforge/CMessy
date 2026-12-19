@@ -129,7 +129,7 @@ onBothEngines('changing several entries', db => {
   })
 
   test('answers as for one entry when none could change, all for the same reason', async () => {
-    const { owner, add, make } = await setUp(db())
+    const { owner, add, make, write } = await setUp(db())
     const [a, b] = [await make({ name: 'A' }), await make({ name: 'B' })]
     const viewer = await add('Vi')
     const both = chosen(a, b)
@@ -142,6 +142,16 @@ onBothEngines('changing several entries', db => {
     const unknown = await owner.ask('POST', '/several/change', { entries: both, values: { colour: 'Red' } })
     expect([unknown.status, unknown.codes]).toEqual([400, ['unknown_name values.colour']])
     expect((await look(owner, a.id)).marker).toBe(a.marker)
+
+    // For different reasons, each is named.
+    await write(a.id, { note: 'Meanwhile' })
+    await owner.ask('DELETE', `/entries/${b.id}`)
+    const apart = await owner.ask('POST', '/several/change', { entries: both, values: { note: 'x' } })
+    expect([apart.status, apart.json.done, failures(apart.json)]).toEqual([
+      200,
+      [],
+      { [a.id]: ['changed'], [b.id]: ['in_trash'] },
+    ])
   })
 
   test("adds to lists and takes out of them, keeping links to what the person can't see", async () => {
