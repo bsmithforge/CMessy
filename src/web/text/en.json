@@ -495,6 +495,22 @@
     "kept_one": "{{count}} entry counts in another unit, so it keeps its own.",
     "kept_other": "{{count}} entries count in another unit, so they keep their own."
   },
+  "card": {
+    "next": "Next:",
+    "needed": "{{name}} is needed",
+    "unwritten": "{{language}} isn't written yet",
+    "due": "Due on {{where}}",
+    "planned": "{{where}} {{when}}",
+    "inLanguage": "{{channel}} in {{language}}",
+    "today": "today",
+    "tomorrow": "tomorrow",
+    "on": "on {{day}}",
+    "at": "{{when}} at {{time}}",
+    "dateToday": "{{name}} today",
+    "dateTomorrow": "{{name}} tomorrow",
+    "dateIn_one": "{{name}} in {{count}} day, on {{day}}",
+    "dateIn_other": "{{name}} in {{count}} days, on {{day}}"
+  },
   "entry": {
     "untitled": "Unnamed",
     "new": "New: {{name}}",
