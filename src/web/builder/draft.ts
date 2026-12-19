@@ -108,28 +108,24 @@ export const draftOf = ({
   ...{ languages, language, translations, sending, channels, calendar, dates, fields },
 })
 
-const hasDate = (field: Field | undefined): field is Field =>
-  field !== undefined && !field.hidden && (field.kind === 'date' || field.kind === 'date_time')
+const isDate = (field: Field | undefined): field is Field =>
+  field !== undefined && (field.kind === 'date' || field.kind === 'date_time')
 
 /**
- * The dates that can go on the calendar, as fields are now. One whose field was removed comes back with it, and an
- * end or a place that no longer fits is left out.
+ * The dates as their fields are now: without an end or a place that no longer fits, and not at all when its own field
+ * is gone. A removed field keeps its date, which comes back with it.
  */
 export function datesOf({ dates, fields }: Pick<Draft, 'dates' | 'fields'>): CalendarDate[] {
   const byId = new Map(fields.map(each => [each.id, each]))
-  return dates.flatMap(({ field, end, place, yearly }) => {
+  return dates.flatMap(date => {
+    const { field, end, place, yearly } = date
     const start = byId.get(field)
-    if (!hasDate(start)) return []
+    if (!isDate(start)) return []
     const last = end ? byId.get(end) : undefined
-    const where = place ? byId.get(place) : undefined
-    return [
-      {
-        field,
-        ...(hasDate(last) && last.kind === start.kind && end !== field ? { end } : {}),
-        ...(where && !where.hidden && where.kind === 'text' ? { place } : {}),
-        yearly,
-      },
-    ]
+    const fits = isDate(last) && last.kind === start.kind && end !== field
+    const where = place ? byId.get(place)?.kind === 'text' : false
+    if ((fits || !end) && (where || !place)) return [date]
+    return [{ field, ...(fits ? { end } : {}), ...(where ? { place } : {}), yearly }]
   })
 }
 

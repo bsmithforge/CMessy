@@ -125,7 +125,7 @@ onBothEngines('the calendar', db => {
     expect(said(await calendar(owner, '2026-12-03', '2026-12-31'))).toEqual([['Talk', '2026-12-10']])
     expect(said(await calendar(owner, '2026-11-01', '2026-11-29'))).toEqual([])
 
-    // Without its place or its end, it is still there, on the day it starts.
+    // While its place or its end is removed, it is still there, on the day it starts, and the type keeps both.
     const hide = async (names: string[]) => {
       const now = (await owner.ask('GET', `/types/${event.id}`)).json
       const fields = now.fields.map((each: { name: string }) => ({ ...each, hidden: names.includes(each.name) }))
@@ -133,10 +133,17 @@ onBothEngines('the calendar', db => {
       expect(status).toBe(200)
       return json.dates
     }
-    expect(await hide(['Venue'])).toEqual([{ field: event.dates[0]!.field, end: event.dates[0]!.end, yearly: false }])
+    expect(await hide(['Venue'])).toEqual(event.dates)
     expect(said(await calendar(owner, '2026-12-01', '2026-12-31'))[0]).toEqual(['Fair', '2026-11-30', '2026-12-02'])
-    expect(await hide(['Venue', 'Ends'])).toEqual([{ field: event.dates[0]!.field, yearly: false }])
+    expect(await hide(['Venue', 'Ends'])).toEqual(event.dates)
     expect(said(await calendar(owner, '2026-11-30', '2026-12-31'))[0]).toEqual(['Fair', '2026-11-30'])
+    expect(await hide([])).toEqual(event.dates)
+    expect(said(await calendar(owner, '2026-11-30', '2026-12-31'))[0]).toEqual([
+      'Fair',
+      '2026-11-30',
+      '2026-12-02',
+      'Harbour',
+    ])
   })
 
   test('something every year with an end is there while it goes on, also across the end of a year', async () => {
@@ -188,14 +195,22 @@ onBothEngines('the calendar', db => {
     const off = await owner.ask('PATCH', `/types/${person.id}`, { marker: person.marker, calendar: false })
     expect(off.json.dates).toEqual(person.dates)
     expect(said(await calendar(viewer, '2026-05-01', '2026-05-31'))).toEqual([])
-    // A hidden field takes its date off the calendar.
+    // A removed field takes its date off the calendar, and brings it back when it comes back itself.
+    const hiding = (type: { fields: { name: string }[] }, hidden: boolean) =>
+      type.fields.map(each => ({ ...each, hidden: hidden && each.name === 'Birthday' }))
     const back = await owner.ask('PATCH', `/types/${person.id}`, {
       marker: off.json.marker,
       calendar: true,
-      fields: off.json.fields.map((each: { name: string }) => ({ ...each, hidden: each.name === 'Birthday' })),
+      fields: hiding(off.json, true),
     })
-    expect([back.status, back.json.dates]).toEqual([200, []])
+    expect([back.status, back.json.dates]).toEqual([200, person.dates])
     expect(said(await calendar(owner, '2026-05-01', '2026-05-31'))).toEqual([['Gold', '2026-05-20']])
+    const shown = await owner.ask('PATCH', `/types/${person.id}`, {
+      marker: back.json.marker,
+      fields: hiding(back.json, false),
+    })
+    expect(shown.status).toBe(200)
+    expect(said(await calendar(viewer, '2026-05-01', '2026-05-31'))).toEqual([['Ada', '2026-05-14']])
   })
 
   test('refuses more than about two months at once, and days in the wrong order', async () => {

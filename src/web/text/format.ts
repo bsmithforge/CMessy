@@ -55,11 +55,15 @@ export const formatShortDay = (day: string) =>
     new Date(`${day}T00:00:00Z`),
   )
 
-/** A day such as "Friday 18 December". */
-export const formatLongDay = (day: string) =>
-  new Intl.DateTimeFormat(locale(), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(
-    new Date(`${day}T00:00:00Z`),
-  )
+/** A day such as "Friday 18 December", with its year when it is wanted. */
+export const formatLongDay = (day: string, withYear = false) =>
+  new Intl.DateTimeFormat(locale(), {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    ...(withYear ? { year: 'numeric' } : {}),
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T00:00:00Z`))
 
 /** Such as "Jo, Kim and Sam". */
 export const formatList = (words: string[]) => new Intl.ListFormat(locale()).format(words)

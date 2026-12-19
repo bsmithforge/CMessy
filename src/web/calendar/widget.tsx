@@ -4,16 +4,17 @@ import { Link } from '@tanstack/react-router'
 import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { addDays } from '../../shared/calendar.ts'
+import { addDays, type CalendarItem } from '../../shared/calendar.ts'
 import { Frame, Waiting } from '../home/frame.tsx'
 import { Button } from '../parts/button.tsx'
 import { ProblemText } from '../parts/form.tsx'
-import { formatLongDay, formatMonth, locale } from '../text/format.ts'
+import { formatLongDay, formatMonth, formatShortDay, locale } from '../text/format.ts'
 import { addMonths, byDay, todayHere, useMonth, weekStart, weeksOf } from './days.ts'
 import { ItemLine, useWords } from './item.tsx'
 
-/** How many things that come next are shown below the month. */
+/** How many things that come next are shown below the month, and how many of one day. */
 const next = 5
+const perDay = 2
 
 export default function CalendarWidget() {
   const { t } = useTranslation()
@@ -55,13 +56,16 @@ export default function CalendarWidget() {
   }
 
   const onChosen = days.get(chosen) ?? []
-  // Each once, on the first day it is on after the chosen one, unless it is on that one already.
+  // Each once, on the first day it is on after the chosen one, unless it is on that one already. A full day says how
+  // many more it has, so that it doesn't hide the days after it.
   const seen = new Set(onChosen)
-  const later = [...days.entries()]
-    .filter(([day]) => day > chosen)
-    .toSorted(([a], [b]) => a.localeCompare(b))
-    .flatMap(([day, items]) => items.filter(item => !seen.has(item) && seen.add(item)).map(item => ({ day, item })))
-    .slice(0, next)
+  const later: { day: string; item?: CalendarItem; more?: number }[] = []
+  for (const [day, items] of [...days.entries()].toSorted(([a], [b]) => a.localeCompare(b))) {
+    if (day <= chosen || later.length >= next) continue
+    const fresh = items.filter(item => !seen.has(item) && seen.add(item))
+    later.push(...fresh.slice(0, perDay).map(item => ({ day, item })))
+    if (fresh.length > perDay) later.push({ day, more: fresh.length - perDay })
+  }
   return (
     <Frame
       kind="calendar"
@@ -120,7 +124,9 @@ export default function CalendarWidget() {
                       aria-pressed={isChosen}
                       aria-current={day === today ? 'date' : undefined}
                       aria-label={
-                        count ? t('calendar.dayWith', { day: formatLongDay(day), count }) : formatLongDay(day)
+                        count
+                          ? t('calendar.dayWith', { day: formatLongDay(day, true), count })
+                          : formatLongDay(day, true)
                       }
                       onClick={() => setChosen(day)}
                       className={`relative mx-auto flex size-8 items-center justify-center rounded-full text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring ${
@@ -166,10 +172,18 @@ export default function CalendarWidget() {
           <h3 className="px-4 pt-2 font-medium">{t('calendar.comingUp')}</h3>
           {later.length ? (
             <ul>
-              {later.map(({ day, item }, i) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: the same entry can be there twice
-                <ItemLine key={i} item={item} day={day} words={words} dated />
-              ))}
+              {later.map(({ day, item, more }, i) =>
+                item ? (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: the same entry can be there twice
+                  <ItemLine key={i} item={item} day={day} words={words} dated />
+                ) : (
+                  <li key={day} className="flex min-h-8 items-center px-4">
+                    <button type="button" className="text-link hover:underline" onClick={() => setChosen(day)}>
+                      {t('calendar.moreOn', { count: more, day: formatShortDay(day) })}
+                    </button>
+                  </li>
+                ),
+              )}
             </ul>
           ) : (
             <p className="px-4 text-muted-foreground">{t('calendar.nothingComing')}</p>

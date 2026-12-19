@@ -71,6 +71,8 @@ test('dates name new fields by their name, and leave out what no longer fits', (
   expect(toSend({ ...draft([born, starts, ends, venue, gone, notes]), dates }).dates).toEqual([
     { field: 'Born', place: 'Venue', yearly: true },
     { field: 'starts', end: 'ends', yearly: false },
+    // A removed field keeps its date, for when it comes back.
+    { field: 'gone', yearly: false },
     { field: 'ends', yearly: false },
   ])
 })

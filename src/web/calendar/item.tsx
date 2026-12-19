@@ -47,7 +47,11 @@ export function useWords() {
         item.zone && (!day || day === first) ? clock(item.start, item.zone) : '',
         field ?? '',
         item.place ?? '',
-        last > first && (!day || day === first) ? t('calendar.until', { day: formatDay(last) }) : '',
+        last > first && (!day || day === first)
+          ? t('calendar.until', {
+              day: last.slice(0, 4) === first.slice(0, 4) ? formatShortDay(last) : formatDay(last),
+            })
+          : '',
       ],
     }
   }
@@ -69,17 +73,22 @@ export function ItemLine({
   const { type, detail } = words(item, day)
   const said = detail.filter(Boolean).join(' · ')
   return (
-    <li data-slot="line" className={line}>
+    <li data-slot="line" className={lineOf}>
       {dated && day && (
-        <time dateTime={day} className="w-14 shrink-0 text-muted-foreground">
+        <time dateTime={day} className="w-14 shrink-0 self-start pt-px text-muted-foreground">
           {formatShortDay(day)}
         </time>
       )}
-      {type && <TypeIcon {...type} className="size-5 shrink-0 rounded" />}
-      <Link to="/entries/$id" params={{ id: item.entry }} className={lead}>
-        {item.title || t('entry.untitled')}
-      </Link>
-      {said && <span className="max-w-3/5 min-w-0 truncate">{said}</span>}
+      {type && <TypeIcon {...type} className="size-5 shrink-0 self-start rounded" />}
+      <span className="flex min-w-0 flex-1 flex-col">
+        <Link to="/entries/$id" params={{ id: item.entry }} className={lead}>
+          {item.title || t('entry.untitled')}
+        </Link>
+        {said && <span className="truncate text-xs text-muted-foreground">{said}</span>}
+      </span>
     </li>
   )
 }
+
+/** As a line of a widget, with what is said about it below its name. */
+const lineOf = line.replace(/ \[&>:last-child.*$/, '').replace('items-center', 'items-start')

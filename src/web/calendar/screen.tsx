@@ -13,7 +13,7 @@ import { panel } from '../parts/panel.tsx'
 import { TypeIcon } from '../parts/type-icon.tsx'
 import { Page } from '../screens/shell.tsx'
 import { formatDay, formatLongDay, formatMonth, locale } from '../text/format.ts'
-import { addMonths, byDay, todayHere, useMonth, weekStart, weeksOf } from './days.ts'
+import { addMonths, byDay, isMonth, todayHere, useMonth, weekStart, weeksOf } from './days.ts'
 import { ItemLine, useWords } from './item.tsx'
 
 /** How many things a day of the month shows before it says how many more there are. */
@@ -26,7 +26,8 @@ export function CalendarScreen() {
   const { month: asked } = useSearch({ from: '/inside/calendar' })
   const navigate = useNavigate()
   const today = todayHere()
-  const month = asked ?? today.slice(0, 7)
+  // The address can say anything, and the screens around this one pass it on as it is.
+  const month = isMonth(asked) ? asked : today.slice(0, 7)
   const weeks = weeksOf(month, weekStart(locale()))
   const { from, page, error } = useMonth(weeks)
   const { data: types = [] } = useTypes()

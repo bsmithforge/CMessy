@@ -134,6 +134,7 @@
     "comingUp": "Coming up",
     "nothingComing": "Nothing more in the next few weeks.",
     "more": "+{{count}} more",
+    "moreOn": "{{count}} more on {{day}}",
     "show": "What to show",
     "planned": "Planned to send",
     "sent": "Sent",

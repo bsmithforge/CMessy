@@ -25,12 +25,17 @@ export function TypeCalendar({
   const { t } = useTranslation()
   const shown = draft.fields.filter(each => !each.hidden)
   const dated = shown.filter(each => each.kind === 'date' || each.kind === 'date_time')
-  const dates = datesOf(draft)
+  const all = datesOf(draft)
+  const dates = all.filter(each => dated.some(one => one.id === each.field))
   // Those of removed fields are kept, so that they come back with their field.
-  const kept = draft.dates.filter(each => !dates.some(one => one.field === each.field))
+  const kept = all.filter(each => !dates.includes(each))
   const setDates = (next: CalendarDate[]) => onChange({ dates: [...next, ...kept] })
   const unused = dated.filter(each => !dates.some(one => one.field === each.id))
-  const add = () => setDates([...dates, { field: unused[0]!.id, yearly: false }])
+  // A field that is already where another date ends is less likely to be meant.
+  const add = () => {
+    const next = unused.find(each => !dates.some(one => one.end === each.id)) ?? unused[0]!
+    setDates([...dates, { field: next.id, yearly: false }])
+  }
   return (
     <section className="flex max-w-xl flex-col gap-4">
       <SwitchRow
@@ -56,16 +61,16 @@ export function TypeCalendar({
                   // biome-ignore lint/suspicious/noArrayIndexKey: a row is only its place in the list
                   key={i}
                   date={date}
-                  fields={shown}
+                  fields={draft.fields}
                   free={[...unused, ...dated.filter(each => each.id === date.field)]}
-                  problems={problems.filter(each => each.field?.startsWith(`dates.${i}.`))}
+                  problems={problems.filter(each => each.field?.startsWith(`dates.${all.indexOf(date)}.`))}
                   onChange={next => setDates(dates.map(each => (each === date ? next : each)))}
                   onRemove={() => setDates(dates.filter(each => each !== date))}
                 />
               ))}
             </ul>
             {unused.length > 0 && dates.length < mostDates && (
-              <Button variant="outline" size="sm" onClick={add}>
+              <Button variant="outline" onClick={add}>
                 <PlusIcon data-icon="inline-start" />
                 {t('type.addDate')}
               </Button>
@@ -87,6 +92,7 @@ function DateRow({
   onRemove,
 }: {
   date: CalendarDate
+  /** All of them, also those that were removed. */
   fields: Field[]
   /** The fields with a date that no other row has. */
   free: Field[]
@@ -98,8 +104,8 @@ function DateRow({
   const id = useId()
   const nameOf = (field: Field) => field.name.trim() || t('field.unnamed')
   const start = fields.find(each => each.id === date.field)!
-  const ends = fields.filter(each => each.kind === start.kind && each !== start)
-  const places = fields.filter(each => each.kind === 'text')
+  const ends = fields.filter(each => !each.hidden && each.kind === start.kind && each !== start)
+  const places = fields.filter(each => !each.hidden && each.kind === 'text')
   const about = (part: string) =>
     problems.filter(each => each.field?.endsWith(`.${part}`)).map(each => ({ ...each, field: `date_${part}` }))
   const wrong = ['field', 'end', 'place'].flatMap(about)
@@ -118,7 +124,8 @@ function DateRow({
       </label>
       <Select
         id={`${id}-${part}`}
-        value={date[part] ?? ''}
+        // An end or a place that was removed stays, but isn't shown until it is back.
+        value={options.some(each => each.id === date[part]) ? date[part] : ''}
         aria-invalid={about(part).length > 0 || undefined}
         {...(wrong.length ? { 'aria-describedby': `${id}-problem` } : {})}
         onChange={({ target }) => choose(part, target.value)}

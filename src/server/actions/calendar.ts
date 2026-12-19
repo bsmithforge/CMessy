@@ -30,29 +30,35 @@ export interface DateInput {
   yearly?: boolean | undefined
 }
 
-const hasDate = (field: StoredField | undefined) =>
-  field !== undefined && !field.hidden && (field.kind === 'date' || field.kind === 'date_time')
+const isDate = (field: StoredField | undefined, removedToo: boolean): field is StoredField =>
+  field !== undefined && (removedToo || !field.hidden) && (field.kind === 'date' || field.kind === 'date_time')
+const isPlace = (field: StoredField | undefined, removedToo: boolean) =>
+  field !== undefined && (removedToo || !field.hidden) && field.kind === 'text'
 
 /**
- * A date as it can still be on the calendar, after its fields changed: without an end or a place that no longer fits,
- * and not at all when its own field doesn't.
+ * A date as its fields are now: without an end or a place that no longer fits, and not at all when its own field
+ * doesn't. On the calendar, a removed field doesn't fit. With its type it does, so that it comes back with the field.
  */
-export function fitted({ field, end, place, yearly }: CalendarDate, fields: StoredField[]): CalendarDate | undefined {
+export function fitted(
+  { field, end, place, yearly }: CalendarDate,
+  fields: StoredField[],
+  removedToo = false,
+): CalendarDate | undefined {
   const start = fields.find(each => each.id === field)
-  if (!hasDate(start)) return
+  if (!isDate(start, removedToo)) return
   const last = end ? fields.find(each => each.id === end) : undefined
   const where = place ? fields.find(each => each.id === place) : undefined
   return {
     field,
-    ...(hasDate(last) && last!.kind === start!.kind && end !== field ? { end } : {}),
-    ...(where && !where.hidden && where.kind === 'text' ? { place } : {}),
+    ...(isDate(last, removedToo) && last.kind === start.kind && end !== field ? { end } : {}),
+    ...(isPlace(where, removedToo) ? { place } : {}),
     yearly,
   }
 }
 
 /**
  * The dates of a type that go on the calendar. Each names its fields by ID, key or name, because the fields of a new
- * type don't have an ID yet. Without any, those it had stay, apart from those whose fields changed too much.
+ * type don't have an ID yet. Without any, those it had stay, apart from those whose fields are gone or changed kind.
  */
 export function checkDates(
   given: DateInput[] | undefined,
@@ -60,7 +66,7 @@ export function checkDates(
   fields: StoredField[],
   had: CalendarDate[] = [],
 ): { dates: CalendarDate[]; problems: Problem[] } {
-  if (given === undefined) return { dates: had.flatMap(each => fitted(each, fields) ?? []), problems: [] }
+  if (given === undefined) return { dates: had.flatMap(each => fitted(each, fields, true) ?? []), problems: [] }
   const problems: Problem[] = []
   const find = (ref: string) => {
     const i = fields.findIndex(each => each.id === ref || each.key === ref)
@@ -73,12 +79,11 @@ export function checkDates(
     const start = find(field)
     const last = end ? find(end) : undefined
     const where = place ? find(place) : undefined
-    if (!hasDate(start)) wrong('.field', 'There is no such field with a date.')
+    if (!isDate(start, true)) wrong('.field', 'There is no such field with a date.')
     else if (given.findIndex(each => find(each.field) === start) < i) wrong('.field', 'This date is there twice.')
-    if (end && (!hasDate(last) || last!.kind !== start?.kind || last === start))
+    if (end && (!isDate(last, true) || last.kind !== start?.kind || last === start))
       wrong('.end', 'Where it ends has to be another field of the same kind.')
-    if (place && (!where || where.hidden || where.kind !== 'text'))
-      wrong('.place', 'Where it is has to be a field of short text.')
+    if (place && !isPlace(where, true)) wrong('.place', 'Where it is has to be a field of short text.')
     return {
       field: start?.id ?? field,
       ...(last ? { end: last.id } : {}),
