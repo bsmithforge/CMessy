@@ -155,8 +155,13 @@ export const takes = (channel: Pick<Channel, 'languages'>, language: string) =>
 export const today = (zone: string, now = new Date()) => localTime(now.toISOString(), zone).slice(0, 10)
 
 /** A day is due once it starts, and a time once it is reached. */
-export const isDue = ({ day, at }: Plan, zone: string, now = new Date()) =>
-  at ? Date.parse(at) <= now.getTime() : day <= today(zone, now)
+/** Whether plans are due. Working out the day once is quicker for many. */
+export function dueBy(zone: string, now = new Date()) {
+  const day = today(zone, now)
+  return ({ day: on, at }: Plan) => (at ? Date.parse(at) <= now.getTime() : on <= day)
+}
+
+export const isDue = (plan: Plan, zone: string, now = new Date()) => dueBy(zone, now)(plan)
 
 /** What a cell says. The first that applies wins. Something on hold is never due. */
 export interface Label {
