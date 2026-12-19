@@ -74,8 +74,13 @@ const addresses: Record<string, object | null> = {
   'DELETE /views/:id': null,
   'POST /entries': { type: ':type', values: { name: 'Other' } },
   'PATCH /entries/:id': { marker: '1-1', values: { name: 'Other' } },
+  'POST /entries/:id/duplicate': {},
   'DELETE /entries/:id': null,
   'POST /entries/:id/restore': null,
+  'POST /several/change': { entries: [{ id: ':entry', marker: '1-1' }], values: { name: 'Other' } },
+  'POST /several/trash': { entries: [{ id: ':entry', marker: '1-1' }] },
+  'POST /several/restore': { entries: [{ id: ':entry', marker: '1-1' }] },
+  'POST /several/sent': { language: 'en', channel: ':channel', cells: [{ entry: ':entry', marker: 1 }], anyway: true },
   'POST /entries/:id/delete-for-good': null,
   'GET /entries/:id/history': null,
   'GET /entries/:id/history/:version': null,
@@ -196,7 +201,8 @@ onBothEngines('every address', db => {
         .replace(':type', thing.id)
         .replace(':language', 'en')
         .replace(':channel', channel.id)
-      const sent = body ? JSON.parse(JSON.stringify(body).replace(':type', thing.id)) : undefined
+      const filled = JSON.stringify(body).replace(':type', thing.id).replace(':entry', entry.id)
+      const sent = body ? JSON.parse(filled.replace(':channel', channel.id)) : undefined
       const stranger = await openBrowser(app).ask(method, path, sent)
       expect([address, stranger.status, stranger.codes]).toEqual([address, 401, ['not_signed_in']])
       const { status, codes } = await without[needs === 'own' || needs === 'mine' ? 'people' : needs].ask(

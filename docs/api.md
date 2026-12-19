@@ -454,6 +454,15 @@ Puts an entry in the trash, where it stays for 30 days.
 - **For:** Those who may change entries of that type.
 - **Gives:** nothing (204)
 
+#### `POST /entries/{id}/duplicate`
+
+Adds a copy of an entry, in every language, with its links and files. Its log, history and sends stay with the original. Sending the same "once" again doesn't add another.
+
+- **For:** Those who may change entries of that type.
+- **Takes:** an object
+  - `once`: a UUID, optional. Made up by you. Sending the same one again adds nothing.
+- **Gives:** [Entry](#entry) (201)
+
 #### `POST /entries/{id}/restore`
 
 Takes an entry out of the trash.
@@ -762,6 +771,63 @@ What falls on some days: the dates of types on the calendar, and what is planned
   - `from`: text. The first day.
   - `to`: text. The last day, at most 61 days after the first.
 - **Gives:** [Calendar](#calendar) (200)
+
+### At /several
+
+#### `POST /several/change`
+
+Changes the same fields of several entries, each as if alone, and says which stayed as they were and why.
+
+- **For:** Those who may change entries of that type.
+- **Takes:** an object
+  - `entries`: a list of objects. Up to 100 entries.
+    - `id`: text. The ID of an entry.
+    - `marker`: text. From your copy of it. It stays as it is if someone changed it since.
+  - `language`: text of up to 40 characters, optional. The code of a language, such as "fr". The one the type is first written in if left out.
+  - `values`: an object with anything under each name, optional. Values by the key of their field, as for one entry. null empties one.
+  - `add`: an object with a list of text of up to 200 characters under each name, optional. What to add to fields that hold a list, by the key of the field: tags, choices, or the IDs of entries.
+  - `remove`: an object with a list of text of up to 200 characters under each name, optional. What to take out of fields that hold a list.
+- **Gives:** [Outcome](#outcome) (200)
+
+#### `POST /several/trash`
+
+Puts several entries in the trash, and says which stayed out and why.
+
+- **For:** Those who may change entries of that type.
+- **Takes:** an object
+  - `entries`: a list of objects. Up to 100 entries.
+    - `id`: text. The ID of an entry.
+    - `marker`: text. From your copy of it. It stays as it is if someone changed it since.
+  - `language`: text of up to 40 characters, optional. The code of a language, such as "fr". The one the type is first written in if left out.
+- **Gives:** [Outcome](#outcome) (200)
+
+#### `POST /several/restore`
+
+Takes several entries out of the trash, and says which stayed in and why.
+
+- **For:** Those who may change entries of that type.
+- **Takes:** an object
+  - `entries`: a list of objects. Up to 100 entries.
+    - `id`: text. The ID of an entry.
+    - `marker`: text. From your copy of it. It stays as it is if someone changed it since.
+  - `language`: text of up to 40 characters, optional. The code of a language, such as "fr". The one the type is first written in if left out.
+- **Gives:** [Outcome](#outcome) (200)
+
+#### `POST /several/sent`
+
+Records that the same cell of several entries went out, each with its own copy, and says which were not recorded and why.
+
+- **For:** Those who may see entries of that type, with the permission "send".
+- **Takes:** an object
+  - `language`: text of up to 40 characters. The code of the language of the cells.
+  - `channel`: text. The ID of a channel.
+  - `cells`: a list of objects. Up to 100 cells, one of each entry.
+    - `entry`: text. The ID of an entry.
+    - `marker`: a whole number. Of its cell, from its grid. 0 for one that nobody has changed yet.
+  - `at`: text of up to 40 characters, optional. When it went out, as a moment with its offset, such as 2026-12-16T09:00:00+01:00. Now if left out.
+  - `note`: text of up to 2,000 characters, optional.
+  - `anyway`: true or false, optional, usually `false`. Records them even when required fields are empty, which each remembers.
+- **Gives:** [Outcome](#outcome) (200)
 
 ### At /files
 
@@ -1369,6 +1435,13 @@ It is one of `"text"`, `"long_text"`, `"rich_text"`, `"number"`, `"toggle"`, `"d
 - `others`: a list of [Person](#person).
 - `marker`: text. Of the entry now.
 
+### Outcome
+
+- `done`: a list of text. The entries that changed, or already were as asked.
+- `failed`: a list of objects. Those that stayed as they were, and why. Each is as it would have been for that entry alone.
+  - `id`: text.
+  - `problems`: a list of [Problem](#problem).
+
 ### Person
 
 - `id`: text.
@@ -1386,15 +1459,18 @@ It is one of `"text"`, `"long_text"`, `"rich_text"`, `"number"`, `"toggle"`, `"d
   - `markdown`: true or false. Formatted text, as Markdown.
   - `text`: text.
 
+### Problem
+
+- `code`: [ErrorCode](#errorcode).
+- `message`: text. A plain sentence for people.
+- `field`: text, optional. Where the problem is, such as "fields.2.name".
+- `least`: a number, optional.
+- `most`: a number, optional.
+- `minutes`: a number, optional. How long to wait.
+
 ### Problems
 
-- `errors`: a list of objects.
-  - `code`: [ErrorCode](#errorcode).
-  - `message`: text. A plain sentence for people.
-  - `field`: text, optional. Where the problem is, such as "fields.2.name".
-  - `least`: a number, optional.
-  - `most`: a number, optional.
-  - `minutes`: a number, optional. How long to wait.
+- `errors`: a list of [Problem](#problem).
 
 ### RecentChange
 

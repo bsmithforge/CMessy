@@ -4,7 +4,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import { most } from '../../shared/types.ts'
 import { emptyShape, mostOf } from '../../shared/views.ts'
-import { editEntry, linkedFrom, makeEntry, oneEntry } from '../actions/entries.ts'
+import { duplicate, editEntry, linkedFrom, makeEntry, oneEntry } from '../actions/entries.ts'
 import { entriesOf, extraParts, searchEntries, valuesOf } from '../actions/find.ts'
 import { historyOf, oneVersion, restoreVersion } from '../actions/history.ts'
 import { leave, stayIn } from '../actions/openings.ts'
@@ -65,7 +65,7 @@ const changeShape = z.strictObject({
 /** Says where a page of a shaped list goes on, so it has to hold a value for everything it is sorted by. */
 const after = z.string().max(4000).default('').describe('The "next" of the page before')
 const text = z.string().trim().max(mostOf.words).default('').describe('Words to look for')
-const language = z
+export const language = z
   .string()
   .max(40)
   .optional()
@@ -110,6 +110,7 @@ const valuesQuery = z.strictObject({
   language,
 })
 const restoreShape = z.strictObject({ marker: entryMarker })
+const duplicateShape = z.strictObject({ once })
 const languageQuery = z.strictObject({ language })
 
 export function entryRoutes(tools: Tools) {
@@ -175,6 +176,16 @@ export function entryRoutes(tools: Tools) {
         const body = await readBody(c, changeShape)
         return c.json(await editEntry(tools, c.get('person'), c.req.param('id'), { ...body, language }))
       },
+    )
+    .post(
+      '/entries/:id/duplicate',
+      about(
+        'edit',
+        `Adds a copy of an entry, in every language, with its links and files. Its log, history and sends stay with the original. Sending the same "once" again doesn't add another.`,
+        { body: duplicateShape, gives: entry, isNew: true },
+      ),
+      async c =>
+        c.json(await duplicate(tools, c.get('person'), c.req.param('id'), await readBody(c, duplicateShape)), 201),
     )
     .delete('/entries/:id', about('edit', 'Puts an entry in the trash, where it stays for 30 days.'), async c => {
       await trash(tools, c.get('person'), c.req.param('id'))

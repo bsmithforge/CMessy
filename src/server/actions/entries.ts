@@ -12,10 +12,11 @@ import {
   type Values,
 } from '../../shared/entries.ts'
 import { type Problem, Refused } from '../../shared/errors.ts'
+import { findOption } from '../../shared/fields/choice.ts'
 import { isEmpty } from '../../shared/fields/index.ts'
 import { startValue } from '../../shared/fields/start.ts'
 import type { FileInfo } from '../../shared/files.ts'
-import { freeKey, isEntryKey, makeKey } from '../../shared/keys.ts'
+import { freeKey, isEntryKey, makeKey, plain } from '../../shared/keys.ts'
 import { same } from '../../shared/same.ts'
 import { levelFor, notFound, type Person } from '../access.ts'
 import { record } from '../data/activity.ts'
@@ -23,6 +24,7 @@ import { save } from '../data/database.ts'
 import {
   addEntry,
   changeEntry,
+  copyEntry,
   findEntry,
   findOnce,
   type Held,
@@ -259,6 +261,35 @@ export async function makeEntry(
   })
 }
 
+/** A copy of an entry, to start another like it. Its log, history and sends stay with the original. */
+export async function duplicate(
+  { db }: Tools,
+  person: Person,
+  id: string,
+  { once }: { once?: string | undefined },
+): Promise<Entry> {
+  return save(db, async db => {
+    const { entry, type } = await openEntry(db, person, id, 'edit')
+    if (entry.trashed) throw inTrash()
+    const earlier = once && (await findOnce(db, person.brand.id, once, person.id))
+    if (earlier) return oneEntry({ db }, person, earlier)
+    const key = await chooseKey(db, type, undefined, entry.title, undefined, [])
+    const made = await copyEntry(db, person.brand.id, id, { key, by: person.id, once })
+    // Its running fields start from what they say now, as those of a new entry do.
+    const at = new Date().toISOString()
+    const first = [...type.fields, ...entry.extra]
+      .filter(each => each.running)
+      .map(field => ({ field, ...saidIn(entry, field.id) }))
+      .filter(each => each.value !== undefined || each.links.length || each.files.length)
+      .map(each => ({ ...each, entry: made, at, day: null, text: '', by: person.id, on: at }))
+    await addItems(db, person.brand.id, first)
+    await addRevision(db, person.brand.id, { entry: made, number: 1, kind: 'added', by: person.id })
+    const about = { brand: person.brand.id, user: person.id, subject: made, details: { type: type.id, from: id } }
+    await record(db, { action: 'entry_added', ...about })
+    return oneEntry({ db }, person, made)
+  })
+}
+
 /** What a running field says, without its history. */
 const saidIn = ({ shared, extra, links, files }: Pick<Writing, 'shared' | 'extra' | 'links' | 'files'>, id: string) => {
   const value = shared[id] ?? extra.find(each => each.id === id)?.value
@@ -271,41 +302,91 @@ const isOver = (person: Person, by: string, at: string) =>
 /** Whether someone starts to change an entry, instead of going on with it. */
 export const startsSession = ({ changed }: StoredEntry, person: Person) => isOver(person, changed.by.id, changed.at)
 
-export async function editEntry(
-  { db }: Tools,
-  person: Person,
-  id: string,
-  { marker, asides = [], language, ...input }: EntryInput & { marker: string; asides?: Aside[]; language?: Asked },
-): Promise<Entry> {
-  return save(db, async db => {
-    const { entry, type, at } = await openToChange(db, person, id, marker, language)
-    const isFirst = at.key === mainLanguage
-    const { change, problems } = await checkValues(db, person, type, input, entry, at)
-    const newSession = startsSession(entry, person)
-    const follows = entry.keyFollows && !newSession && input.key === undefined
-    const title = titleOf(type, change)
-    // The key is made from what it is called in the language it was first written in.
-    const renamed = isFirst && follows && title !== entry.title
-    const key =
-      renamed || input.key !== undefined ? await chooseKey(db, type, input.key, title, entry, problems) : entry.key
-    refuse(problems)
+export interface ChangeInput extends EntryInput {
+  marker: string
+  asides?: Aside[]
+  language?: Asked
+  /** What to add to fields that hold a list, and take out of them, by the key of the field. */
+  add?: Record<string, string[]>
+  remove?: Record<string, string[]>
+}
 
-    const keyFollows = isFirst ? follows : entry.keyFollows && input.key === undefined
-    const isChanged = await saveChange(db, person, type, entry, { ...change, key, keyFollows }, { at })
-    await putAside(db, person, type, entry, asides, at)
-    // Writing is saved every few seconds, so it is only recorded once for each session.
-    const about = { brand: person.brand.id, user: person.id, subject: id, details: { type: type.id } }
-    if (isChanged && newSession) await record(db, { action: 'entry_changed', ...about })
-    return oneEntry({ db }, person, id, language)
+export async function editEntry({ db }: Tools, person: Person, id: string, input: ChangeInput): Promise<Entry> {
+  return save(db, async db => {
+    await changeOne(db, person, id, input)
+    return oneEntry({ db }, person, id, input.language)
   })
 }
 
-const changed = () => new Refused({ code: 'changed', message: 'This has changed since you opened it.' })
+/** Changes an entry, inside a save. */
+export async function changeOne(
+  db: Db,
+  person: Person,
+  id: string,
+  { marker, asides = [], language, add = {}, remove = {}, ...input }: ChangeInput,
+) {
+  const { entry, type, at } = await openToChange(db, person, id, marker, language)
+  const isFirst = at.key === mainLanguage
+  const lists = listsIn(type, entry, input.values, { add, remove })
+  const values = { ...input.values, ...lists.values }
+  const { change, problems } = await checkValues(db, person, type, { ...input, values }, entry, at)
+  problems.unshift(...lists.problems)
+  const newSession = startsSession(entry, person)
+  const follows = entry.keyFollows && !newSession && input.key === undefined
+  const title = titleOf(type, change)
+  // The key is made from what it is called in the language it was first written in.
+  const renamed = isFirst && follows && title !== entry.title
+  const key =
+    renamed || input.key !== undefined ? await chooseKey(db, type, input.key, title, entry, problems) : entry.key
+  refuse(problems)
+
+  const keyFollows = isFirst ? follows : entry.keyFollows && input.key === undefined
+  const isChanged = await saveChange(db, person, type, entry, { ...change, key, keyFollows }, { at })
+  await putAside(db, person, type, entry, asides, at)
+  // Writing is saved every few seconds, so it is only recorded once for each session.
+  const about = { brand: person.brand.id, user: person.id, subject: id, details: { type: type.id } }
+  if (isChanged && newSession) await record(db, { action: 'entry_changed', ...about })
+}
+
+const listKinds = new Set(['tags', 'choices', 'link'])
+
+/** What fields that hold a list become, with what is added to them and without what is taken out. */
+function listsIn(
+  type: StoredType,
+  entry: StoredEntry,
+  given: Record<string, unknown>,
+  { add, remove }: { add: Record<string, string[]>; remove: Record<string, string[]> },
+) {
+  const values: Record<string, unknown> = {}
+  const problems: Problem[] = []
+  for (const name of new Set([...Object.keys(add), ...Object.keys(remove)])) {
+    const at = `values.${name}`
+    const field = type.fields.find(each => !each.hidden && (each.id === name || each.key === name))
+    if (!field) problems.push({ code: 'unknown_name', field: at, message: `There is no field called "${name}".` })
+    else if (!listKinds.has(field.kind) || (field.kind === 'link' && !field.many))
+      problems.push({ code: 'invalid_value', field: at, message: `"${field.name}" doesn't hold a list.` })
+    else if (field.id in given || field.key in given || field.key in values)
+      problems.push({ code: 'invalid_value', field: at, message: 'This field is there twice.' })
+    else {
+      // Choices can be given by name, and tags differ only in capitals and accents.
+      const sameAs = (a: string) => (b: string) =>
+        field.kind === 'tags' ? plain(a) === plain(b) : a === b || findOption(field, a)?.id === b
+      const had = (storedValue(field, entry) as string[] | undefined) ?? []
+      const kept = had.filter(each => !(remove[name] ?? []).some(gone => sameAs(gone)(each)))
+      const added = (add[name] ?? []).filter(each => !kept.some(sameAs(each)))
+      values[field.key] = [...kept, ...added]
+    }
+  }
+  return { values, problems }
+}
+
+export const changed = () => new Refused({ code: 'changed', message: 'This has changed since you opened it.' })
+const inTrash = () => new Refused({ code: 'in_trash', message: 'This is in the trash. Restore it first.' })
 
 /** Opens an entry, if it is still what this person has in front of them. */
 export async function openToChange(db: Db, person: Person, id: string, marker: string, asked?: Asked) {
   const opened = await openEntry(db, person, id, 'edit', asked)
-  if (opened.entry.trashed) throw new Refused({ code: 'in_trash', message: 'This is in the trash. Restore it first.' })
+  if (opened.entry.trashed) throw inTrash()
   if (marker !== markerOf(opened.entry)) throw changed()
   return opened
 }
