@@ -457,7 +457,9 @@ How it works:
 - One full day filled what comes next.
 - The year was given for some days and not others.
 
-Removing the field that says where something is took the whole date off the calendar; now only the place goes. Two tests of older installs failed on GitHub, because they didn't undo the calendar's update; they do now.
+Removing the field that says where something is took the whole date off the calendar; now only the place goes. Two tests of older installs failed on GitHub, because they didn't undo the calendar's update; they do now. To send first took 140 ms on PostgreSQL, because it worked out the day for each of 3,334 cells; it works it out once now.
+
+The security review found no flaw. It noted two smaller things, both fixed. Someone who may not change types could see, in a type's dates, the ID of a field that was removed, and so learn that there was one. To send counted only the first 1,000 plans before leaving out the ones a person can't see, so it could show too few.
 
 Measured on 19 December 2026, on the same laptop, as in step 3. The 10,000 songs now each have a day that comes every year, and the 20,000 places a day that comes once:
 
@@ -465,9 +467,9 @@ Measured on 19 December 2026, on the same laptop, as in step 3. The 10,000 songs
 |---|---|---|---|
 | A month of the calendar | 49 ms | 46 ms | 150 ms |
 | Six weeks of the calendar, years ago | 51 ms | 44 ms | 150 ms |
-| To send | 39 ms | 50 ms | 150 ms |
-| Slowest list | 97 ms | 102 ms | 150 ms |
-| Slowest search | 199 ms | 214 ms | 600 ms |
+| To send, among 3,334 planned cells | 7 ms | 22 ms | 150 ms |
+| Slowest list | 92 ms | 107 ms | 150 ms |
+| Slowest search | 200 ms | 213 ms | 600 ms |
 
 Measured the same way on `main` and on this step, the first visit grew from 227.5 KB to 228.4 KB, mostly the new words, which come with the first page. The home screen grew by 0.4 KB. The calendar and To send load by themselves, about 5 KB, only for those who have them. The limit was 275 KB and the home screen was at 274.0 KB, so it is now 285 KB, as the spec says.
 

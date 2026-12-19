@@ -105,20 +105,14 @@ export async function datesIn(db: Database, brand: string, rules: DateRule[], fr
 }
 
 /** What is planned on these days, in the place's time zone, and not on hold or not. Removed channels are left out. */
-/** Up to "most", when it is given, the first by day. */
-export async function plansIn(db: Database, brand: string, types: string[], from: string, to: string, most?: number) {
-  if (types.length === 0) return []
-  return db
+/** What is planned on channels that weren't removed, for entries that aren't in the trash. */
+const plannedCells = (db: Database, brand: string, types: string[], from: string, to: string) =>
+  db
     .selectFrom('releases')
     .innerJoin('entries', 'entries.id', 'releases.entry_id')
-    .innerJoin('versions as main', join =>
-      join.onRef('main.entry_id', '=', 'entries.id').on('main.language', '=', mainLanguage),
-    )
-    .innerJoin('types', 'types.id', 'entries.type_id')
     .innerJoin('channels', 'channels.id', 'releases.channel_id')
     .select(['releases.entry_id as entry', 'entries.type_id as type', 'releases.language'])
     .select(['releases.channel_id as channel', 'releases.planned_on', 'releases.planned_at', 'releases.hold'])
-    .select(sql<string>`coalesce(${sql.ref('main.values')} ->> types.title_field, '')`.as('title'))
     .where('releases.brand_id', '=', brand)
     .where('entries.type_id', 'in', types)
     .where('entries.trashed_at', 'is', null)
@@ -126,8 +120,38 @@ export async function plansIn(db: Database, brand: string, types: string[], from
     .where('releases.going', '=', 1)
     .where('releases.planned_on', '>=', from)
     .where('releases.planned_on', '<=', to)
-    .$if(most !== undefined, query => query.orderBy('releases.planned_on').limit(most!))
+
+export async function plansIn(db: Database, brand: string, types: string[], from: string, to: string) {
+  if (types.length === 0) return []
+  return plannedCells(db, brand, types, from, to)
+    .innerJoin('versions as main', join =>
+      join.onRef('main.entry_id', '=', 'entries.id').on('main.language', '=', mainLanguage),
+    )
+    .innerJoin('types', 'types.id', 'entries.type_id')
+    .select(sql<string>`coalesce(${sql.ref('main.values')} ->> types.title_field, '')`.as('title'))
     .execute()
+}
+
+/** Everything planned, without the names of the entries, which only a few of them need. */
+export async function allPlanned(db: Database, brand: string, types: string[]) {
+  if (types.length === 0) return []
+  return plannedCells(db, brand, types, '0000-01-01', '9999-12-31').execute()
+}
+
+/** The names of some entries, in the language their type was written in first. */
+export async function titlesIn(db: Database, brand: string, entries: string[]) {
+  if (entries.length === 0) return new Map<string, string>()
+  const rows = await db
+    .selectFrom('versions as main')
+    .innerJoin('entries', 'entries.id', 'main.entry_id')
+    .innerJoin('types', 'types.id', 'entries.type_id')
+    .select('entries.id')
+    .select(sql<string>`coalesce(${sql.ref('main.values')} ->> types.title_field, '')`.as('title'))
+    .where('entries.brand_id', '=', brand)
+    .where('main.language', '=', mainLanguage)
+    .where('entries.id', 'in', entries)
+    .execute()
+  return new Map(rows.map(each => [each.id, each.title]))
 }
 
 /** Everything that went out between two moments. Removed channels are left out. */

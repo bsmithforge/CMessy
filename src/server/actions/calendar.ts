@@ -14,9 +14,9 @@ import {
 } from '../../shared/calendar.ts'
 import { type Problem, Refused } from '../../shared/errors.ts'
 import { isDay, type Moment } from '../../shared/fields/date.ts'
-import { isDue, takes } from '../../shared/sending.ts'
+import { dueBy, takes } from '../../shared/sending.ts'
 import { levelFor, type Person } from '../access.ts'
-import { datesIn, plansIn, sendsIn } from '../data/calendar.ts'
+import { allPlanned, datesIn, plansIn, sendsIn, titlesIn } from '../data/calendar.ts'
 import { listChannels } from '../data/sending.ts'
 import { listTypes, type StoredField, type StoredType } from '../data/types.ts'
 import type { Tools } from '../tools.ts'
@@ -174,29 +174,36 @@ export async function calendarOf({ db }: Tools, person: Person, from: string, to
 export async function toSendOf({ db }: Tools, person: Person, limit: number): Promise<ToSend> {
   const types = (await listTypes(db, person.brand.id)).filter(each => levelFor(person, each.id) !== 'none')
   const cells = await cellsOf(db, person, types)
-  const plans = await plansIn(db, person.brand.id, cells.sending, '0000-01-01', '9999-12-31', mostItems)
-  const items = plans
+  // All of them, since some are left out below and the others are counted. Only those that are shown need a name.
+  const items = (await allPlanned(db, person.brand.id, cells.sending))
     .flatMap(each => cells.planned(each) ?? [])
     .toSorted(
-      (a, b) => Number(!a.due) - Number(!b.due) || whenOf(a).localeCompare(whenOf(b)) || a.title.localeCompare(b.title),
+      (a, b) => Number(!a.due) - Number(!b.due) || whenOf(a).localeCompare(whenOf(b)) || a.entry.localeCompare(b.entry),
     )
-  return { items: items.slice(0, limit), more: Math.max(items.length - limit, 0) }
+  const shown = items.slice(0, limit)
+  const titles = await titlesIn(db, person.brand.id, [...new Set(shown.map(each => each.entry))])
+  return {
+    items: shown.map(each => ({ ...each, title: titles.get(each.entry) ?? '' })),
+    more: Math.max(items.length - limit, 0),
+  }
 }
+
+type Planned = Awaited<ReturnType<typeof allPlanned>>[number]
 
 /** The cells of entries that the grid of each shows, for the types that send. */
 async function cellsOf(db: Tools['db'], person: Person, types: StoredType[]) {
   const byId = new Map(types.map(each => [each.id, each]))
   const sending = types.filter(each => each.sending).map(each => each.id)
-  const channels = sending.length ? await listChannels(db, person.brand.id) : []
+  const channels = new Map((sending.length ? await listChannels(db, person.brand.id) : []).map(each => [each.id, each]))
+  const rows = new Map(types.map(each => [each.id, rowsOf(person, each)]))
+  const isDue = dueBy(person.brand.timeZone)
   /** The code of the cell's language, if its grid shows it. */
   const shown = ({ type, language, channel }: { type: string; language: string; channel: string }) => {
     const code = codeOf(byId.get(type)!, language)
-    const where = channels.find(each => each.id === channel)
-    return rowsOf(person, byId.get(type)!).includes(code) && where !== undefined && takes(where, code)
-      ? code
-      : undefined
+    const where = channels.get(channel)
+    return rows.get(type)!.includes(code) && where !== undefined && takes(where, code) ? code : undefined
   }
-  const planned = (plan: Awaited<ReturnType<typeof plansIn>>[number]): PlanItem | undefined => {
+  const planned = (plan: Planned & { title?: string }): PlanItem | undefined => {
     const language = shown(plan)
     if (!language) return
     const when = { day: plan.planned_on!, ...(plan.planned_at ? { at: plan.planned_at } : {}) }
@@ -204,11 +211,11 @@ async function cellsOf(db: Tools['db'], person: Person, types: StoredType[]) {
       kind: 'planned',
       entry: plan.entry,
       type: plan.type,
-      title: plan.title,
+      title: plan.title ?? '',
       channel: plan.channel,
       language,
       ...when,
-      ...(plan.hold ? { hold: true as const } : isDue(when, person.brand.timeZone) ? { due: true as const } : {}),
+      ...(plan.hold ? { hold: true as const } : isDue(when) ? { due: true as const } : {}),
     }
   }
   return { sending, shown, planned }

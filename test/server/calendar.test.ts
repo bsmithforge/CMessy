@@ -204,6 +204,8 @@ onBothEngines('the calendar', db => {
       fields: hiding(off.json, true),
     })
     expect([back.status, back.json.dates]).toEqual([200, person.dates])
+    // Someone who may not change types doesn't learn from them that a removed field is there.
+    expect((await viewer.ask('GET', `/types/${person.id}`)).json.dates).toEqual([])
     expect(said(await calendar(owner, '2026-05-01', '2026-05-31'))).toEqual([['Gold', '2026-05-20']])
     const shown = await owner.ask('PATCH', `/types/${person.id}`, {
       marker: back.json.marker,

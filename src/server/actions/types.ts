@@ -25,7 +25,7 @@ import {
 } from '../data/types.ts'
 import { moveField, placeOf, usedOptions } from '../data/values.ts'
 import type { Tools } from '../tools.ts'
-import { checkDates, type DateInput } from './calendar.ts'
+import { checkDates, type DateInput, fitted } from './calendar.ts'
 import { reprint } from './copy.ts'
 import { checkFields, type FieldInput } from './field-check.ts'
 
@@ -87,6 +87,8 @@ function show(person: Person, { fields, ...type }: StoredType, entries = 0): Ent
     fields: fields
       .filter(each => !each.hidden || can(person.access, 'types'))
       .map(each => (each.to ? { ...each, to: toTypes(each.to) } : each)),
+    // Nor do the dates of removed fields say that there are any.
+    dates: can(person.access, 'types') ? type.dates : type.dates.flatMap(each => fitted(each, fields) ?? []),
   }
 }
 
