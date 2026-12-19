@@ -3,7 +3,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { UsersIcon } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { List } from '../../shared/people.ts'
 import { type Translations, translated } from '../../shared/translations.ts'
@@ -38,7 +38,7 @@ export function ViewTabs({ type, views, language }: { type: EntryType; views: Vi
       'flex shrink-0 items-center gap-1.5 border-b-2 border-transparent px-1 pb-2 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:text-foreground focus-visible:underline aria-[current=page]:border-primary aria-[current=page]:font-medium aria-[current=page]:text-foreground',
   }
   return (
-    <nav aria-label={t('views.label')} className="flex gap-5 overflow-x-auto border-b">
+    <nav id="views" aria-label={t('views.label')} className="flex gap-5 overflow-x-auto border-b">
       <Link
         to="/t/$key"
         params={{ key: type.key }}
@@ -77,10 +77,12 @@ export function ViewActions({
   shape,
   changed,
   onReset,
+  language,
 }: {
   type: EntryType
   view: View | undefined
   shape: Shape
+  language: string | undefined
   /** Whether the list differs from the view, or from the usual list. */
   changed: boolean
   onReset: () => void
@@ -89,7 +91,9 @@ export function ViewActions({
   const navigate = useNavigate()
   const show = async (id?: string) => {
     await refreshViews()
-    await navigate({ to: '/t/$key', params: { key: type.key }, search: id ? { view: id } : {} })
+    await navigate({ to: '/t/$key', params: { key: type.key }, search: { view: id, language } })
+    // The button that was pressed is gone now, so the keyboard goes on from the tab of what is shown.
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('#views [aria-current=page]')?.focus())
   }
   if (!changed && !view?.canChange) return null
   return (
@@ -173,6 +177,8 @@ function ViewDialog({
   const { t } = useTranslation()
   const others = useOtherLanguages()
   const [open, setOpen] = useState(false)
+  // Once it is saved, the place to go on from is its tab.
+  const saved = useRef(false)
   const [shared, setShared] = useState(view?.shared ?? false)
   // Everyone gets it, so it takes more than being able to look.
   const canShare = type.level === 'edit'
@@ -181,11 +187,14 @@ function ViewDialog({
       open={open}
       onOpenChange={open => {
         setOpen(open)
+        if (open) saved.current = false
         setShared(view?.shared ?? false)
       }}
     >
       <DialogTrigger render={<Button variant="outline" size="sm" />}>{trigger}</DialogTrigger>
-      <DialogContent>
+      <DialogContent
+        finalFocus={() => (saved.current && document.querySelector<HTMLElement>('#views [aria-current=page]')) || true}
+      >
         <DialogHeader>
           <DialogTitle className="pe-8 leading-snug break-words">{title}</DialogTitle>
         </DialogHeader>
@@ -196,6 +205,7 @@ function ViewDialog({
             // An empty one is sent too, because that is how a translation is taken away.
             const translations = Object.fromEntries(others.map(code => [code, { name: rest[`name.${code}`] ?? '' }]))
             await onSend({ name, shared, translations })
+            saved.current = true
             setOpen(false)
           }}
         >

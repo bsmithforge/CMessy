@@ -14,8 +14,8 @@ import { Select } from '../parts/select.tsx'
 import { useMe } from '../screens/shell.tsx'
 import { languageName } from '../text/format.ts'
 import { Cell } from './cell.tsx'
-import { channelName, useChannels } from './channels.tsx'
 import { labelText } from './label.ts'
+import { channelName, useChannels } from './read.ts'
 
 export const gridKey = (entry: string) => ['releases', entry]
 

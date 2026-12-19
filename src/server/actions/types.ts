@@ -25,6 +25,7 @@ import {
 } from '../data/types.ts'
 import { moveField, placeOf, usedOptions } from '../data/values.ts'
 import type { Tools } from '../tools.ts'
+import { reprint } from './copy.ts'
 import { checkFields, type FieldInput } from './field-check.ts'
 
 type Db = Tools['db']
@@ -257,9 +258,18 @@ export async function editType(
 
 /** Stores a changed type, unless someone else changed it since it was read. */
 export async function saveType(db: Db, person: Person, type: StoredType) {
+  const [before] = await listTypes(db, person.brand.id, type.id)
   if (!(await changeType(db, person.brand.id, type)))
     throw new Refused({ code: 'changed', message: 'Someone else has just changed this type. Look again first.' })
+  if (before && whatGoesOut(before) !== whatGoesOut(type)) await reprint(db, type, { type: type.id })
 }
+
+/** What sends of a type are made of: which fields are shared, and where each keeps its values. And whether it sends. */
+const whatGoesOut = ({ sending, fields }: StoredType) =>
+  JSON.stringify([
+    sending,
+    fields.map(each => [each.id, each.kind, each.shared, each.hidden, Boolean(each.perLanguage)]),
+  ])
 
 /** Whoever makes a type, or makes one private, can still use it afterwards. */
 async function keepAccess(db: Db, person: Person, type: { id: string; private: boolean }): Promise<Person> {

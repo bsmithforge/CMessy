@@ -209,17 +209,6 @@ const entryParts = {
 }
 export const entry = named<Entry>()('Entry', z.strictObject(entryParts))
 const groupValue = z.union([z.string(), z.number(), z.boolean(), z.null()])
-const listedEntry = named<ListedEntry>()('ListedEntry', z.strictObject({ ...entryParts, group: groupValue.optional() }))
-export const entryList = named<EntryList>()(
-  'EntryList',
-  z.strictObject({
-    items: z.array(listedEntry),
-    next: text.nullable(),
-    groups: z.array(z.strictObject({ value: groupValue, entries: count })),
-    total: count.optional().describe('Only with the first page'),
-    linked: z.array(linked).describe('What the conditions link to'),
-  }),
-)
 export const searchResult = named<SearchResult>()(
   'Found',
   z.strictObject({
@@ -536,6 +525,24 @@ export const grid = named<Grid>()(
   z.strictObject({
     channels: z.array(id).describe('The channels this entry shows, in order'),
     releases: z.array(release).describe('The cells that someone changed. Any other is going, with nothing planned'),
+  }),
+)
+const listedEntry = named<ListedEntry>()(
+  'ListedEntry',
+  z.strictObject({
+    ...entryParts,
+    group: groupValue.optional(),
+    grid: grid.optional().describe('Where it goes. Only for types with Sending'),
+  }),
+)
+export const entryList = named<EntryList>()(
+  'EntryList',
+  z.strictObject({
+    items: z.array(listedEntry),
+    next: text.nullable(),
+    groups: z.array(z.strictObject({ value: groupValue, entries: count })),
+    total: count.optional().describe('Only with the first page'),
+    linked: z.array(linked).describe('What the conditions link to'),
   }),
 )
 const states = [

@@ -30,7 +30,7 @@ export function Table({ type, parts, shape, onSort, items, groups, label, langua
   const cell = useCell(type)
   const groupName = useGroupName(parts, shape, cell)
   const title = parts.find(each => each.title)!
-  const columns = (shape.columns ?? startingColumns(type)).flatMap(ref => findPart(parts, ref) ?? [])
+  const columns = (shape.columns ?? startingColumns(type, parts, language)).flatMap(ref => findPart(parts, ref) ?? [])
   const all = [title, ...columns]
 
   const sections: { value: GroupValue | undefined; items: ListedEntry[] }[] = []
@@ -104,7 +104,10 @@ export function Table({ type, parts, shape, onSort, items, groups, label, langua
                     >
                       {text && (
                         <Fragment>
-                          <span className="sr-only sm:hidden">{t('list.nameOf', { name: part.name })} </span>
+                          {/* On a phone, a state says nothing without its channel. */}
+                          <span className={part.kind === 'cell' ? 'sm:hidden' : 'sr-only sm:hidden'}>
+                            {t('list.nameOf', { name: part.name })}{' '}
+                          </span>
                           {text}
                         </Fragment>
                       )}
@@ -153,6 +156,8 @@ function useGroupName(parts: Named[], { group }: Shape, cell: ReturnType<typeof 
   const part = group && findPart(parts, group.field)
   return (value: GroupValue, first: ListedEntry): ReactNode => {
     if (!part) return String(value)
+    if (part.kind === 'cell')
+      return value === null ? t('sending.notThere', { name: part.channel }) : t(`sending.states.${value as 'due'}`)
     if (value === null) return t(part.kind === 'last' ? 'log.nothingYet' : 'list.nothing', { name: part.name })
     switch (part.kind) {
       case 'toggle':

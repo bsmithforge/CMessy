@@ -16,7 +16,7 @@ import { SwitchRow } from '../parts/switch-row.tsx'
 import { Textarea } from '../parts/textarea.tsx'
 import { useMe } from '../screens/shell.tsx'
 import { formatTime, languageName } from '../text/format.ts'
-import { channelName } from './channels.tsx'
+import { channelName } from './read.ts'
 import { CopyForPosting, MarkSent, SendList } from './sends.tsx'
 
 export function Cell({

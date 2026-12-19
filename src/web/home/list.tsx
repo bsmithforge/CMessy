@@ -52,8 +52,8 @@ function Entries({ type, view, wide }: { type: EntryType; view: View | undefined
   // Fields that only some entries have are never shown unless a view asks for them.
   const parts = useParts(type, view !== undefined)
   const cell = useCell(type)
-  // What it is sorted by says most about why these are the first.
-  const columns = [...new Set([...shape.sort.map(each => each.field), ...(shape.columns ?? startingColumns(type))])]
+  // What it is sorted by says most about why these are the first. Where entries go only shows when a view asks.
+  const columns = [...new Set([...shape.sort.map(each => each.field), ...(shape.columns ?? startingColumns(type, []))])]
     .flatMap(ref => findPart(parts, ref) ?? [])
     .filter(canShow)
     .slice(0, wide ? 3 : 1)
@@ -92,7 +92,13 @@ function Entries({ type, view, wide }: { type: EntryType; view: View | undefined
       ) : list.items.length ? (
         <ul>
           {list.items.map(entry => {
-            const said = columns.map(part => cell(part, entry)).filter(Boolean)
+            const said = columns
+              .map(part => {
+                const text = cell(part, entry)
+                // A state says nothing without where it is about.
+                return text && part.kind === 'cell' ? `${t('list.nameOf', { name: part.name })} ${text}` : text
+              })
+              .filter(Boolean)
             return (
               <li key={entry.id} data-slot="line" className={line}>
                 <Link to="/entries/$id" params={{ id: entry.id }} className={lead}>

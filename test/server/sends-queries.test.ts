@@ -1,9 +1,10 @@
-// The grid of an entry takes the same number of queries with one send as with many sends.
+// The grid of an entry, and a list of entries with their grids, take as many queries with many sends as with few.
 
 import { DatabaseSync } from 'node:sqlite'
 import { expect, test } from 'vitest'
 import { connect, update } from '../../src/server/data/database.ts'
 import { NodeSqliteDialect } from '../../src/server/data/sqlite.ts'
+import { cellPart } from '../../src/shared/views.ts'
 import { changeType, makeChannel } from './channels-tools.ts'
 import { setUp } from './sends-tools.ts'
 
@@ -53,5 +54,43 @@ test('GET /entries/:id/releases does not depend on the number of sends, language
     }
   expect((await world.gridOf(owner, entry.id)).releases).toHaveLength(24)
   expect(await grid()).toBe(few)
+  console.info(JSON.stringify({ few }))
+})
+
+test('GET /entries of a type that sends does not depend on the number of entries, sends or cells asked about', async () => {
+  const sqlite = new Counting(':memory:')
+  const db = connect(new NodeSqliteDialect(sqlite))
+  await update(db)
+  const world = await setUp(db)
+  const { owner, article, make, write, mark, plan, blog, social } = world
+  const add = async (count: number) => {
+    for (let i = 0; i < count; i++) {
+      const entry = await make({ name: `Post ${i}`, code: 'C' })
+      await write(entry.id, { name: `Billet ${i}`, code: 'CF' }, 'fr')
+      await mark(entry.id, 'en', blog.id)
+      await plan(owner, entry.id, 'fr', social.id, { planned: '2030-01-01' })
+    }
+  }
+  const shape = {
+    match: 'all',
+    conditions: [
+      { field: cellPart(social.id, 'fr'), is: 'next_days', value: 7 },
+      { field: cellPart(blog.id, 'en'), is: 'none_of', value: ['due'] },
+    ],
+    sort: [{ field: cellPart(social.id, 'fr') }],
+    group: { field: cellPart(blog.id, 'en') },
+    columns: null,
+  }
+  const list = async (language = '') => {
+    sqlite.asked = []
+    const query = encodeURIComponent(JSON.stringify(shape))
+    expect((await owner.ask('GET', `/entries?type=${article.id}&shape=${query}${language}`)).status).toBe(200)
+    expect((await owner.ask('GET', `/entries?type=${article.id}${language}`)).status).toBe(200)
+    return sqlite.asked.filter(each => !/^(begin|commit|rollback)/i.test(each)).length
+  }
+  await add(2)
+  const few = [await list(), await list('&language=fr')]
+  await add(30)
+  expect([await list(), await list('&language=fr')]).toEqual(few)
   console.info(JSON.stringify({ few }))
 })

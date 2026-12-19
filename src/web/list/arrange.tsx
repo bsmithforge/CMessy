@@ -15,9 +15,11 @@ interface Props {
   onChange: (change: Partial<Shape>) => void
 }
 
-/** How people call the two directions, which depends on what is sorted. */
-const directionsOf = (kind: PartKind) => {
+/** How people call the two directions, which depends on what is sorted. A cell is grouped by what it says. */
+const directionsOf = (kind: PartKind, grouping: boolean) => {
   switch (kind) {
+    case 'cell':
+      return grouping ? 'states' : 'plans'
     case 'number':
       return 'numbers'
     case 'date':
@@ -35,11 +37,21 @@ const directionsOf = (kind: PartKind) => {
   }
 }
 
-function Direction({ parts, order, onChange }: { parts: Named[]; order: Order; onChange: (order: Order) => void }) {
+function Direction({
+  parts,
+  order,
+  onChange,
+  grouping = false,
+}: {
+  parts: Named[]
+  order: Order
+  onChange: (order: Order) => void
+  grouping?: boolean
+}) {
   const { t } = useTranslation()
   const part = findPart(parts, order.field)
   if (!part) return null
-  const words = directionsOf(part.kind)
+  const words = directionsOf(part.kind, grouping)
   return (
     <Select
       className="sm:w-48"
@@ -114,14 +126,20 @@ export function GroupPanel({ parts, shape: { group }, onChange }: Props) {
         label={t('list.groupBy')}
         none={t('list.noGroups')}
       />
-      {group && <Direction parts={parts} order={group} onChange={group => onChange({ group })} />}
+      {group && <Direction parts={parts} order={group} onChange={group => onChange({ group })} grouping />}
     </div>
   )
 }
 
-export function ColumnPanel({ parts, shape, onChange, type }: Props & { type: EntryType }) {
+export function ColumnPanel({
+  parts,
+  shape,
+  onChange,
+  type,
+  language,
+}: Props & { type: EntryType; language: string | undefined }) {
   const { t } = useTranslation()
-  const shown = shape.columns ?? startingColumns(type)
+  const shown = shape.columns ?? startingColumns(type, parts, language)
   const usable = parts.filter(canShow)
   return (
     <fieldset className="flex flex-col gap-3">

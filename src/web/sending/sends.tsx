@@ -18,7 +18,7 @@ import { Textarea } from '../parts/textarea.tsx'
 import { useMe } from '../screens/shell.tsx'
 import { formatMoment, formatTime } from '../text/format.ts'
 import { Formatted } from '../write/formatted.tsx'
-import { channelName } from './channels.tsx'
+import { channelName } from './read.ts'
 
 interface Cell {
   entry: string

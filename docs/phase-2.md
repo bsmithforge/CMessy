@@ -1,6 +1,6 @@
 # Phase 2 plan: dates and sending
 
-**Started 17 December 2026.** Phase 1 is finished. Step 1 is done, and the steps after it may still change.
+**Started 17 December 2026.** Phase 1 is finished. Steps 1 to 6 are done, and the steps after them may still change.
 
 This turns the parts of [SPEC.md](../SPEC.md) about languages, sending and dates into steps we can build. Like [phase 1](phase-1.md), it says what comes first, in what order, and how we know each part is finished.
 
@@ -387,11 +387,50 @@ Left for later steps:
 - **Phase 3:** pictures in copied text point to PocketOrganizer, which only those signed in can open. Public addresses for files that went out come with websites that read from it.
 - **Later:** the Shared setting deciding what someone sees of a linked entry they can't open. They still see that it is private, as before.
 
-### 6. Sending in lists
+### 6. Sending in lists (done)
 
 The grid in each row, and filtering, sorting and grouping by it.
 
 **Done when** "planned this week on LinkedIn, in French" takes a few clicks, and can be saved as a view.
+
+How it works:
+
+- **Each cell of the grid can be a column.** A list of a type that sends starts with a column for each of its channels, in the language the list is shown in, and each says what that cell says in the grid. The columns of other languages can be chosen too. An entry whose grid doesn't have the channel, because it is older than the channel, says nothing there.
+- **A cell is called by its channel and language,** such as "LinkedIn, French", or only "LinkedIn" in a place with one language.
+- **Filtering by a cell** asks what it says, with the words of the grid (Due, Planned, Changed since sent, Sent, To do, No text yet, Not going), or when it is planned: on, before, after or between days, in the next or the last days, or whether anything is planned. "Planned this week on LinkedIn, in French" is "LinkedIn, French is planned in the next 7 days".
+- **Sorting by a cell** puts the soonest plan first. A day without a time comes before the times of that day, and nothing planned comes last.
+- **Grouping by a cell** puts together what says the same, in the order of the label, with the entries whose grid doesn't have the channel last.
+- **Each cell keeps what its sends come to:** how many, when the last went out, and a fingerprint of what it would send now beside that of the last send. That is worked out again when an entry is saved, a running field gets a value, a field of an entry's own joins its type, a channel's own text changes, or which fields are shared changes. Lists and the grid both read it, so they never disagree, and a list doesn't work it out for each entry.
+- **The API:** a shape takes a cell as `channel:<channel ID>:<language code>`, and each entry of a list of a type that sends has its grid.
+
+**Result:** it holds. In a real browser, someone opened a list of posts in French and found what goes out on LinkedIn in French in the next 7 days, in seven clicks and one number, then saved it as a view. They did the same by keyboard, and sorted and grouped by a channel on a wide screen, on a phone and in dark mode. Four new tests in the browser do the same. On both engines, 15 new tests of the rules pass. One checks, for every state, that a list finds what the grid says, and one counts queries: a list of 32 entries takes as many as a list of 2. GitHub runs every test, on Node 24 and 26, on a real PostgreSQL 18, in a browser and in the container, before this reaches `main`. Each new rule was broken on purpose, 14 times, and a test noticed each break. The tests found no fault in the rules. The walk through the lists found four things, all fixed: saving a view went back to the first language, "is planned in the next" was cut off, on a phone a state didn't say which channel it was about, and grouping by a channel offered "First option first". It also found the focus lost after saving a view, and a group called "Doesn't go to Newsletter, English", both fixed. Two browser tests of channels failed when the new ones ran before them, because a channel can only be removed, never deleted. The new tests are now in a file that runs after them. Measured the same way on `main` and on this step, the first visit grew from 227.3 KB to 227.5 KB, and the home screen stays at 274.0 KB of its 275 KB limit. Those figures are higher than the ones given for step 5, which were measured another way and can't be compared with them.
+
+Measured on 18 December 2026, on the same laptop, as in step 3. The 10,000 songs now go to two channels, in English and French:
+
+| | SQLite | PostgreSQL | Limit |
+|---|---|---|---|
+| Slowest list | 87 ms | 101 ms | 150 ms |
+| Slowest list by a channel | 39 ms | 40 ms | 150 ms |
+| Slowest search | 195 ms | 205 ms | 600 ms |
+
+Decisions made along the way:
+
+- **A cell names its language,** rather than taking the one the list is shown in, so that a view keeps "in French" whatever language it is opened in. The columns a list starts with do follow the language it is shown in.
+- **"This week" is "in the next 7 days",** with the tests every day has, rather than a new test for calendar weeks.
+- **What a cell says is one filter,** with the same words and order as the grid, rather than one for going, one for planned and one for sent. Something on hold says "Planned", as in the grid.
+- **"Changed since sent" is kept with the cell,** as step 5 thought it might need to be. A change that happens elsewhere, such as a linked entry or a file deleted for good, isn't a change until the entry is saved again. The grid reads the same, so it says the same as the list.
+- **Sends recorded before this step are counted once,** when the app is updated, and say they haven't changed since.
+- **Reading the channels has a file of its own,** apart from the dialog that adds one, so that lists don't load that dialog. That kept the first screen under its limit.
+- **On a phone, each state names its channel,** as in "LinkedIn, French: To do", because a phone shows no column heads. Other fields say what they are only to screen readers, since their values speak for themselves.
+- **Grouped by a cell, the order is "Due first" or "Not going first",** the order of the grid's words, rather than the "First option first" of a field with options.
+- **Saving a view keeps the language the list is shown in,** and moves the focus to the view's tab, so that someone using the keyboard goes on from there.
+- **The home screen's lists start without the cells,** because there is little room. A view chosen for the home screen can have them, and then each state names its channel there too.
+
+Left for later steps:
+
+- **Step 7:** everything sent across the place by date, which also answers "what went out last week".
+- **Later:** filtering by when something was sent, and by what is on hold.
+- **Phase 3:** the shorter addresses of the spec, such as `/entries?type=blog-post&language=fr&channel=linkedin&state=to-do`, with those for fields. Until then the API takes the same as a shape.
 
 ### 7. Calendar
 

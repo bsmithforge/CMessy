@@ -13,6 +13,7 @@ import { entriesWithExtra } from '../data/parts.ts'
 import { placeOf } from '../data/values.ts'
 import { renameInViews } from '../data/views.ts'
 import type { Tools } from '../tools.ts'
+import { reprint } from './copy.ts'
 import { checkFields } from './field-check.ts'
 import { circumstances, findType, oneType, refuse, saveType } from './types.ts'
 
@@ -84,6 +85,7 @@ export async function adoptField(
       await moveRecords(db, entry.id, extra.id, field.id)
       await moveInHistory(db, entry.id, extra.id, field.id)
     }
+    await reprint(db, { ...type, fields }, { entries: moved.map(each => each.entry.id) })
     if (field.running) await startRunning(db, brand, typeId, field)
     await renameInViews(db, typeId, { [ref]: field.id, [`log:${ref}`]: `log:${field.id}` })
     const details = { changed: ['fields'], moved: moved.length }

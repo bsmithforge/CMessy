@@ -40,6 +40,7 @@ import { listTypes, type StoredType } from '../data/types.ts'
 import { placeOf } from '../data/values.ts'
 import type { Tools } from '../tools.ts'
 import { type Aside, putAside } from './aside.ts'
+import { reprint } from './copy.ts'
 import { checkValues, type ValuesInput } from './entry-check.ts'
 import { findType } from './types.ts'
 
@@ -353,6 +354,7 @@ export async function saveChange(
 
   // The key is an address, and not part of what someone wrote.
   if (!isWritten.shared && !isWritten.own) return true
+  await reprint(db, type, { entries: [entry.id] })
   const sides: [string, StoredType, StoredEntry][] = isFirst
     ? [[mainLanguage, type, entry]]
     : [

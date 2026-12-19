@@ -5,12 +5,15 @@ import { type Problem, Refused } from '../../shared/errors.ts'
 import { inWords, rules } from '../../shared/fields/index.ts'
 import { startValue } from '../../shared/fields/start.ts'
 import { plain } from '../../shared/keys.ts'
+import { takes } from '../../shared/sending.ts'
 import type { Field } from '../../shared/types.ts'
 import {
   type Condition,
   canGroup,
   canShow,
   canSort,
+  cellOf,
+  cellStates,
   checkValue,
   type EntryList,
   type ExtraPart,
@@ -21,6 +24,7 @@ import {
   needsValue,
   type Order,
   type Part,
+  partOfCell,
   type Shape,
   testsOf,
   writtenPart,
@@ -31,13 +35,15 @@ import { nameEntries, readMany, type StoredEntry, searchTitles } from '../data/e
 import { describeFiles } from '../data/files.ts'
 import { type Around, type Asked, type Column, findEntries, findValues, findWords, otherWords } from '../data/find.ts'
 import { optionsWith } from '../data/find-parts.ts'
-import { inMain } from '../data/languages.ts'
+import { inMain, writtenBy } from '../data/languages.ts'
 import { itemsWith, lastOf } from '../data/log.ts'
 import { extrasOf, peopleOf } from '../data/parts.ts'
+import { listChannels } from '../data/sending.ts'
 import { listTypes, type StoredType } from '../data/types.ts'
 import type { Tools } from '../tools.ts'
 import { filesOf, inOther, languageIn, linksOf, otherThanFirst, partIn, seenTypes, show } from './entries.ts'
 import { type Page, readPage, writePlace, wrongPlace } from './page.ts'
+import { gridsOf, keyOf, rowsOf } from './sending.ts'
 import { findType } from './types.ts'
 
 const around = (person: Person, at = inMain): Around => {
@@ -48,6 +54,7 @@ const around = (person: Person, at = inMain): Around => {
     brand: person.brand.id,
     zone,
     today,
+    now: new Date().toISOString(),
     seen: seenTypes(person),
     languages: person.brand.languages,
     ...(language ? { language } : {}),
@@ -91,12 +98,40 @@ export async function checkShape(db: Database, person: Person, type: StoredType,
   const refs = [...shape.conditions, ...shape.sort, ...(shape.group ? [shape.group] : [])].map(each => each.field)
   const all = [...refs, ...(shape.columns ?? [])]
   const extras = all.some(each => /^(log:)?extra:/.test(each)) ? await extraParts({ db }, person, type.id) : []
+  const channels = type.sending && all.some(each => cellOf(each)) ? await listChannels(db, person.brand.id) : []
   const people = refs.some(each => isFact(each) && facts[each] === 'person')
     ? await peopleOf(db, person.brand.id, type.id)
     : []
   const byName = people.sort((a, b) => (plain(a.name) < plain(b.name) ? -1 : 1)).map(each => each.id)
 
   const find = (ref: string, at: string): { part: Part; column: Column } | undefined => {
+    const cell = cellOf(ref)
+    if (cell) {
+      const channel = channels.find(each => each.id === cell.channel && !each.removed)
+      const rows = rowsOf(person, type)
+      if (!channel || !rows.includes(cell.language) || !takes(channel, cell.language)) {
+        wrong(at, 'There is no such channel, or it takes no such language here.', 'unknown_name')
+        return undefined
+      }
+      const usual = type.channels.find(each => each.id === channel.id)
+      return {
+        part: partOfCell(cell),
+        column: {
+          kind: 'cell',
+          place: 'cell',
+          key: channel.id,
+          order: [...cellStates],
+          cell: {
+            key: keyOf(type, cell.language),
+            code: cell.language,
+            first: type.language,
+            varies: type.fields.filter(each => each.perLanguage).map(each => each.id),
+            usual: !usual ? 'none' : usual.since === null ? 'all' : { since: usual.since },
+            rows: rows.map(each => keyOf(type, each)),
+          },
+        },
+      }
+    }
     if (ref === 'entry:noted')
       return { part: { ref, kind: 'last' }, column: { kind: 'last', place: 'log', key: '', order: [] } }
     if (ref === writtenPart && type.languages) {
@@ -241,12 +276,30 @@ export async function entriesOf(
   if (!found) throw wrongPlace()
   const { rows, next, groups, total } = found
   const ids = rows.map(each => each.id)
-  const entries = await showMany(db, person, [type], await readMany(db, person.brand.id, ids, false, at), at)
+  const stored = await readMany(db, person.brand.id, ids, false, at)
+  const entries = await showMany(db, person, [type], stored, at)
+  const sending = type.sending ? await sendingOf(db, person, type, stored) : undefined
   const items = rows.flatMap(({ id, group }) => {
     const entry = entries.find(each => each.id === id)
-    return entry ? [{ ...entry, ...(asked.group ? { group } : {}) }] : []
+    return entry ? [{ ...entry, ...(asked.group ? { group } : {}), ...sending?.(id) }] : []
   })
   return { items, next: writePlace(next), groups, ...(total === undefined ? {} : { total }), linked }
+}
+
+/** The grid of each entry of a type that sends, and the languages it is written in, which its cells depend on. */
+async function sendingOf(db: Database, person: Person, type: StoredType, entries: StoredEntry[]) {
+  const grids = await gridsOf(db, person, type, entries)
+  const varies = type.fields.filter(each => each.perLanguage).map(each => each.id)
+  const ids = entries.map(each => each.id)
+  const written = type.languages ? await writtenBy(db, ids, varies) : undefined
+  return (id: string) => {
+    if (!written) return { grid: grids.get(id)! }
+    const has = new Set(written.get(id))
+    // Text that an entry has for itself counts too.
+    for (const each of entries.find(entry => entry.id === id)?.extra ?? [])
+      for (const code of Object.keys(each.translations ?? {})) has.add(code)
+    return { grid: grids.get(id)!, translated: person.brand.languages.filter(each => has.has(each)) }
+  }
 }
 
 /** Entries as this person may see them. In another language, they are all of one type. */

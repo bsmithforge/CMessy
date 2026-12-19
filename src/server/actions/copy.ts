@@ -6,9 +6,10 @@ import type { CopiedEntry, CopiedField, Copy, Missing, Post } from '../../shared
 import { translated } from '../../shared/translations.ts'
 import type { Person } from '../access.ts'
 import type { Database } from '../data/database.ts'
-import { type Held, readMany, type StoredEntry } from '../data/entries.ts'
+import { type Held, heldBy, readMany, type StoredEntry } from '../data/entries.ts'
 import { describeFiles } from '../data/files.ts'
 import { type InLanguage, inMain, mainLanguage } from '../data/languages.ts'
+import { sentCells, writePrints } from '../data/sending.ts'
 import { listTypes, type StoredField, type StoredType } from '../data/types.ts'
 import { storedValue } from './entries.ts'
 
@@ -28,6 +29,29 @@ export const fingerprintOf = (type: StoredType, entry: Held, text: string | null
   createHash('sha256')
     .update(JSON.stringify([sharedIn(type, entry).map(({ field, value }) => [field.id, value]), text]))
     .digest('base64url')
+
+/**
+ * Works out again what cells that went out would send now, once what they send may have changed: the
+ * entry, the channel's own text, or which fields of the type are shared. Lists compare it with the last send.
+ */
+export async function reprint(db: Database, type: StoredType, of: { entries: string[] } | { type: string }) {
+  // Nothing of a type that doesn't send is shown. Turning it on again works out every cell.
+  if (!type.sending) return
+  const cells = await sentCells(db, of)
+  const varies = type.fields.filter(each => each.perLanguage).map(each => each.id)
+  const keys = [...new Set(cells.map(each => each.language))]
+  const ats = keys.map(key => (key === mainLanguage ? inMain : { key, varies }))
+  const ids = [...new Set(cells.map(each => each.entry))]
+  for (let i = 0; i < ids.length; i += 500) {
+    const some = new Set(ids.slice(i, i + 500))
+    const held = await heldBy(db, [...some], ats)
+    const printed = cells.flatMap(cell => {
+      const entry = some.has(cell.entry) && held.get(cell.entry)?.get(cell.language)
+      return entry ? [{ ...cell, print: fingerprintOf(type, entry, cell.text) }] : []
+    })
+    await writePrints(db, printed)
+  }
+}
 
 /** The required fields that are empty in this language. */
 export const missingIn = (type: StoredType, entry: Held, code: string): Missing[] =>

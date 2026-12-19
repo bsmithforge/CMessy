@@ -20,13 +20,11 @@ import type { Field } from '../../shared/types.ts'
 import { levelFor, needs, notFound, type Person } from '../access.ts'
 import { record } from '../data/activity.ts'
 import { type Database, save } from '../data/database.ts'
-import { type Held, heldIn } from '../data/entries.ts'
 import { type InLanguage, inMain, mainLanguage } from '../data/languages.ts'
 import * as stored from '../data/sending.ts'
-import { sentFrom } from '../data/sends.ts'
 import type { StoredType } from '../data/types.ts'
 import type { Tools } from '../tools.ts'
-import { fingerprintOf } from './copy.ts'
+import { reprint } from './copy.ts'
 import { languageIn, openEntry } from './entries.ts'
 import { refuse } from './types.ts'
 
@@ -114,11 +112,11 @@ export async function editChannel(
 }
 
 /** The languages an entry of a type has a row for: its first, then the others of the place if it has them. */
-const rowsOf = (person: Person, type: StoredType) =>
+export const rowsOf = (person: Person, type: StoredType) =>
   type.languages ? [type.language, ...person.brand.languages.filter(each => each !== type.language)] : [type.language]
 
 export const codeOf = (type: StoredType, key: string) => (key === mainLanguage ? type.language : key)
-const keyOf = (type: StoredType, code: string) => (code === type.language ? mainLanguage : code)
+export const keyOf = (type: StoredType, code: string) => (code === type.language ? mainLanguage : code)
 
 /** Where a language of a type is kept, and which fields have their own there. */
 export const atOf = (type: StoredType, key: string): InLanguage =>
@@ -136,34 +134,37 @@ export async function openGrid(db: Database, person: Person, id: string) {
 export async function gridOf({ db }: Tools, person: Person, id: string): Promise<Grid> {
   const { entry, type, rows } = await openGrid(db, person, id)
   const channels = await stored.listChannels(db, person.brand.id)
-  const releases = (await stored.readReleases(db, id))
+  return gridFrom(type, rows, channels, entry.added.at, await stored.readReleases(db, id))
+}
+
+/** The grids of entries of a type that sends, which this person can see, for a list. */
+export async function gridsOf(
+  db: Database,
+  person: Person,
+  type: StoredType,
+  entries: { id: string; added: { at: string } }[],
+): Promise<Map<string, Grid>> {
+  const channels = await stored.listChannels(db, person.brand.id)
+  const releases = await stored.releasesOf(
+    db,
+    entries.map(each => each.id),
+  )
+  const rows = rowsOf(person, type)
+  return new Map(
+    entries.map(each => [each.id, gridFrom(type, rows, channels, each.added.at, releases.get(each.id) ?? [])]),
+  )
+}
+
+/** What an entry's grid shows: the usual channels of its type, and any other it has something for. */
+function gridFrom(type: StoredType, rows: string[], channels: Channel[], added: string, stored: Release[]): Grid {
+  const releases = stored
     .map(each => ({ ...each, language: codeOf(type, each.language) }))
     .filter(each => rows.includes(each.language))
-  const usual = type.channels.filter(each => each.since === null || entry.added.at >= each.since).map(each => each.id)
+  const usual = type.channels.filter(each => each.since === null || added >= each.since).map(each => each.id)
   // A channel that the type no longer has stays, while the entry has anything for it.
   const own = releases.map(each => each.channel).filter(each => !usual.includes(each))
   const shown = [...usual, ...new Set(own)].filter(id => channels.some(each => each.id === id && !each.removed))
-  const sent = await sentFrom(db, id)
-  const keys = [...new Set(sent.map(each => each.language))]
-  const now = keys.length
-    ? await heldIn(
-        db,
-        id,
-        keys.map(each => atOf(type, each)),
-      )
-    : new Map<string, Held>()
-  return {
-    channels: shown,
-    releases: releases
-      .filter(each => shown.includes(each.channel))
-      .map(release => {
-        const key = keyOf(type, release.language)
-        const last = sent.find(each => each.language === key && each.channel === release.channel)
-        if (!last) return release
-        const changed = fingerprintOf(type, now.get(key)!, release.text) !== last.fingerprint
-        return { ...release, sent: { times: last.times, last: last.last, changed } }
-      }),
-  }
+  return { channels: shown, releases: releases.filter(each => shown.includes(each.channel)) }
 }
 
 export interface ReleaseInput {
@@ -211,6 +212,7 @@ export async function changeRelease(
     }
     if (!(await stored.writeRelease(db, person.brand.id, id, after, person.id)))
       throw new Refused({ code: 'changed', message: 'Someone else has just changed this. Look again first.' })
+    if (after.text !== before.text) await reprint(db, type, { entries: [id] })
     await record(db, {
       action: 'release_changed',
       brand: person.brand.id,

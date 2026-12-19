@@ -15,8 +15,9 @@ export const mostOf = { conditions: 20, sort: 3, columns: 30, values: 50, shape:
 /**
  * Some facts that every entry has aren't fields: when something happened, and who did it.
  * "last" is when something was last added to the log, if ever. "language" is what it is written in.
+ * "cell" is one cell of its grid: where it goes in one language, when, and whether it went.
  */
-export type PartKind = Kind | 'moment' | 'person' | 'last' | 'language'
+export type PartKind = Kind | 'moment' | 'person' | 'last' | 'language' | 'cell'
 
 /** Anything a list can be shaped by. */
 export interface Part extends Pick<Field, 'options' | 'unit' | 'to' | 'many'> {
@@ -46,6 +47,23 @@ export const isFact = (ref: string): ref is Fact => Object.hasOwn(facts, ref)
 /** The languages an entry has text of its own in. Only for types written in several. */
 export const writtenPart = 'entry:written'
 
+/** One cell of the grid of every entry: a channel in one language, such as "channel:<ID>:fr". */
+export const cellPart = (channel: string, language: string) => `channel:${channel}:${language}`
+export function cellOf(ref: string) {
+  const [, channel, language] = /^channel:([^:]+):([^:]+)$/.exec(ref) ?? []
+  return channel && language ? { channel, language } : undefined
+}
+
+/** What a cell can say, in the order a list is grouped in. See labelOf. */
+export const cellStates = ['due', 'planned', 'changed', 'sent', 'to_do', 'no_text', 'not_going'] as const
+
+/** What a list can say about a cell. The interface names its states. */
+export const partOfCell = ({ channel, language }: { channel: string; language: string }): Part => ({
+  ref: cellPart(channel, language),
+  kind: 'cell',
+  options: cellStates.map(id => ({ id, name: id, hidden: false })),
+})
+
 /** A field that at least one entry of a type has for itself. Those with the same name and kind count as one. */
 export interface ExtraPart {
   ref: string
@@ -61,8 +79,12 @@ export interface ExtraPart {
 export const extraKey = (kind: Kind, name: string) =>
   `${kind}:${plain(name).replace(/["\\]/g, '').replace(/\s+/g, ' ').trim()}`
 
-/** Everything the entries of a type can be shaped by. */
-export const partsOf = (type: Pick<EntryType, 'fields' | 'languages'>, extra: ExtraPart[] = []): Part[] => [
+/** Everything the entries of a type can be shaped by. The cells are those of its grid that are known. */
+export const partsOf = (
+  type: Pick<EntryType, 'fields' | 'languages'>,
+  extra: ExtraPart[] = [],
+  cells: { channel: string; language: string }[] = [],
+): Part[] => [
   ...type.fields
     .filter(each => !each.hidden)
     .flatMap(({ id, ...field }) => [{ ref: id, ...field }, ...(field.running ? [lastOf(id, field.name)] : [])]),
@@ -70,6 +92,7 @@ export const partsOf = (type: Pick<EntryType, 'fields' | 'languages'>, extra: Ex
     { ref, name, kind, many: true, ...(unit ? { unit } : {}) },
     ...(running ? [lastOf(ref, name)] : []),
   ]),
+  ...cells.map(partOfCell),
   ...Object.entries(facts).map(([ref, kind]) => ({ ref, kind })),
   ...(type.languages ? [{ ref: writtenPart, kind: 'language' as const }] : []),
 ]
@@ -105,6 +128,8 @@ export const testsOf: Record<PartKind, Test[]> = {
   last: ['not_last_days', 'last_days', 'on', 'before', 'after', 'between', ...always],
   // And for what isn't translated yet.
   language: ['none_of', 'any_of'],
+  // What it says, or when it is planned.
+  cell: ['any_of', 'none_of', 'on', 'before', 'after', 'between', 'next_days', 'last_days', 'empty', 'not_empty'],
 }
 
 /** Every entry would have a group of its own by these. */
@@ -147,7 +172,7 @@ export function checkValue({ kind, options = [] }: Part, is: Test, value: unknow
       if (!Array.isArray(value) || isEmpty(value) || value.length > mostOf.values) return undefined
       if (!value.every(each => typeof each === 'string' && each)) return undefined
       const known = (id: string) => options.some(each => each.id === id)
-      if ((kind === 'choice' || kind === 'choices') && !value.every(known)) return undefined
+      if ((kind === 'choice' || kind === 'choices' || kind === 'cell') && !value.every(known)) return undefined
       return [...new Set(value)]
     }
     default:
