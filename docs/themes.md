@@ -120,7 +120,7 @@ To change more than colours, find a part by its name:
 | `entrance` | The screens outside: signing in, setting up, and opening a link. It is a narrow column as tall as the screen, with what it holds in the middle, so a box drawn around it has to leave room |
 | `panel` | Whatever lies on the page. `data-kind` says which: `box`, `list`, `tile`, `row`, `bar` or `empty`. `data-invalid` marks one with a problem |
 | `table` | The table of a list. It is inside a panel |
-| `line` | A line that leads to an entry: in a table, on the home screen and in search results |
+| `line` | A line that leads to an entry: in a table, on the home screen and in search results. In a table, `data-chosen` marks one that is chosen, to change several at once |
 | `tab` | A view above a list. The one you see has `aria-current="page"` |
 | `languages` | The languages above an entry and its history, for types that use them. The one you see has `aria-current="page"` |
 | `send-grid` | Where an entry goes, for types that send: a row for each language and a column for each channel. What each cell says is in its `data-label`: `due`, `planned`, `changed`, `sent`, `not_going`, `no_text` or `to_do` |

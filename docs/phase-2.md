@@ -492,11 +492,58 @@ Left for later:
 - **Phase 3:** links and files for Google, Apple and Outlook calendars.
 - **Later, if people ask:** a list shown as a calendar, remembering what the whole month hides, and hiding one channel rather than everything planned.
 
-### 8. Several at once
+### 8. Several at once (done)
 
 Duplicating an entry, and changing several from a list. A copy has no log, no history and no sends.
 
 **Done when** changing 100 entries either works or says exactly which ones didn't.
+
+How it works:
+
+- **A list has a box to choose each entry,** and one at the top for all of them that are shown. Shift chooses everything between two. Up to 100 can be chosen.
+- **A bar at the bottom** then offers **Change**, **Mark sent** for types that send, **Duplicate** when one is chosen, and **Delete**.
+- **Change** sets a field or empties it. Tags, choices and links can also have something added or taken out, which leaves the rest of each entry's list alone.
+- **Mark sent** records the same cell of each, such as "LinkedIn, French", each with an exact copy of its own.
+- **Afterwards the bar says** how many changed, and names each one that stayed as it was, with why, such as "Someone changed it after the list was shown." The focus goes there. **Undo** follows Delete, and **Mark these sent anyway** follows entries with empty required fields.
+- **Duplicate,** on an entry's page or in the bar, opens the copy, which says what it is a copy of for as long as it stays open.
+- **The API** has `/entries/{id}/duplicate`, and `/several/change`, `/several/trash`, `/several/restore` and `/several/sent`. Each answers with the entries that changed and, for each one that didn't, the problems it would have had alone.
+
+**Result:** it holds. In a real browser, 100 entries were chosen, three were changed by someone else meanwhile, and a field was then set for all of them: 97 changed, and the bar named exactly the other three, with why. 8 new tests in the browser do this, and also choosing with Shift, adding and taking out a tag, Delete and Undo, Mark sent with an empty required field, Duplicate, everything by keyboard alone, and a phone. On both engines, 11 new tests of the rules pass, among them changing 100 at once. Each new rule was broken on purpose, 21 times in all. One break went unnoticed at first, an answer for entries that all failed for different reasons, and a test now notices it too. The walk through it found these, all fixed:
+
+- Closing a dialog without doing anything put the focus on the empty message, instead of back on the button.
+- On a phone, the box that chooses all shown was a stop for Tab that couldn't be seen. The bar has the same button.
+- "Recorded 1 as sent" now says "Marked 1 entry as sent".
+
+Two older tests in the browser counted the columns of a list from the start, and now count one further, since the box comes first.
+
+The security review found no flaw. Hidden and missing entries get the same answer, also among the ones that stayed as they were. As a second safeguard, a copy now also checks the place of every row it copies.
+
+Measured on 19 December 2026, on the same laptop, as in step 3:
+
+| | SQLite | PostgreSQL | Limit |
+|---|---|---|---|
+| Changing 100 entries among 10,000 | 50 ms | 190 ms | 1,000 ms |
+| Slowest list | 94 ms | 109 ms | 150 ms |
+| Slowest search | 202 ms | 202 ms | 600 ms |
+
+The first visit grew from 228.4 KB to 229.0 KB, all of it the new words. The rest loads with the list.
+
+Decisions made along the way:
+
+- **Each entry is saved on its own,** not all or none. Someone who changes 100 shouldn't lose 99 because of one that changed meanwhile, and the answer says which one that was.
+- **When none could change, all for the same reason,** the answer is that reason, as for one entry alone. Someone who may only look is told once that they may not, and a wrong value is named once rather than 100 times.
+- **Each is changed with the same rules as one alone,** with its history, its log and its marker. Nothing is checked differently for several.
+- **Tags are taken out whatever their capitals and accents,** as lists group them. Links to entries the person can't see stay, as they do in one entry.
+- **The name, formatted text, files and running fields can't be changed for several.** Every name would be the same, long text isn't written for many at once, and running fields take each value with its date.
+- **Mark sent for several takes no link,** since each post has its own.
+- **Restoring several takes no marker.** Nothing in the trash can change, and moving to the trash changes the marker, so Undo could not work otherwise.
+- **A copy is made inside the database,** from the rows of every language, its texts, words, links and files. Its key is made from its name, such as `hello-2`. Its running fields start from what they say now, as a new entry's do, and the activity says it was added.
+- **What stays chosen:** after Change and Mark sent, everything, so another change can follow. After Delete, only what stayed.
+
+Left for later:
+
+- **Phase 3:** a webhook event for each entry that changed, as the spec says.
+- **Later, if people ask:** Undo after changing a field or marking several sent (the history keeps each change, and each send can be removed), choosing in the trash to restore or delete several for good, and changing entries of several types at once from search.
 
 ### 9. Finish
 
