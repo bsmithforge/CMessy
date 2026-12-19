@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
-import { addEntry, addType, invite, openAsOwner, removeOthers, removeTypes } from './people.ts'
+import { addChannel, addEntry, addType, invite, openAsOwner, removeOthers, removeTypes } from './people.ts'
 
 test.beforeEach(async ({ page }) => {
   await openAsOwner(page)
@@ -25,21 +25,6 @@ const dialogOf = (page: Page) => page.getByRole('dialog')
 const name = { name: 'Name', kind: 'text', title: true }
 const day = (plus: number) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date(Date.now() + plus * 86_400_000))
-
-async function addChannel(page: Page, data: { name: string; formatted?: boolean }) {
-  const all = (await (await page.request.get('/api/v1/channels')).json()).items
-  const old = all.find((each: { name: string }) => each.name === data.name)
-  if (old) {
-    const back = await page.request.patch(`/api/v1/channels/${old.id}`, {
-      data: { marker: old.marker, removed: false, languages: [], formatted: data.formatted ?? true },
-    })
-    expect(back.status(), await back.text()).toBe(200)
-    return back.json()
-  }
-  const answer = await page.request.post('/api/v1/channels', { data })
-  expect(answer.status(), await answer.text()).toBe(201)
-  return answer.json()
-}
 
 /** A real picture, as wide as asked: part of what is on screen. */
 const picture = (page: Page, width: number) => page.screenshot({ clip: { x: 0, y: 0, width, height: 120 } })

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { addEntry, addType, openAsOwner, removeTypes } from './people.ts'
+import { addChannel, addEntry, addType, openAsOwner, removeTypes } from './people.ts'
 
 test.beforeEach(async ({ page }) => {
   await openAsOwner(page)
@@ -29,21 +29,6 @@ const names = (page: Page) => page.getByRole('table').getByRole('cell').getByRol
 const row = (page: Page, name: string) => page.getByRole('row').filter({ has: page.getByRole('link', { name }) })
 const day = (plus: number) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date(Date.now() + plus * 86_400_000))
-
-async function addChannel(page: Page, data: { name: string }) {
-  const all = (await (await page.request.get('/api/v1/channels')).json()).items
-  const old = all.find((each: { name: string }) => each.name === data.name)
-  if (old) {
-    const back = await page.request.patch(`/api/v1/channels/${old.id}`, {
-      data: { marker: old.marker, removed: false, languages: [] },
-    })
-    expect(back.status(), await back.text()).toBe(200)
-    return back.json()
-  }
-  const answer = await page.request.post('/api/v1/channels', { data })
-  expect(answer.status(), await answer.text()).toBe(201)
-  return answer.json()
-}
 
 /** The marker of a cell as it is now, which is 0 until someone changes it. */
 async function markerOf(page: Page, entry: string, language: string, channel: string) {

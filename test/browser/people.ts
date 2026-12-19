@@ -30,6 +30,22 @@ export async function addType(page: Page, input: object) {
   return answer.json()
 }
 
+/** Adds a channel. A removed one keeps its name, so one of the same name is brought back instead. */
+export async function addChannel(page: Page, data: { name: string; formatted?: boolean }) {
+  const all = (await (await page.request.get('/api/v1/channels')).json()).items
+  const old = all.find((each: { name: string }) => each.name === data.name)
+  if (old) {
+    const back = await page.request.patch(`/api/v1/channels/${old.id}`, {
+      data: { marker: old.marker, removed: false, languages: [], formatted: data.formatted ?? true },
+    })
+    expect(back.status(), await back.text()).toBe(200)
+    return back.json()
+  }
+  const answer = await page.request.post('/api/v1/channels', { data })
+  expect(answer.status(), await answer.text()).toBe(201)
+  return answer.json()
+}
+
 /** Adds an entry without using the form. */
 export async function addEntry(page: Page, type: { id: string }, values: object, extra: object[] = []) {
   const answer = await page.request.post('/api/v1/entries', { data: { type: type.id, values, extra } })

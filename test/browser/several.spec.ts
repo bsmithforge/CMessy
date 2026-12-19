@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
-import { addEntry, addType, openAsOwner, removeTypes } from './people.ts'
+import { addChannel, addEntry, addType, openAsOwner, removeTypes } from './people.ts'
 
 test.beforeEach(async ({ page }) => {
   await openAsOwner(page)
@@ -162,7 +162,7 @@ test('delete takes the chosen out of the list, and undo brings them back', async
 })
 
 test('mark sent names the one with an empty required field, and can record it anyway', async ({ page }) => {
-  const blog = await (await page.request.post('/api/v1/channels', { data: { name: 'Blog' } })).json()
+  const blog = await addChannel(page, { name: 'Blog' })
   const type = await addType(page, {
     name: 'Post',
     plural: 'Posts',
