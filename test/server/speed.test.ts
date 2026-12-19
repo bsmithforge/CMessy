@@ -251,6 +251,9 @@ const onGitHub = process.env.GITHUB_ACTIONS === 'true'
 const farTooSlow = 3
 
 onBothEngines('with 10,000 entries', db => {
+  /** Someone who changes 100 at once waits for it, but not long. */
+  const mostForHundred = 1000
+
   test('lists and searches stay quick', { timeout: 240_000 }, async () => {
     const { owner } = await setUpInstall(db())
     const { id: brand } = await db().selectFrom('brands').select('id').executeTakeFirstOrThrow()
@@ -438,6 +441,20 @@ onBothEngines('with 10,000 entries', db => {
       const isWarning = onGitHub && best <= limit * farTooSlow
       if (best > limit) (isWarning ? warnings : slow).push(`${name} took ${best} ms, and the limit is ${limit}`)
     }
+    // Changing 100 at once, each saved on its own as if alone: twice, with what each list says then.
+    const statuses = main.fields.find((each: { key: string }) => each.key === 'status').options
+    const times: number[] = []
+    for (const status of statuses.slice(1, 3)) {
+      const { items } = (await owner.ask('GET', `${shape({})}&limit=100`)).json
+      const entries = items.map(({ id, marker }: { id: string; marker: string }) => ({ id, marker }))
+      const start = performance.now()
+      const answer = await owner.ask('POST', '/several/change', { entries, values: { status: status.id } })
+      times.push(performance.now() - start)
+      expect(answer.json.done).toHaveLength(100)
+    }
+    const best = Math.round(Math.min(...times))
+    measured.push(`${best} ms changing 100 entries`)
+    if (best > mostForHundred) slow.push(`changing 100 entries took ${best} ms, and the limit is ${mostForHundred}`)
     if (process.env.SHOW_SPEED) console.info(measured.join('\n'))
     // GitHub shows these beside the run. Each has to start its own line, so the first one can't follow a colour code.
     if (warnings.length) console.info(['', ...warnings.map(each => `::warning title=Slow::${each}`)].join('\n'))

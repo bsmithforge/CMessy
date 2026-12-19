@@ -20,6 +20,17 @@ Open the type and press the button that adds one, such as **Add Animal**. Everyt
 - **Links** connect entries, such as a song to the people who wrote it. The other entry shows it too, under *Linked from*.
 - **Something only this one needs** can be a field of its own: **Add a field to this one only**. If it turns out that they all need it, give it to all of them later.
 - **In longer texts,** type `/` to add a heading, a list, a picture or a table.
+- **Another one like it:** press **Duplicate** on an entry. The copy has the same fields in every language, but none of the notes, earlier versions or sends.
+
+## Change several at once
+
+In a list, tick the box beside each entry you want, or the one at the top for all of them. Holding Shift ticks everything between two. Up to 100 can be chosen, and a bar at the bottom shows what you can do with them:
+
+- **Change** sets a field, or empties it. Tags, choices and links can also have something added or taken out, and the rest stays.
+- **Mark sent** records that the same cell of each went out.
+- **Delete** puts them in the trash. **Undo** brings them back right away.
+
+Each one is changed as if on its own. If someone changed one after the list was shown, it stays as it is. The bar then names each one that stayed, and why.
 
 ## In several languages
 
