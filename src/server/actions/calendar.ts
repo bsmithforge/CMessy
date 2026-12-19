@@ -84,8 +84,8 @@ export function checkDates(
 
 /**
  * What falls on the days from one to another: the dates of types on the calendar, and what is planned and was sent
- * for types that send. Only what this person can see. Times come with a day to spare at each end, because the
- * day they fall on depends on the clock of whoever reads them.
+ * for types that send. Only what this person can see. Times come with two days to spare at each end, because the
+ * day they fall on depends on the clock of whoever reads them, which can be 26 hours from another.
  */
 export async function calendarOf({ db }: Tools, person: Person, from: string, to: string): Promise<CalendarPage> {
   if (!isDay(from) || !isDay(to) || to < from || daysFrom(from, to) >= mostDays)
@@ -118,7 +118,7 @@ export async function calendarOf({ db }: Tools, person: Person, from: string, to
     const [start, end, zone] = rule.moment
       ? [(found.start as Moment).at, (found.end as Moment | null)?.at, (found.start as Moment).zone]
       : [found.start as string, (found.end as string | null) ?? undefined, undefined]
-    const [first, last] = zone ? [addDays(from, -1), addDays(to, 1)] : [from, to]
+    const [first, last] = zone ? [addDays(from, -2), addDays(to, 2)] : [from, to]
     for (const each of occurrences({ start, end, zone, yearly: rule.yearly }, first, last))
       items.push({
         kind: 'date',
@@ -143,7 +143,7 @@ export async function calendarOf({ db }: Tools, person: Person, from: string, to
       ? code
       : undefined
   }
-  for (const plan of await plansIn(db, brand, sending, addDays(from, -1), addDays(to, 1))) {
+  for (const plan of await plansIn(db, brand, sending, addDays(from, -2), addDays(to, 2))) {
     const language = shown(plan)
     if (!language || (!plan.planned_at && (plan.planned_on! < from || plan.planned_on! > to))) continue
     const planned = { day: plan.planned_on!, ...(plan.planned_at ? { at: plan.planned_at } : {}) }

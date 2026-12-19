@@ -6,6 +6,7 @@ import { levels } from '../../shared/access.ts'
 import type { ActivityItem } from '../../shared/activity.ts'
 import { subjects, told } from '../../shared/activity.ts'
 import type { Look, Settings } from '../../shared/brand.ts'
+import type { CalendarItem, CalendarPage } from '../../shared/calendar.ts'
 import type { Entry, Last, LinkBack, Linked, ListedEntry, Opening, SearchResult, Trace } from '../../shared/entries.ts'
 import { errorCodes } from '../../shared/errors.ts'
 import type { FileDetails, FileInfo } from '../../shared/files.ts'
@@ -601,5 +602,50 @@ export const activityItem = named<ActivityItem>()(
     person: by.optional(),
     email: text.optional(),
     changed: z.array(text).optional(),
+  }),
+)
+const about = {
+  entry: id,
+  type: id,
+  title: text.describe("The entry's name, in the language its type was written in first"),
+}
+const calendarItem = named<CalendarItem>()(
+  'CalendarItem',
+  z.discriminatedUnion('kind', [
+    z.strictObject({
+      kind: z.literal('date'),
+      ...about,
+      field: id.describe('Where the date is'),
+      start: when.describe('A day, or a moment when it has a time, which is then in its own zone'),
+      end: when.optional(),
+      zone: text.optional().describe('The time zone of a moment'),
+      place: text.optional(),
+      yearly: z.literal(true).optional().describe('Every year on the same day'),
+    }),
+    z.strictObject({
+      kind: z.literal('planned'),
+      ...about,
+      channel: id,
+      language: text.describe('The code of a language'),
+      day: text.describe("The day, in the place's time zone"),
+      at: time.optional().describe('When it has a time'),
+      due: z.literal(true).optional().describe('Its time has come, and it is not on hold'),
+      hold: z.literal(true).optional().describe('On hold'),
+    }),
+    z.strictObject({
+      kind: z.literal('sent'),
+      ...about,
+      channel: id,
+      language: text.describe('The code of a language'),
+      at: time.describe('When it went out'),
+      send: id,
+    }),
+  ]),
+)
+export const calendarPage = named<CalendarPage>()(
+  'Calendar',
+  z.strictObject({
+    items: z.array(calendarItem).describe('In order of when they start'),
+    until: text.optional().describe('When there was too much: the last day that is complete'),
   }),
 )

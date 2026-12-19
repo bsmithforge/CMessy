@@ -94,10 +94,12 @@ export function occurrences(
   if (!yearly) return fits(startDay(start), endDay) ? [end ? { start, end } : { start }] : []
   const found: { start: string; end?: string }[] = []
   const first = Number(startDay(start).slice(0, 4))
-  for (let year = Math.max(first, Number(from.slice(0, 4)) - 1); year <= Number(to.slice(0, 4)); year++) {
+  const length = endDay ? daysFrom(startDay(start), endDay) : 0
+  // One that lasts longer than a year can have started several years before.
+  const since = Number(from.slice(0, 4)) - 1 - Math.floor(length / 365)
+  for (let year = Math.max(first, since); year <= Number(to.slice(0, 4)); year++) {
     const day = inYear(startDay(start), year)
     const moved = zone ? momentAt(`${day} ${localTime(start, zone).slice(11)}`, zone) : day
-    const length = endDay ? daysFrom(startDay(start), endDay) : 0
     const last = addDays(day, length)
     if (!fits(day, last)) continue
     if (!end) found.push({ start: moved })
